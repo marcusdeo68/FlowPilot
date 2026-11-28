@@ -64,6 +64,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Browse, create, reschedule, and cancel manual workspace events (0025).
 - [x] Opt-in reminders for due-today tasks and imminent events in an open workspace tab (0026).
 - [x] Choose reminder categories, event lead time, and snooze duration for the signed-in tab (0027).
+- [x] Snooze or dismiss individual occurrences alongside grouped reminder actions (0051).
 - [x] Review and share private tasks and events, and browse shared work by visibility (0030).
 - [x] Search authorized work by title across pages (0036).
 - [x] Filter authorized tasks by status and combine with title search (0037).

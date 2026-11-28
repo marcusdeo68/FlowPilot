@@ -103,10 +103,13 @@
         <h2 id="reminder-heading">Reminders</h2>
         <ul id="reminder-items" aria-live="polite"></ul>
         <p id="reminder-overflow" hidden>More matching items are available in Work items.</p>
-        <div class="actions">
-          <button id="snooze-reminders" type="button">Snooze 5 minutes</button>
-          <button id="dismiss-reminders" type="button">Dismiss reminders</button>
-        </div>
+        <fieldset id="reminder-group-actions">
+          <legend>All displayed reminders</legend>
+          <div class="actions">
+            <button id="snooze-reminders" type="button">Snooze 5 minutes</button>
+            <button id="dismiss-reminders" type="button">Dismiss reminders</button>
+          </div>
+        </fieldset>
       </aside>
       <section id="access-panel" aria-labelledby="access-heading" hidden>
         <h2 id="access-heading">Workspace access</h2>
