@@ -1,10 +1,14 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-11-27. This file records implementation evidence, known issues, and
+Updated: 2026-11-28. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0051](implementation/0051-individual-reminders.md) combines individual
+  reminder actions, the configured snooze duration, group controls for the
+  remaining items, and keyboard focus recovery within the open workspace.
 
 - [0050](implementation/0050-today-blocked-tasks.md) adds a Today shortcut
   to blocked tasks across accessible projects and due dates. Chromium

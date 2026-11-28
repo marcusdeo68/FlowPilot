@@ -1,5 +1,8 @@
 # Session handoff
 
+[0051](implementation/0051-individual-reminders.md) lets users defer or
+dismiss a single reminder while keeping other alerts visible.
+
 In [0050](implementation/0050-today-blocked-tasks.md), Today opens blocked
 tasks across the selected workspace through the existing Work status filter.
 

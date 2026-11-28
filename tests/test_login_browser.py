@@ -1338,9 +1338,82 @@ def test_in_app_reminders_retry_group_snooze_and_dismiss(login_browser):
     page.clock.fast_forward(31_000)
     expect(popup.get_by_text("Renamed rehearsal", exact=True)).to_be_visible()
     expect(popup.get_by_role("listitem")).to_have_count(1)
+    popup.get_by_role("button", name="Dismiss Renamed rehearsal", exact=True).focus()
+    page.route(
+        origin + base + "/reminders?local_date=" + day,
+        lambda route: route.fulfill(status=503),
+        times=1,
+    )
+    page.clock.fast_forward(31_000)
+    expect(popup).to_be_hidden()
+    expect(toggle).to_be_focused()
+    page.clock.fast_forward(31_000)
+    expect(popup.get_by_text("Renamed rehearsal", exact=True)).to_be_visible()
     toggle.click()
     expect(popup).to_be_hidden()
     expect(toggle).to_have_attribute("aria-pressed", "false")
+
+
+def test_individual_reminder_actions_preserve_siblings_and_focus(login_browser):
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, _, _ = login_browser
+    context.new_cdp_session(page).send("Emulation.setTimezoneOverride", {"timezoneId": "UTC"})
+    noon = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
+    page.clock.install(time=noon - timedelta(days=1))
+    open_workspace(page, origin, provider)
+    workspace = create_workspace_in_browser(page, origin, "Individual reminders")
+    day = page.evaluate("() => localDate()")
+    url = origin + f"/api/v2/workspaces/{workspace}/reminders?local_date={day}"
+    seed_browser_work(page, workspace, ["Book room", "Print agenda", "Share minutes"], due_date=day)
+    page.get_by_text("Reminder settings", exact=True).click()
+    page.get_by_label("Snooze for").select_option("15")
+    toggle = page.get_by_role("button", name="In-app reminders")
+    popup = page.get_by_role("complementary", name="Reminders")
+    rows = popup.get_by_role("listitem")
+
+    def action(verb, title):
+        return popup.get_by_role("button", name=f"{verb} {title}", exact=True)
+
+    toggle.click()
+    expect(rows).to_have_count(3)
+    first, middle, last = rows.locator("strong").all_text_contents()
+    action("Snooze", middle).click()
+    expect(action("Snooze", last)).to_be_focused()
+    expect(rows).to_have_count(2)
+    expect(action("Snooze", middle)).to_have_count(0)
+    action("Dismiss", last).press("Enter")
+    expect(action("Dismiss", first)).to_be_focused()
+    expect(rows).to_have_count(1)
+
+    seed_browser_work(page, workspace, ["New due task"], due_date=day)
+    with page.expect_response(url) as refreshed:
+        page.clock.fast_forward(600_000)
+    assert refreshed.value.status == 200
+    expect(action("Dismiss", "New due task")).to_be_visible()
+    expect(rows).to_have_count(2)
+    expect(action("Dismiss", first)).to_be_focused()
+    action("Dismiss", first).press("Enter")
+    expect(action("Dismiss", "New due task")).to_be_focused()
+    popup.get_by_role("button", name="Dismiss reminders", exact=True).press("Space")
+    expect(toggle).to_be_focused()
+    expect(popup).to_be_hidden()
+
+    held = []
+    page.route(url, lambda route: held.append(route), times=1)
+    with page.expect_request(url):
+        page.clock.fast_forward(301_000)
+    expect(popup).to_be_hidden()
+    assert len(held) == 1
+    with page.expect_response(url) as refreshed:
+        held[0].continue_()
+    assert refreshed.value.status == 200
+    expect(action("Snooze", middle)).to_be_visible()
+    expect(rows).to_have_count(1)
+    expect(toggle).to_be_focused()
+    action("Dismiss", middle).press("Space")
+    expect(popup).to_be_hidden()
+    expect(toggle).to_be_focused()
 
 
 def test_in_app_reminders_expire_while_refresh_is_pending(login_browser):

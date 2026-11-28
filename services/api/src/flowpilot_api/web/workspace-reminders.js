@@ -66,15 +66,41 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     if (next.length !== shown.length || next.some((item, index) =>
       item.key !== shown[index].key || item.title !== shown[index].title || item.label !== shown[index].label
     )) {
+      const focused = document.activeElement;
+      const oldIndex = list.contains(focused) ? shown.findIndex(item =>
+        item.key === focused.closest("li")?.dataset.key) : -1;
+      const action = focused?.dataset.reminderAction;
+      const groupFocused = focused === snooze || focused === dismiss;
       list.replaceChildren(...next.map(item => {
         const row = document.createElement("li");
+        row.dataset.key = item.key;
         const title = document.createElement("strong");
         const label = document.createElement("span");
         title.textContent = item.title;
         label.textContent = item.label;
-        row.append(title, label);
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        for (const name of ["Snooze", "Dismiss"]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = name;
+          button.setAttribute("aria-label", name + " " + item.title);
+          button.dataset.reminderAction = name;
+          button.addEventListener("click", () => {
+            if (row.isConnected) applyAction(name, item.key);
+          });
+          actions.append(button);
+        }
+        row.append(title, label, actions);
         return row;
       }));
+      if (oldIndex >= 0 && action && next.length) {
+        const retained = next.findIndex(item => item.key === shown[oldIndex].key);
+        const index = retained >= 0 ? retained : Math.min(oldIndex, next.length - 1);
+        list.children[index].querySelector(`[data-reminder-action="${action}"]`).focus();
+      } else if (!next.length && (oldIndex >= 0 || groupFocused)) {
+        toggle.focus();
+      }
     }
     shown = next;
     overflow.hidden = !hasMore;
@@ -144,12 +170,12 @@ function createWorkspaceReminders({ request, expired, localDate }) {
         render(page);
         status.textContent = "";
       } else {
-        clearPopup();
+        display([], false);
         delay = 1;
       }
     } catch (failure) {
       if (version !== generation || expired(failure)) return;
-      clearPopup();
+      display([], false);
       if (failure === 403 || failure === 404) {
         state.enabled = false;
         syncSettings();
@@ -207,21 +233,24 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     void poll();
   });
 
-  snooze.addEventListener("click", () => {
-    const minutes = state.preferences.duration;
-    const until = Date.now() + Number(minutes) * 60_000;
-    for (const { key } of shown) state.snoozed.set(key, until);
-    clearPopup();
-    status.textContent = `Reminders snoozed for ${minutes} minutes.`;
-    toggle.focus();
-  });
+  function applyAction(name, key) {
+    const affected = key ? shown.filter(item => item.key === key) : shown;
+    if (!affected.length) return;
+    const subject = key ? "Reminder" : "Reminders";
+    if (name === "Snooze") {
+      const minutes = state.preferences.duration;
+      const until = Date.now() + Number(minutes) * 60_000;
+      for (const item of affected) state.snoozed.set(item.key, until);
+      status.textContent = `${subject} snoozed for ${minutes} minutes.`;
+    } else {
+      for (const item of affected) state.dismissed.add(item.key);
+      status.textContent = `${subject} dismissed.`;
+    }
+    display(key ? shown.filter(item => item.key !== key) : [], !overflow.hidden);
+  }
 
-  dismiss.addEventListener("click", () => {
-    for (const { key } of shown) state.dismissed.add(key);
-    clearPopup();
-    status.textContent = "Reminders dismissed.";
-    toggle.focus();
-  });
+  snooze.addEventListener("click", () => applyAction("Snooze"));
+  dismiss.addEventListener("click", () => applyAction("Dismiss"));
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
