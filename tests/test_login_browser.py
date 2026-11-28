@@ -1347,6 +1347,8 @@ def test_in_app_reminders_retry_group_snooze_and_dismiss(login_browser):
     page.clock.fast_forward(31_000)
     expect(popup).to_be_hidden()
     expect(toggle).to_be_focused()
+    page.clock.fast_forward(31_000)
+    expect(popup.get_by_text("Renamed rehearsal", exact=True)).to_be_visible()
     toggle.click()
     expect(popup).to_be_hidden()
     expect(toggle).to_have_attribute("aria-pressed", "false")
