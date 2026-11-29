@@ -132,3 +132,5 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
     assert task["visibility"] == "private" and task["data"]["title"] == title
     if capture:
         row.screenshot(path=output / "task.png")
+    row.get_by_role("button", name="View source evidence").click()
+    expect(row.get_by_role("list", name="Source evidence").get_by_text(excerpt)).to_be_visible()

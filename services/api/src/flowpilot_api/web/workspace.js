@@ -480,6 +480,68 @@ async function changeTaskStatus(item, target, row) {
   }
 }
 
+function addTaskEvidence(row, workId) {
+  const actions = document.createElement("div");
+  actions.className = "actions task-actions";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "View source evidence";
+  button.setAttribute("aria-expanded", "false");
+  const panel = document.createElement("div");
+  panel.id = "task-evidence-" + workId;
+  panel.hidden = true;
+  button.setAttribute("aria-controls", panel.id);
+  const feedback = document.createElement("p");
+  feedback.setAttribute("role", "status");
+  const evidence = document.createElement("ul");
+  evidence.setAttribute("aria-label", "Source evidence");
+  panel.append(feedback, evidence);
+  actions.append(button);
+  row.append(actions, panel);
+
+  let version = 0;
+  button.addEventListener("click", async () => {
+    if (!row.isConnected || !session || !select.value) return;
+    const current = ++version;
+    panel.hidden = !panel.hidden;
+    button.textContent = panel.hidden ? "View source evidence" : "Hide source evidence";
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+    evidence.replaceChildren();
+    feedback.textContent = "";
+    if (panel.hidden) return;
+
+    const path = "workspaces/" + encodeURIComponent(select.value) + "/work/"
+      + encodeURIComponent(workId) + "/evidence";
+    feedback.textContent = "Loading source evidence…";
+    try {
+      const projections = await request(path);
+      if (current !== version || !row.isConnected) return;
+      for (const projection of projections) {
+        const entry = document.createElement("li");
+        const summary = document.createElement("strong");
+        summary.textContent = projection.summary;
+        entry.append(summary);
+        if (projection.excerpt !== undefined) {
+          const excerpt = document.createElement("p");
+          excerpt.textContent = projection.excerpt;
+          entry.append(excerpt);
+        }
+        evidence.append(entry);
+      }
+      feedback.textContent = projections.length ? "" : "No source evidence available.";
+    } catch (status) {
+      if (current !== version || !row.isConnected || expired(status)) return;
+      if (status === 403) {
+        clearDeniedWork(status);
+        workStatus.textContent = "Work is unavailable. Refresh your workspaces to try again.";
+      } else {
+        feedback.textContent = status === 404 ? "This task is unavailable."
+          : "Could not load source evidence. Close and reopen it to retry.";
+      }
+    }
+  });
+}
+
 function renderItem(item, today) {
   const row = document.createElement("li");
   row.dataset.workId = item.id;
@@ -546,6 +608,7 @@ function renderItem(item, today) {
     actions.append(share);
     row.append(actions);
   }
+  if (item.data.kind === "task") addTaskEvidence(row, item.id);
   return row;
 }
 

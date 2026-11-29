@@ -23,6 +23,7 @@ your changes, or dismiss it.
 
 Choose **Go to work list**. The room task is **open** and **Private**.
 The user can now schedule it, start it, or review it for sharing.
+Choose **View source evidence** on the task to read the original room request.
 
 ![The accepted room task is open and private, with actions to edit, start, cancel, or share it.](../demo/task.png)
 

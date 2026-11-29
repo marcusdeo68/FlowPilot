@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0053](implementation/0053-task-source-evidence.md) lets users open
+  authorized source evidence from a task and extends the synthetic preview
+  from inbox acceptance through inspection of the saved task's evidence.
+
 - [0052](implementation/0052-priority-reminders.md) connects task priorities
   to reminder settings. The open-tab popup can show only High due tasks while
   continuing to surface upcoming events.

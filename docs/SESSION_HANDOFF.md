@@ -1,5 +1,8 @@
 # Session handoff
 
+[0053](implementation/0053-task-source-evidence.md) connects task rows
+to the source summaries and excerpts the current viewer is allowed to read.
+
 [0052](implementation/0052-priority-reminders.md) adds an optional High-only
 filter for due-task reminders in the current workspace.
 
