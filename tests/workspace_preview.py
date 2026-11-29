@@ -125,7 +125,8 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
     page.get_by_role("button", name="Go to work list", exact=True).click()
     row = page.locator(f'#work-items > [data-work-id="{result["work_id"]}"]')
     expect(row).to_have_count(1)
-    expect(row).to_be_visible()
+    expect(row).to_have_role("listitem")
+    expect(row.get_by_text(title, exact=True)).to_be_visible()
     saved = fetch(page, f"/api/v2/workspaces/{workspace}/work/{result['work_id']}")
     assert saved["status"] == 200
     task = json.loads(saved["text"])

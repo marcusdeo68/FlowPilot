@@ -2862,7 +2862,9 @@ def test_workspace_browser_transition_refreshes_stale_task_and_hides_read_only_c
     assert json.loads(exchanged["text"])["can_write"] is False
     page.goto(origin + "/api/v2/workspace")
     expect(row).to_contain_text("active")
-    expect(row.get_by_role("button")).to_have_count(0)
+    expect(row.get_by_role("button")).to_have_text(["View source evidence"])
+    row.get_by_role("button", name="View source evidence").click()
+    expect(row.get_by_text("No source evidence available.", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()
 
 
