@@ -33,6 +33,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
   const hint = document.querySelector("#proposal-draft-hint");
   const suggest = document.querySelector("#suggest-task");
   const reloadSource = document.querySelector("#reload-source");
+  const openSavedTask = document.querySelector("#open-saved-task");
   const returnToWork = document.querySelector("#return-to-work");
   const closeDetailButton = document.querySelector("#close-source-detail");
   const proposalFeedback = document.querySelector("#proposal-feedback");
@@ -89,7 +90,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
     title.readOnly = dueDate.readOnly = saving || stale || !canReview;
     save.disabled = saving || stale || invalidDate || !dirty;
     accept.disabled = dismiss.disabled = saving || stale || invalidDate || dirty;
-    suggest.disabled = reloadSource.disabled = returnToWork.disabled = saving;
+    suggest.disabled = reloadSource.disabled = openSavedTask.disabled = returnToWork.disabled = saving;
     if (stale) hint.textContent = "";
     else if (invalidDate) hint.textContent = "Enter a complete due date.";
     else hint.textContent = dirty ? "Save your changes before reviewing this suggestion." : "";
@@ -98,7 +99,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
   function closeDetail() {
     opened = undefined;
     detail.hidden = preview.hidden = proposalForm.hidden = true;
-    suggest.hidden = reloadSource.hidden = returnToWork.hidden = true;
+    suggest.hidden = reloadSource.hidden = openSavedTask.hidden = returnToWork.hidden = true;
     loading.textContent = state.textContent = proposalFeedback.textContent = "";
     for (const field of Object.values(previewFields)) field.textContent = "";
     proposalForm.reset();
@@ -202,6 +203,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
     proposalForm.hidden = !proposal;
     suggest.hidden = Boolean(proposal) || !context.canWrite;
     returnToWork.hidden = proposal?.state !== "accepted";
+    openSavedTask.hidden = returnToWork.hidden || !proposal.work_id;
     state.textContent = statusLabels[proposal?.state] ?? "No suggestion yet.";
     if (proposal) {
       selection.source.entry.review = { id: proposal.id, state: proposal.state };
@@ -382,7 +384,10 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
   });
   refresh.addEventListener("click", () => loadInbox());
   more.addEventListener("click", () => loadInbox(true));
-  returnToWork.addEventListener("click", openWork);
+  openSavedTask.addEventListener("click", () => {
+    if (opened?.proposal?.state === "accepted" && opened.proposal.work_id) openWork(opened.proposal.work_id);
+  });
+  returnToWork.addEventListener("click", () => openWork());
 
   return {
     clear,

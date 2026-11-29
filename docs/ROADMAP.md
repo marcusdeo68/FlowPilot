@@ -68,6 +68,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Filter due-task reminders by High priority independently of upcoming events (0052).
 - [x] Review and share private tasks and events, and browse shared work by visibility (0030).
 - [x] Read authorized source evidence from a task in Today or Work items (0053).
+- [x] Open the exact saved task from its accepted inbox suggestion (0054).
 - [x] Search authorized work by title across pages (0036).
 - [x] Filter authorized tasks by status and combine with title search (0037).
 - [x] Create workspace projects, group tasks, and filter Work items (0038).

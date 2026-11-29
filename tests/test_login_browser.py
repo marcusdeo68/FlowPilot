@@ -485,6 +485,159 @@ def test_workspace_browser_captures_and_reviews_private_sources(login_browser):
     expect(rows.filter(has_text=second)).to_contain_text("Dismissed")
 
 
+def accept_inbox_task(page, title):
+    from playwright.sync_api import expect
+
+    page.get_by_role("button", name="Private inbox", exact=True).click()
+    capture_source_in_browser(page, "saved-task-note", title, "The original source excerpt")
+    page.get_by_role("button", name=title, exact=True).click()
+    page.get_by_role("button", name="Suggest task", exact=True).click()
+    open_saved = page.get_by_role("button", name="Open saved task", exact=True)
+    expect(page.get_by_role("button", name="Accept and create task", exact=True)).to_be_enabled()
+    expect(open_saved).to_be_hidden()
+    with page.expect_response("**/review") as accepted:
+        page.get_by_role("button", name="Accept and create task", exact=True).click()
+    assert accepted.value.status == 200
+    expect(open_saved).to_be_visible()
+    return accepted.value.json()["work_id"]
+
+
+def test_workspace_browser_opens_saved_task_by_id_beyond_first_page(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    workspace = create_workspace_in_browser(page, origin, "Saved task workspace")
+    title = "Review the workshop schedule"
+    task_id = accept_inbox_task(page, title)
+    seed_browser_work(page, workspace, [*(f"Later task {i}" for i in range(19)), title])
+    work_path = f"/api/v2/workspaces/{workspace}/work"
+    first_page = json.loads(fetch(page, work_path + "-page?limit=20")["text"])
+    assert first_page["next_after"]
+    assert task_id not in [item["id"] for item in first_page["items"]]
+    assert title in [item["data"]["title"] for item in first_page["items"]]
+
+    url = origin + work_path + "/" + task_id
+    with page.expect_response(url) as opened:
+        page.get_by_role("button", name="Open saved task", exact=True).press("Enter")
+    assert opened.value.request.method == "GET" and opened.value.json()["id"] == task_id
+    view = page.get_by_label("Work view", exact=True)
+    expect(view).to_be_focused()
+    expect(view).to_have_value("saved-task")
+    expect(view.locator("option:checked")).to_have_text("Saved task")
+    for label in ("Task status", "Priority filter", "Project filter", "Search work titles"):
+        expect(page.get_by_label(label, exact=True)).to_be_hidden()
+    expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()
+    expect(page.get_by_role("button", name="Load more", exact=True)).to_be_hidden()
+    rows = page.locator("#work-items > li")
+    expect(rows).to_have_count(1)
+    expect(rows).to_have_attribute("data-work-id", task_id)
+    expect(rows.get_by_text(title, exact=True)).to_be_visible()
+    expect(rows.get_by_role("button", name="Edit task", exact=True)).to_be_enabled()
+    with page.expect_response(url + "/evidence") as evidence:
+        rows.get_by_role("button", name="View source evidence", exact=True).click()
+    assert evidence.value.status == 200
+    expect(rows.get_by_text("The original source excerpt", exact=True)).to_be_visible()
+    with page.expect_response(url + "/transitions") as refreshed:
+        rows.get_by_role("button", name="Start task", exact=True).click()
+    assert refreshed.value.request.method == "POST" and refreshed.value.json()["id"] == task_id
+    expect(rows).to_contain_text("active")
+    expect(rows).to_have_count(1)
+    expect(rows).to_have_attribute("data-work-id", task_id)
+
+    view.select_option(label="All work")
+    expect(rows).to_have_count(20)
+    expect(page.get_by_role("button", name="New task", exact=True)).to_be_enabled()
+    expect(page.get_by_label("Search work titles", exact=True)).to_be_visible()
+
+
+def test_workspace_browser_retries_saved_task_after_reopening_inbox(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    workspace = create_workspace_in_browser(page, origin, "Saved task retry")
+    title = "Prepare review notes"
+    task_id = accept_inbox_task(page, title)
+    page.reload()
+    page.get_by_role("button", name="Private inbox", exact=True).click()
+    page.get_by_role("button", name=title, exact=True).click()
+    expect(page.get_by_role("button", name="Go to work list", exact=True)).to_be_visible()
+    url = origin + f"/api/v2/workspaces/{workspace}/work/{task_id}"
+    page.route(url, lambda route: route.fulfill(status=503), times=1)
+    page.get_by_role("button", name="Open saved task", exact=True).click()
+    retry = page.get_by_role("button", name="Retry saved task", exact=True)
+    expect(page.get_by_text("Could not load the saved task.", exact=True)).to_be_visible()
+    expect(retry).to_be_visible()
+    rows = page.locator("#work-items > li")
+    expect(rows).to_have_count(0)
+    with page.expect_response(url) as retried:
+        retry.click()
+    assert retried.value.status == 200 and retried.value.request.method == "GET"
+    expect(rows).to_have_attribute("data-work-id", task_id)
+    expect(rows.get_by_role("button", name="Start task", exact=True)).to_be_enabled()
+
+    # A denied reread after a successful edit must clear the previously writable row.
+    rows.get_by_role("button", name="Edit task", exact=True).click()
+    updated_title = "Updated review notes"
+    page.get_by_label("Task title", exact=True).fill(updated_title)
+    page.route(url, lambda route: route.fulfill(status=403), times=1)
+    page.get_by_role("button", name="Save changes", exact=True).click()
+    expect(page.get_by_text("This saved task is unavailable.", exact=True)).to_be_visible()
+    expect(rows).to_have_count(0)
+    retry.click()
+    expect(rows.get_by_text(updated_title, exact=True)).to_be_visible()
+    expect(rows.get_by_role("button")).to_have_text(["View source evidence"])
+    page.get_by_label("Work view", exact=True).select_option(label="All work")
+    expect(rows.get_by_text(updated_title, exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()
+
+
+@pytest.mark.parametrize("late_status", [200, 401])
+def test_workspace_browser_discards_late_saved_task_after_workspace_switch(
+    login_browser, late_status
+):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    second = create_workspace_in_browser(page, origin, "Second workspace")
+    seed_browser_work(page, second, ["Second workspace task"])
+    first = create_workspace_in_browser(page, origin, "First workspace")
+    title = "First workspace task"
+    task_id = accept_inbox_task(page, title)
+    path = f"/api/v2/workspaces/{first}/work/{task_id}"
+    page.evaluate(
+        """([path, status]) => {
+          const original = window.fetch.bind(window);
+          window.fetch = async (url, options) => {
+            const response = await original(url, options);
+            if (new URL(url, location.href).pathname !== path) return response;
+            const body = await response.text();
+            await new Promise(resolve => {
+              window.releaseSavedTask = resolve;
+              document.body.dataset.savedTaskRead = "pending";
+            });
+            setTimeout(() => { document.body.dataset.savedTaskRead = "handled"; }, 0);
+            return new Response(body, {status});
+          };
+        }""",
+        [path, late_status],
+    )
+    page.get_by_role("button", name="Open saved task", exact=True).click()
+    expect(page.locator("body")).to_have_attribute("data-saved-task-read", "pending")
+    selector = page.get_by_label("Workspace", exact=True)
+    selector.select_option(second)
+    current = page.get_by_text("Second workspace task", exact=True)
+    expect(current).to_be_visible()
+    page.evaluate("() => window.releaseSavedTask()")
+    expect(page.locator("body")).to_have_attribute("data-saved-task-read", "handled")
+    expect(page.get_by_text(title, exact=True)).to_have_count(0)
+    expect(current).to_be_visible()
+    expect(page.get_by_label("Work view", exact=True)).to_have_value("all")
+    expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
+
+
 def test_workspace_browser_recovers_stale_and_unconfirmed_review(login_browser):
     from playwright.sync_api import Route, expect
 

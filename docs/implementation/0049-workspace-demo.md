@@ -21,7 +21,7 @@ your changes, or dismiss it.
 
 ### 3. Find the task in Work items
 
-Choose **Go to work list**. The room task is **open** and **Private**.
+Choose **Open saved task**. The room task is **open** and **Private**.
 The user can now schedule it, start it, or review it for sharing.
 Choose **View source evidence** on the task to read the original room request.
 

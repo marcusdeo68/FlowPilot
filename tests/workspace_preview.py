@@ -122,7 +122,8 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
     assert accepted.value.status == 200
     result = accepted.value.json()
     assert result["state"] == "accepted" and result["source_id"] == source["id"]
-    page.get_by_role("button", name="Go to work list", exact=True).click()
+    page.get_by_role("button", name="Open saved task", exact=True).click()
+    expect(page.get_by_label("Work view", exact=True)).to_have_value("saved-task")
     row = page.locator(f'#work-items > [data-work-id="{result["work_id"]}"]')
     expect(row).to_have_count(1)
     expect(row).to_have_role("listitem")
