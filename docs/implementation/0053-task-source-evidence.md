@@ -19,4 +19,5 @@ state. The panel displays saved evidence excerpts and summaries.
 Chromium covers acceptance through evidence review, retry, separate observer
 permissions, and delayed responses after a workspace switch. The
 [synthetic preview](0049-workspace-demo.md) exercises the same path. See the
-[tracker](../STATUS.md) for verification and live pilot readiness.
+[tracker](../STATUS.md) for verification. The next hosted milestone is to
+exercise the workflow with two synthetic accounts in Railway staging.

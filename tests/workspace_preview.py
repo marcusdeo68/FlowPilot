@@ -123,14 +123,14 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
     result = accepted.value.json()
     assert result["state"] == "accepted" and result["source_id"] == source["id"]
     page.get_by_role("button", name="Go to work list", exact=True).click()
-    row = page.get_by_role("listitem").filter(has=page.get_by_text(title, exact=True))
+    row = page.locator(f'#work-items > [data-work-id="{result["work_id"]}"]')
     expect(row).to_have_count(1)
     expect(row).to_be_visible()
     saved = fetch(page, f"/api/v2/workspaces/{workspace}/work/{result['work_id']}")
     assert saved["status"] == 200
     task = json.loads(saved["text"])
     assert task["visibility"] == "private" and task["data"]["title"] == title
-    if capture:
-        row.screenshot(path=output / "task.png")
     row.get_by_role("button", name="View source evidence").click()
     expect(row.get_by_role("list", name="Source evidence").get_by_text(excerpt)).to_be_visible()
+    if capture:
+        row.screenshot(path=output / "task.png")
