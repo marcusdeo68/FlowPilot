@@ -6,6 +6,7 @@ function createWorkspaceReminders({ request, expired, localDate }) {
   const popup = document.querySelector("#reminder-popup");
   const settings = document.querySelector("#reminder-settings");
   const category = document.querySelector("#reminder-category");
+  const priority = document.querySelector("#reminder-task-priority");
   const lead = document.querySelector("#reminder-lead");
   const duration = document.querySelector("#reminder-snooze");
   const list = document.querySelector("#reminder-items");
@@ -13,7 +14,7 @@ function createWorkspaceReminders({ request, expired, localDate }) {
   const snooze = document.querySelector("#snooze-reminders");
   const dismiss = document.querySelector("#dismiss-reminders");
   const workspaces = new Map();
-  const defaults = { category: "both", lead: "15", duration: "5" };
+  const defaults = { category: "both", priority: "all", lead: "15", duration: "5" };
   let workspace;
   let session;
   let state;
@@ -132,6 +133,8 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     toggle.hidden = settings.hidden = !workspace;
     toggle.setAttribute("aria-pressed", String(Boolean(state?.enabled)));
     category.value = preferences.category;
+    priority.value = preferences.priority;
+    priority.disabled = preferences.category === "events";
     lead.value = preferences.lead;
     lead.disabled = preferences.category === "tasks";
     duration.value = preferences.duration;
@@ -152,6 +155,9 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     const preferences = state.preferences;
     const query = new URLSearchParams({ local_date: day });
     if (preferences.category !== defaults.category) query.set("category", preferences.category);
+    if (preferences.category !== "events" && preferences.priority !== defaults.priority) {
+      query.set("task_priority", preferences.priority);
+    }
     if (preferences.category !== "tasks" && preferences.lead !== defaults.lead) {
       query.set("event_lead_minutes", preferences.lead);
     }
@@ -225,9 +231,12 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     if (!workspace) return;
     ensureState();
     const previous = state.preferences;
-    state.preferences = { category: category.value, lead: lead.value, duration: duration.value };
+    state.preferences = {
+      category: category.value, priority: priority.value, lead: lead.value, duration: duration.value,
+    };
     syncSettings();
-    if (previous.category === category.value && previous.lead === lead.value) return;
+    if (previous.category === category.value && previous.priority === priority.value
+      && previous.lead === lead.value) return;
     stop();
     status.textContent = state.enabled ? "Checking for reminders…" : "";
     void poll();

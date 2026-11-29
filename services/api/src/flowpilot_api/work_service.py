@@ -141,6 +141,7 @@ class ReminderCandidates:
 
 
 ReminderCategory = Literal["tasks", "events", "both"]
+ReminderTaskPriority = Literal["all", "high"]
 
 
 class _StoredWorkPayload(RootModel[WorkItem]):
@@ -580,6 +581,7 @@ class WorkService:
         local_date: date,
         category: ReminderCategory = "both",
         event_lead_minutes: int = 15,
+        task_priority: ReminderTaskPriority = "all",
     ) -> ReminderCandidates:
         if not 5 <= event_lead_minutes <= 60:
             raise ValueError("Event lead time must be between 5 and 60 minutes")
@@ -594,10 +596,16 @@ class WorkService:
                     text("""SELECT id, title, due_date FROM work_items
                     WHERE workspace_id = :workspace AND (visibility = 'workspace' OR creator_id = :user)
                     AND kind = 'task' AND status IN :unfinished AND due_date = :local_date
+                    AND (:task_priority = 'all' OR task_priority = :task_priority)
                     ORDER BY created_at, id LIMIT :limit""").bindparams(
                         bindparam("unfinished", expanding=True)
                     ),
-                    {**params, "local_date": local_date, "unfinished": tuple(TASK_TRANSITIONS)},
+                    {
+                        **params,
+                        "local_date": local_date,
+                        "unfinished": tuple(TASK_TRANSITIONS),
+                        "task_priority": task_priority,
+                    },
                 ).all()
             )
             events = (
