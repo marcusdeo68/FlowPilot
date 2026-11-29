@@ -6,6 +6,15 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0054](implementation/0054-open-saved-task.md) connects an accepted inbox
+  suggestion to its current task by ID. The workspace preview follows this
+  shortcut from acceptance through reading the task's source evidence. Five
+  focused Chromium cases passed with PostgreSQL, including the existing
+  work-list shortcut, duplicate titles, retry, and delayed workspace reads.
+- Increment 0053 merged in [PR #48](https://github.com/marcusdeo68/FlowPilot/pull/48).
+  All seven [main checks](https://github.com/marcusdeo68/FlowPilot/actions/runs/46222681144)
+  passed on `9e60ef4`.
+
 - [0053](implementation/0053-task-source-evidence.md) lets users open
   authorized source evidence from a task and extends the synthetic preview
   from inbox acceptance through inspection of the saved task's evidence.

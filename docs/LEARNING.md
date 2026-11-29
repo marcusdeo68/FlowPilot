@@ -330,3 +330,10 @@ a second session, then explain why the original sharing approval expires.
 Read [0039](implementation/0039-task-priority.md). Mark a private task High,
 open its sharing preview, and change it to Low in another session. Explain the
 version change and how an authorized High filter responds.
+
+## From a suggestion to its saved task
+
+Accept a suggestion, rename the task, and create a second task with the
+suggestion's original title. Reopen the suggestion and choose **Open saved
+task**. Which field in the accepted proposal identifies the correct task?
+Trace the read and its access check in [0054](implementation/0054-open-saved-task.md).

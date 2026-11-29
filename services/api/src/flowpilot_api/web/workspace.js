@@ -47,6 +47,7 @@ const retryReviews = document.querySelector("#retry-today-reviews");
 const reviewInInbox = document.querySelector("#review-in-inbox");
 const workViewLabel = document.querySelector("#work-view-label");
 const workView = document.querySelector("#work-view");
+const savedTaskOption = new Option("Saved task", "saved-task");
 const taskStatusFilter = document.querySelector("#task-status-filter");
 const workTaskStatus = document.querySelector("#work-task-status");
 const workPriority = document.querySelector("#work-priority");
@@ -122,8 +123,8 @@ const inbox = createWorkspaceInbox({
     syncWorkControls();
   },
   denyWrites: clearWorkspaceWriteHint,
-  openWork() {
-    openAllWork("");
+  openWork(workId) {
+    openWorkItems("", workId);
   },
 });
 
@@ -367,6 +368,7 @@ function loadSelectedWorkspaceView(review) {
 
 function switchWorkspaceView(view, review) {
   if (workspaceView === view) return;
+  if (view !== "work") savedTaskOption.remove();
   workspaceView = view;
   syncWorkspaceNavigation();
   loadSelectedWorkspaceView(review);
@@ -386,7 +388,9 @@ function syncWorkControls() {
   invitationsPanel.inert = workspaceSelectionBusy || accessSaving || notesBusy || editorOpen
     || inboxSaving || taskUpdate === "pending";
   workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || !select.value;
-  workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView();
+  const savedTask = workView.value === "saved-task";
+  retryWork.textContent = savedTask ? "Retry saved task" : "Retry work list";
+  workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView() || savedTask;
   scheduleEventsHeading.hidden = !isScheduleView();
   workSearchTitle.disabled = submitWorkSearch.disabled = clearWorkSearch.disabled =
     workView.disabled || workspaceSelectionBusy;
@@ -625,7 +629,7 @@ function isScheduleView() {
 }
 
 function supportsTaskStatus() {
-  return workspaceView === "work" && !["due", "events", "schedule"].includes(workView.value);
+  return workspaceView === "work" && !["due", "events", "schedule", "saved-task"].includes(workView.value);
 }
 
 function selectedTaskStatus() {
@@ -688,6 +692,7 @@ function resetWorkSearch() {
 }
 
 function resetWorkFilters() {
+  savedTaskOption.remove();
   resetWorkSearch();
   dueFilterDate = dueFromDate.value = "";
   workTaskStatus.value = "";
@@ -720,6 +725,26 @@ function restartWorkList(schedule) {
   retryWork.hidden = false;
 }
 
+async function loadSavedTask() {
+  const version = workVersion;
+  workStatus.textContent = "Loading saved task…";
+  const path = "workspaces/" + encodeURIComponent(select.value) + "/work/"
+    + encodeURIComponent(savedTaskOption.dataset.workId);
+  try {
+    const [task] = await Promise.all([request(path), loadProjects()]);
+    if (version !== workVersion) return;
+    items.append(renderItem(task));
+    workStatus.textContent = "";
+    syncWorkControls();
+  } catch (status) {
+    if (version !== workVersion || expired(status)) return;
+    if (status === 403) clearDeniedWork(status);
+    workStatus.textContent = status === 403 || status === 404
+      ? "This saved task is unavailable." : "Could not load the saved task.";
+    retryWork.hidden = false;
+  }
+}
+
 async function loadWork(append = false, savedMessage = "", eventMessage = "", shareMessage = "") {
   if (append && (!nextCursor || more.inert || more.disabled)) return;
   if (!append) {
@@ -729,6 +754,7 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
     sharing.showFeedback(shareMessage);
   }
   if (!session || !select.value) return;
+  if (workView.value === "saved-task") return loadSavedTask();
   const today = workspaceView === "today" ? localDate() : undefined;
   const dueOnly = isDueView();
   const dueTasks = isDueTasksView();
@@ -1234,15 +1260,20 @@ reviewInInbox.addEventListener("click", () => {
 });
 retryReviews.addEventListener("click", loadTodayReviews);
 retryEvents.addEventListener("click", loadTodayEvents);
-function openAllWork(status) {
+function openWorkItems(status, workId) {
   workView.value = "all";
   resetWorkSearch();
   workPriority.value = workProject.value = "";
   workTaskStatus.value = status;
+  if (workId) {
+    savedTaskOption.dataset.workId = workId;
+    workView.add(savedTaskOption);
+    workView.value = savedTaskOption.value;
+  }
   switchWorkspaceView("work");
-  showWork.focus();
+  (workId ? workView : showWork).focus();
 }
-openBlockedTasks.addEventListener("click", () => openAllWork("blocked"));
+openBlockedTasks.addEventListener("click", () => openWorkItems("blocked"));
 function openEventView(view) {
   workView.value = view;
   resetWorkSearch();
@@ -1265,6 +1296,7 @@ openDueTasks.addEventListener("click", () => {
   workView.focus();
 });
 workView.addEventListener("change", () => {
+  if (workView.value !== "saved-task") savedTaskOption.remove();
   dueFilterDate = dueFromDate.value = "";
   loadWorkView();
 });
