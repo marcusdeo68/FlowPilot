@@ -80,6 +80,7 @@ from flowpilot_api.work_service import (
     ProjectNotFound,
     ReminderCandidates,
     ReminderCategory,
+    ReminderTaskPriority,
     SharePreview,
     SourceNotFound,
     StoredWork,
@@ -615,6 +616,7 @@ def create_workspace_app(
         local_date: Annotated[str, Query(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")],
         category: ReminderCategory = "both",
         event_lead_minutes: Annotated[int, Query(ge=5, le=60)] = 15,
+        task_priority: ReminderTaskPriority = "all",
     ):
         if session_cookie(request) is not None and "x-csrf-token" not in request.headers:
             raise InvalidSession
@@ -628,6 +630,7 @@ def create_workspace_app(
             local_date=day,
             category=category,
             event_lead_minutes=event_lead_minutes,
+            task_priority=task_priority,
         )
 
     @app.post(

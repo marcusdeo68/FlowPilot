@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0052](implementation/0052-priority-reminders.md) connects task priorities
+  to reminder settings. The open-tab popup can show only High due tasks while
+  continuing to surface upcoming events.
+
 - [0051](implementation/0051-individual-reminders.md) combines individual
   reminder actions, the configured snooze duration, group controls for the
   remaining items, and keyboard focus recovery within the open workspace.

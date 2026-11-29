@@ -17,11 +17,14 @@ def test_reminder_candidates_filter_before_independent_limits(setup):
     today = date(2030, 9, 30)
     now = datetime.now(UTC)
 
-    def create_task(actor, title, due, target_workspace=workspace, *, shared=False):
+    def create_task(
+        actor, title, due, target_workspace=workspace, *, shared=False, priority="normal"
+    ):
         return service.create_work(
             actor,
             target_workspace,
             Task(title=title, due_date=due),
+            priority=priority,
             visibility=Visibility.WORKSPACE if shared else Visibility.PRIVATE,
         )
 
@@ -36,12 +39,12 @@ def test_reminder_candidates_filter_before_independent_limits(setup):
         )
 
     for index in range(8):
-        create_task(member, f"Overdue {index}", today - timedelta(days=1))
+        create_task(member, f"Overdue {index}", today - timedelta(days=1), priority="high")
         create_event(member, f"Ongoing {index}", now - timedelta(minutes=10))
-    create_task(owner, "Owner private task", today)
-    create_task(outsider, "Other workspace task", today, other, shared=True)
-    create_task(member, "Future task", today + timedelta(days=1))
-    completed = create_task(member, "Completed task", today)
+    create_task(owner, "Owner private task", today, priority="high")
+    create_task(outsider, "Other workspace task", today, other, shared=True, priority="high")
+    create_task(member, "Future task", today + timedelta(days=1), priority="high")
+    completed = create_task(member, "Completed task", today, priority="high")
     service.transition(member, workspace, completed.id, target="active", expected_version=1)
     service.transition(member, workspace, completed.id, target="completed", expected_version=2)
     create_event(owner, "Owner private event", now + timedelta(minutes=6))
@@ -85,6 +88,25 @@ def test_reminder_candidates_filter_before_independent_limits(setup):
     assert [row.id for row in only_early_events.events] == [shared_event.id, personal_events[0].id]
     assert not only_early_events.has_more
 
+    create_task(member, "Low priority", today, priority="low")
+    shared_high = create_task(owner, "Shared urgent", today, shared=True, priority="high")
+    private_high = [
+        create_task(member, f"Urgent {index}", today, priority="high") for index in range(4)
+    ]
+    high_ids = [shared_high.id, *(task.id for task in private_high)]
+    high_tasks = service.reminder_candidates(
+        member, workspace, local_date=today, category="tasks", task_priority="high"
+    )
+    assert [row.id for row in high_tasks.tasks] == high_ids
+    assert high_tasks.events == [] and not high_tasks.has_more
+    both = service.reminder_candidates(member, workspace, local_date=today, task_priority="high")
+    assert both.tasks == high_tasks.tasks and both.events == page.events and both.has_more
+    create_task(member, "Sixth urgent task", today, priority="high")
+    overflow = service.reminder_candidates(
+        member, workspace, local_date=today, category="tasks", task_priority="high"
+    )
+    assert overflow.tasks == high_tasks.tasks and overflow.has_more
+
 
 def test_reminder_endpoint_enforces_read_scope_active_membership_and_minimal_payload(
     workspace_client, setup
@@ -124,11 +146,23 @@ def test_reminder_endpoint_enforces_read_scope_active_membership_and_minimal_pay
     }
     for invalid in (
         "category=notes",
+        "task_priority=normal",
+        "task_priority=low",
+        "task_priority=",
         "event_lead_minutes=4",
         "event_lead_minutes=61",
         "event_lead_minutes=7.5",
     ):
         assert client.get(url + "&" + invalid, headers=read).status_code == 422
+    assert (
+        client.get(url + "&task_priority=all", headers=read).json()
+        == client.get(url, headers=read).json()
+    )
+    assert client.get(url + "&task_priority=high", headers=read).json() == {
+        "tasks": [],
+        "events": [],
+        "has_more": False,
+    }
     starts = (datetime.now(UTC) + timedelta(minutes=20)).replace(microsecond=0)
     event = client.post(
         base + "/work",
@@ -157,6 +191,12 @@ def test_reminder_endpoint_enforces_read_scope_active_membership_and_minimal_pay
             }
         ],
     }
+    assert (
+        client.get(
+            url + "&category=events&event_lead_minutes=30&task_priority=high", headers=read
+        ).json()
+        == longer
+    )
     owner = {"Authorization": "Bearer " + sign("owner")}
     assert (
         client.get(url + "&category=events&event_lead_minutes=30", headers=owner).json()["events"]

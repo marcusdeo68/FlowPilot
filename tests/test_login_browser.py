@@ -324,7 +324,7 @@ def create_workspace_in_browser(page, origin, name):
     return creation.value.json()["id"]
 
 
-def seed_browser_work(page, workspace_id, titles, *, due_date=None):
+def seed_browser_work(page, workspace_id, titles, *, due_date=None, priority=None):
     session = fetch(page, "/api/v2/session")
     assert session["status"] == 200
     headers = {
@@ -332,12 +332,15 @@ def seed_browser_work(page, workspace_id, titles, *, due_date=None):
         "X-CSRF-Token": json.loads(session["text"])["csrf_token"],
     }
     for title in titles:
+        payload = {"item": {"kind": "task", "title": title, "due_date": due_date}}
+        if priority is not None:
+            payload["priority"] = priority
         created = fetch(
             page,
             f"/api/v2/workspaces/{workspace_id}/work",
             method="POST",
             headers=headers,
-            body=json.dumps({"item": {"kind": "task", "title": title, "due_date": due_date}}),
+            body=json.dumps(payload),
         )
         assert created["status"] == 201
 
@@ -1542,6 +1545,7 @@ def test_reminder_settings_scope_lead_time_and_future_snoozes(login_browser):
     select.select_option(first)
     day = page.evaluate("() => localDate()")
     seed_browser_work(page, first, ["Due but filtered"], due_date=day)
+    seed_browser_work(page, first, ["Urgent agenda"], due_date=day, priority="high")
     csrf = json.loads(fetch(page, "/api/v2/session")["text"])["csrf_token"]
     base = f"/api/v2/workspaces/{first}"
     starts = datetime.now(UTC) + timedelta(minutes=20)
@@ -1570,6 +1574,7 @@ def test_reminder_settings_scope_lead_time_and_future_snoozes(login_browser):
     toggle = page.get_by_role("button", name="In-app reminders")
     settings = page.get_by_text("Reminder settings", exact=True)
     category = page.get_by_label("Remind me about")
+    priority = page.get_by_label("Due task priority")
     lead = page.get_by_label("Before an event starts")
     duration = page.get_by_label("Snooze for")
     popup = page.get_by_role("complementary", name="Reminders")
@@ -1579,9 +1584,12 @@ def test_reminder_settings_scope_lead_time_and_future_snoozes(login_browser):
         lambda outgoing: requests.append(outgoing.url) if "/reminders?" in outgoing.url else None,
     )
     settings.click()
+    expect(priority).to_have_value("all")
     category.select_option("tasks")
     expect(lead).to_be_disabled()
+    priority.select_option("high")
     category.select_option("events")
+    expect(priority).to_be_disabled()
     lead.select_option("30")
     duration.select_option("15")
     expect(toggle).to_have_attribute("aria-pressed", "false")
@@ -1605,38 +1613,72 @@ def test_reminder_settings_scope_lead_time_and_future_snoozes(login_browser):
     expect(event).to_be_visible()
     expect(popup.get_by_role("button", name="Snooze 5 minutes")).to_be_visible()
 
+    reminder_url = f"{origin}{base}/reminders?local_date={day}"
+    urgent = popup.get_by_text("Urgent agenda", exact=True)
+    normal = popup.get_by_text("Due but filtered", exact=True)
+    with page.expect_response(reminder_url + "&category=tasks&task_priority=high"):
+        category.select_option("tasks")
+    expect(priority).to_have_value("high")
+    expect(urgent).to_be_visible()
+    expect(normal).to_have_count(0)
+    expect(event).to_have_count(0)
+    with page.expect_response(reminder_url + "&task_priority=high&event_lead_minutes=30"):
+        category.select_option("both")
+    expect(event).to_be_visible()
+    expect(urgent).to_be_visible()
+    expect(normal).to_have_count(0)
+    with page.expect_response(reminder_url + "&event_lead_minutes=30"):
+        priority.select_option("all")
+    expect(normal).to_be_visible()
+    priority.select_option("high")
+    with page.expect_response(expected_query):
+        category.select_option("events")
+
     select.select_option(second)
     expect(toggle).to_have_attribute("aria-pressed", "false")
     settings.click()
     expect(category).to_have_value("both")
+    expect(priority).to_have_value("all")
     expect(lead).to_have_value("15")
     select.select_option(first)
     expect(toggle).to_have_attribute("aria-pressed", "true")
     settings.click()
     expect(category).to_have_value("events")
+    expect(priority).to_have_value("high")
     expect(lead).to_have_value("30")
     expect(event).to_be_visible()
     page.reload()
     expect(toggle).to_have_attribute("aria-pressed", "false")
     settings.click()
     expect(category).to_have_value("both")
+    expect(priority).to_have_value("all")
     expect(lead).to_have_value("15")
 
 
-def test_reminder_settings_ignore_superseded_results_and_auth_errors(login_browser):
+@pytest.mark.parametrize(
+    ("filter_label", "current_value", "obsolete_value", "current_query"),
+    [
+        ("Remind me about", "tasks", "events", "category=tasks"),
+        ("Due task priority", "high", "all", "task_priority=high"),
+    ],
+)
+def test_reminder_settings_ignore_superseded_results_and_auth_errors(
+    login_browser, filter_label, current_value, obsolete_value, current_query
+):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
     open_workspace(page, origin, provider)
     workspace = create_workspace_in_browser(page, origin, "Reminder settings race")
     day = page.evaluate("() => localDate()")
-    seed_browser_work(page, workspace, ["Active due task"], due_date=day)
-    page.evaluate("""() => {
+    seed_browser_work(page, workspace, ["Active due task"], due_date=day, priority="high")
+    page.evaluate(
+        """currentQuery => {
         const original = window.fetch.bind(window);
         let delays = 0;
         window.fetch = async (url, options) => {
             const response = await original(url, options);
-            if (!url.includes('/reminders?') || url.includes('category=tasks')) return response;
+            if (!url.includes('/reminders?') || url.includes(currentQuery)) return response;
             const body = await response.text();
             const number = ++delays;
             await new Promise(resolve => { window.releaseObsolete = resolve; });
@@ -1646,16 +1688,18 @@ def test_reminder_settings_ignore_superseded_results_and_auth_errors(login_brows
                     starts_at: new Date(Date.now() + 60000).toISOString()}],
             }), {status: 200}) : new Response(null, {status: 401});
         };
-    }""")
+    }""",
+        current_query,
+    )
     settings = page.get_by_text("Reminder settings", exact=True)
-    category = page.get_by_label("Remind me about")
+    reminder_filter = page.get_by_label(filter_label)
     popup = page.get_by_role("complementary", name="Reminders")
     toggle = page.get_by_role("button", name="In-app reminders")
     settings.click()
     toggle.click()
     for number in (1, 2):
         page.wait_for_function("() => typeof window.releaseObsolete === 'function'")
-        category.select_option("tasks")
+        reminder_filter.select_option(current_value)
         expect(popup.get_by_text("Active due task", exact=True)).to_be_visible()
         page.evaluate("() => { window.releaseObsolete(); delete window.releaseObsolete; }")
         page.wait_for_function("number => window.obsoleteProcessed === number", arg=number)
@@ -1663,7 +1707,7 @@ def test_reminder_settings_ignore_superseded_results_and_auth_errors(login_brows
         expect(popup.get_by_text("Active due task", exact=True)).to_be_visible()
         expect(toggle).to_have_attribute("aria-pressed", "true")
         if number == 1:
-            category.select_option("events")
+            reminder_filter.select_option(obsolete_value)
 
 
 def test_workspace_browser_today_events_render_retry_and_clear_on_workspace_change(login_browser):

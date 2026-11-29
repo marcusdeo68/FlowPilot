@@ -1,5 +1,8 @@
 # Session handoff
 
+[0052](implementation/0052-priority-reminders.md) adds an optional High-only
+filter for due-task reminders in the current workspace.
+
 [0051](implementation/0051-individual-reminders.md) lets users defer or
 dismiss a single reminder while keeping other alerts visible.
 
