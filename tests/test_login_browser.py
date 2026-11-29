@@ -451,6 +451,19 @@ def test_workspace_browser_captures_and_reviews_private_sources(login_browser):
     expect(row.get_by_text("Due 2030-07-08")).to_be_visible()
     stored = json.loads(fetch(page, base + f"/work/{task['work_id']}")["text"])
     assert stored["visibility"] == "private" and stored["data"]["status"] == "open"
+    evidence_url = origin + base + f"/work/{task['work_id']}/evidence"
+    page.route(evidence_url, lambda route: route.fulfill(status=503), times=1)
+    row.get_by_role("button", name="View source evidence").click()
+    expect(row.get_by_text("Could not load source evidence.", exact=False)).to_be_visible()
+    row.get_by_role("button", name="Hide source evidence").click()
+    with page.expect_request(evidence_url) as evidence_read:
+        row.get_by_role("button", name="View source evidence").press("Enter")
+    assert evidence_read.value.method == "GET"
+    evidence = row.get_by_role("list", name="Source evidence")
+    expect(evidence.get_by_text(first, exact=True)).to_be_visible()
+    expect(evidence.get_by_text("<strong>A printed outline</strong>", exact=True)).to_be_visible()
+    row.get_by_role("button", name="Hide source evidence").click()
+    expect(evidence).to_be_hidden()
 
     inbox.click()
     second = "Optional venue walkthrough"
@@ -2849,7 +2862,9 @@ def test_workspace_browser_transition_refreshes_stale_task_and_hides_read_only_c
     assert json.loads(exchanged["text"])["can_write"] is False
     page.goto(origin + "/api/v2/workspace")
     expect(row).to_contain_text("active")
-    expect(row.get_by_role("button")).to_have_count(0)
+    expect(row.get_by_role("button")).to_have_text(["View source evidence"])
+    row.get_by_role("button", name="View source evidence").click()
+    expect(row.get_by_text("No source evidence available.", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()
 
 
@@ -3307,8 +3322,13 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         task_row = other.get_by_role("listitem").filter(has_text=shared_task_title)
         expect(task_row).to_be_visible()
         expect(other.get_by_role("listitem").filter(has_text=shared_event_title)).to_be_visible()
-        expect(task_row.get_by_role("button")).to_have_count(0)
+        expect(task_row.get_by_role("button")).to_have_text(["View source evidence"])
         expect(task_row).to_contain_text("Shared with workspace")
+        task_row.get_by_role("button", name="View source evidence").click()
+        evidence = task_row.get_by_role("list", name="Source evidence")
+        expect(evidence.get_by_role("listitem")).to_have_text(["Published evidence summary"])
+        expect(evidence.get_by_text("Private evidence title", exact=True)).to_have_count(0)
+        expect(evidence.get_by_text("Withheld excerpt", exact=True)).to_have_count(0)
         assert json.loads(fetch(other, task_path + "/evidence")["text"]) == [
             {"summary": "Published evidence summary"}
         ]
@@ -3316,6 +3336,42 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
             assert fetch(other, base + "/sources/" + source_id)["status"] == 404
     finally:
         other_context.close()
+
+
+@pytest.mark.parametrize("late_status", [200, 401])
+def test_task_evidence_ignores_response_from_previous_workspace(login_browser, late_status):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    first = create_workspace_in_browser(page, origin, "Evidence workspace")
+    seed_browser_work(page, first, ["Earlier task"])
+    second = create_workspace_in_browser(page, origin, "Current workspace")
+    seed_browser_work(page, second, ["Current task"])
+    selector = page.get_by_label("Workspace", exact=True)
+    selector.select_option(first)
+    page.evaluate(
+        """status => {
+          const original = window.fetch.bind(window);
+          window.fetch = async (url, options) => {
+            if (!url.endsWith('/evidence')) return original(url, options);
+            await new Promise(resolve => { window.releaseEvidence = resolve; });
+            setTimeout(() => { window.evidenceHandled = true; }, 0);
+            const body = JSON.stringify([{summary: "Old private evidence"}]);
+            return new Response(body, {status});
+          };
+        }""",
+        late_status,
+    )
+    page.get_by_role("button", name="View source evidence").click()
+    expect(page.get_by_text("Loading source evidence…", exact=True)).to_be_visible()
+    selector.select_option(second)
+    expect(page.get_by_text("Current task", exact=True)).to_be_visible()
+    page.evaluate("() => window.releaseEvidence()")
+    page.wait_for_function("() => window.evidenceHandled === true")
+    expect(page.get_by_text("Old private evidence", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Current task", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
 
 
 def test_workspace_browser_clears_visible_work_when_session_expires(login_browser, pg):

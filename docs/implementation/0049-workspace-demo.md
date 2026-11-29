@@ -23,8 +23,9 @@ your changes, or dismiss it.
 
 Choose **Go to work list**. The room task is **open** and **Private**.
 The user can now schedule it, start it, or review it for sharing.
+Choose **View source evidence** on the task to read the original room request.
 
-![The accepted room task is open and private, with actions to edit, start, cancel, or share it.](../demo/task.png)
+![The accepted private task shows the original room request in its expanded source evidence.](../demo/task.png)
 
 ### Reproduce the demo
 
@@ -32,7 +33,8 @@ The preview seeds a manual source and requests a pending suggestion using
 the signed-in session in its disposable PostgreSQL schema. The interactive
 run stops on Today so the visitor can make the decision. The headless run
 clicks through the same controls and checks the accepted proposal's source
-ID, the resulting task in Work items, and its stored title and visibility.
+ID, the resulting task in Work items, its stored title and visibility, and
+the original excerpt displayed on that task.
 
 With the [preview prerequisites](0040-local-workspace-preview.md) running,
 use these settings in PowerShell to regenerate the three panel captures:
