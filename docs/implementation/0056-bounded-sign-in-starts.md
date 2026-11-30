@@ -56,7 +56,7 @@ Migration `0013_login_start_index` adds an index on
   completes.
 - A Chromium test in `tests/test_login_browser.py` shows the busy page and then
   finishes the earlier sign-in.
-- See [STATUS](../STATUS.md) for the exact commands and results.
+- See [STATUS](../STATUS.md) for results and the [CI workflow](../../.github/workflows/ci.yml) for the commands.
 
 ## Limitations
 

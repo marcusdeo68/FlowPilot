@@ -150,7 +150,7 @@ See [Railway's free plan](https://docs.railway.com/pricing/free-plan).
 - [x] Document the Railway deployment settings and verify migration and readiness behavior locally. See [0032](implementation/0032-railway-pilot.md).
 - [x] Add an option to close database connections when work finishes. Verify
   that writes and rollbacks work with PostgreSQL. See [0033](implementation/0033-idle-database-connections.md).
-- [x] Cap anonymous sign-in starts per deployment before enabling live identity (0056).
+- [x] Cap anonymous sign-in starts per deployment before enabling live identity. See [0056](implementation/0056-bounded-sign-in-starts.md).
 - [ ] Measure Railway sleep, cold-start latency, and combined app and database
   usage during staging.
 - [x] Implement and test the Railway-only ingress and a public HTTPS smoke check locally. See [0035](implementation/0035-railway-direct-pilot.md).
