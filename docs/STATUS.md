@@ -11,9 +11,15 @@ verification for each revision. Update this file when an item's state changes.
   2026-11-29, with Railway serving `main` at `ff87550`, two synthetic Auth0
   users signed in, one in a private window. Each created a uniquely titled
   task, and neither could see the other's task. Railway application and HTTP
-  logs contained no codes, state values, tokens, or verifiers. HTTP logs
-  record only method, path, status, and duration. The smoke check passed all
-  5 public HTTPS checks. Open: FP-056 (sign-out keeps the Auth0 session) and
+  logs were searched for `code=`, `state=`, `eyJ`, `access_token`, and
+  `code_verifier`, with no match. HTTP logs record only method, path, status,
+  and duration. The smoke check passed all 5 public HTTPS checks. The first
+  attempt returned `invalid_request` ("client not authorized to access resource
+  server") and showed **Sign-in cancelled** without a session. Authorizing the
+  app for user access on the Auth0 API fixed it. The owner performed the
+  sign-in and isolation checks; the builder ran the log search and smoke check.
+  Independent audits of this docs change passed Ruff, formatting, Pyright,
+  build, JavaScript, and Worker checks, and CI passed on every revision. Open: FP-056 (sign-out keeps the Auth0 session) and
   FP-057 (no signed-in account indicator).
 
 - [0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous
@@ -32,9 +38,8 @@ verification for each revision. Update this file when an item's state changes.
   after the `alembic upgrade head` pre-deploy step, and
   `python -m flowpilot_api.check_railway` passed all 5 public HTTPS checks.
   `/readyz`, `/livez`, and `/healthz` return 404 publicly, and HTTP redirects
-  to HTTPS. Sign-in uses placeholder identity settings. Sleep, cold-start,
-  usage, callback log privacy, and two-account isolation remain open (FP-043,
-  FP-044).
+  to HTTPS. Sleep, cold-start, and usage remain open (FP-044). Live sign-in,
+  callback log privacy, and two-account isolation passed later in 0057.
 - [0055](implementation/0055-review-private-note-as-task.md) lets an author
   review an active private note version as a task suggestion in Private inbox.
   Apply migration `0012_note_task_proposals` before starting the workspace.
@@ -465,13 +470,13 @@ These are planned capabilities, not reported bugs. Stage 1 is incomplete.
    [implementation 0005](implementation/0005-postgres-work-storage.md), merged and
    CI verified. Includes seven tables, workspace-qualified relationships,
    stored-membership authorization, private sources, evidence sharing, and audit
-   transactions. Remaining Stage 1 tables and live identity-provider setup are still planned.
+   transactions. Remaining Stage 1 tables are still planned. Pilot identity uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)).
 2. Increment 0007's signed-access-token API and PostgreSQL HTTP checks are verified.
    Workspace creation/discovery and member administration are verified in 0008.
    Increment 0012 adds optional browser sessions and 0016 adds opt-in browser
    login with synthetic provider coverage. The signed-in workspace and invitation
-   acceptance are implemented with synthetic coverage. Next verify compatible
-   identity, the HTTPS edge, and workspace isolation in synthetic staging.
+   acceptance are implemented with synthetic coverage. Live Auth0 sign-in and
+   workspace isolation passed on Railway in 0057. Next fix FP-056 and FP-057.
 3. Private task review (0009) and manual source discovery (0010) now have API
    implementations. Increment 0020 added interactive inbox review and
    authenticated Chromium coverage for capturing a source and accepting a task.

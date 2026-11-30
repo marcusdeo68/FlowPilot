@@ -13,7 +13,8 @@
   and [work sharing](implementation/0030-workspace-sharing.md).
 - The app verifies signed access tokens, authorizes workspace operations on
   the server, and uses bounded browser sessions and CSRF checks. The OAuth
-  authorization-code and PKCE flow has synthetic provider coverage. See
+  authorization-code and PKCE flow has synthetic provider coverage and runs
+  live against Auth0 on Railway ([0057](implementation/0057-auth0-pilot-identity.md)). See
   [browser sign-in](implementation/0016-browser-login.md).
 - Docker and Docker Compose support local application packaging and
   PostgreSQL testing. GitHub Actions, pytest, Playwright/Chromium, Ruff,
@@ -22,8 +23,8 @@
 
 ## Deployment and provider claims
 
-- Railway compatibility is tested locally and setup is documented. Live
-  deployment, operational usage, and a friend pilot remain pending.
+- Railway staging is deployed with live Auth0 sign-in and verified
+  two-account isolation. Operational usage and a friend pilot remain pending.
   See [Railway pilot](implementation/0032-railway-pilot.md) and the
   [image rehearsal](implementation/0046-hosted-image-rehearsal.md).
 - The optional Cloudflare Worker gateway was implemented and tested locally

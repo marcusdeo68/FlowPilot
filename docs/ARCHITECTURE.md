@@ -32,8 +32,8 @@ Every tenant-owned record needs a workspace key and server-enforced
 authorization. Workspace projects group tasks through a workspace-qualified
 foreign key. [0038](implementation/0038-workspace-projects.md) describes
 assignment and sharing. The signed-in workspace has an opt-in HTTPS mode and
-deployable Linux image for synthetic staging. Live authentication provider
-configuration remains pending. See [0031](implementation/0031-hosted-workspace.md).
+deployable Linux image. The Railway pilot signs in through Auth0
+([0057](implementation/0057-auth0-pilot-identity.md)). See [0031](implementation/0031-hosted-workspace.md).
 
 ## Module boundaries
 

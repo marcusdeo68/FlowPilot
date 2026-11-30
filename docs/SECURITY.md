@@ -51,7 +51,7 @@ Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention, request limits beyond the sign-in start cap in
 [0056](implementation/0056-bounded-sign-in-starts.md), provider revocation, and
-real sign-in remain deployment gaps. See [the session design](implementation/0012-browser-sessions.md).
+ending the provider session on sign-out (FP-056) remain deployment gaps. See [the session design](implementation/0012-browser-sessions.md).
 
 Increment 0007's separate API verifies configured RS256 access tokens and resolves
 stored memberships. The Railway pilot uses Auth0; see [0057](implementation/0057-auth0-pilot-identity.md).

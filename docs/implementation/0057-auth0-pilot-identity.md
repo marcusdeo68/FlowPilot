@@ -97,7 +97,7 @@ On 2026-11-29, against `main` at `ff87550`:
 - Railway application and HTTP logs for the deployment were searched for
   `code=`, `state=`, `eyJ`, `access_token`, and `code_verifier`. Nothing
   matched. HTTP logs record only method, path, status, and duration.
-- `python -m flowpilot_api.check_railway` passed all 5 public HTTPS checks.
+- `python -m flowpilot_api.check_railway https://flowpilot-production-c03bef64.up.railway.app` passed all 5 public HTTPS checks.
 
 ## Limitations
 
