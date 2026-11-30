@@ -126,7 +126,9 @@ timeout. See [implementation 0008](implementation/0008-workspace-onboarding.md).
 ## Optional browser session contract (increment 0012)
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET
-`/api/v2/login/callback` and POST `/api/v2/login/complete`. Default-disabled;
+`/api/v2/login/callback` and POST `/api/v2/login/complete`. 0058 adds the static
+GET `/api/v2/login/signed-out` page and optional provider sign-out ([0058](implementation/0058-provider-sign-out-and-account.md)).
+Default-disabled;
 explicit endpoints/client and browser origin are required. Callback GET presents
 a form; exact-Origin completion POST consumes/exchanges/verifies before issuing
 the existing session. The Railway pilot uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). See
@@ -137,9 +139,9 @@ origin must also be the API's origin. Existing bearer-only requests remain valid
 
 | Method and path | Contract |
 | --- | --- |
-| `POST /api/v2/session` | Verified read-scoped bearer, exact Origin, no session cookie; 201 with `expires_at` (Unix seconds), `csrf_token`, `can_write` and HttpOnly session cookie |
+| `POST /api/v2/session` | Verified read-scoped bearer, exact Origin, no session cookie; 201 with `expires_at` (Unix seconds), `csrf_token`, `can_write`, `subject` (verified token subject) and HttpOnly session cookie |
 | `GET /api/v2/session` | Active cookie, safe same-origin read; same fields, no renewal |
-| `DELETE /api/v2/session` | Exact Origin, active cookie's `X-CSRF-Token`; atomic revocation then cookie deletion, 204 |
+| `DELETE /api/v2/session` | Exact Origin, active cookie's `X-CSRF-Token`; atomic revocation then cookie deletion, 204. Unchanged by 0058: with provider sign-out configured, the workspace then navigates to the fixed provider logout URL |
 
 Unsafe cookie requests require exact Origin plus CSRF. Foreign supplied Origin
 and cross-origin Fetch Metadata are denied on reads too. Missing/invalid/expired

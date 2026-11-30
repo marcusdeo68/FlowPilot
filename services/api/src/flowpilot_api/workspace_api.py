@@ -834,9 +834,20 @@ def create_workspace_app(
     app.include_router(notes_routes(NotesService(engine), proposals, read_identity, write_identity))
     if browser is not None:
         app.include_router(browser.routes(bearer_identity))
-        app.include_router(workspace_ui(browser, login_enabled=login_config is not None))
-        if login_config is not None:
-            app.include_router(LoginFlow(browser, verifier, login_config, login_exchange).routes())
+        flow = (
+            None
+            if login_config is None
+            else LoginFlow(browser, verifier, login_config, login_exchange)
+        )
+        app.include_router(
+            workspace_ui(
+                browser,
+                login_enabled=flow is not None,
+                provider_logout=None if flow is None else flow.provider_logout,
+            )
+        )
+        if flow is not None:
+            app.include_router(flow.routes())
     if proxy is not None:
         app.add_middleware(AuthenticatedIngress, config=proxy)
     if railway_edge and browser_config is not None:

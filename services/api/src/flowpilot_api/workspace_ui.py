@@ -14,14 +14,21 @@ WORKSPACE_URL = "/api/v2/workspace"
 ASSETS = Path(__file__).with_name("web")
 
 
-def workspace_ui(browser: BrowserAuth, *, login_enabled: bool) -> APIRouter:
+def workspace_ui(
+    browser: BrowserAuth, *, login_enabled: bool, provider_logout: str | None = None
+) -> APIRouter:
     router = APIRouter()
     shell = (ASSETS / "workspace.html").read_text(encoding="utf-8")
     transitions = escape(json.dumps(TASK_TRANSITIONS), quote=True)
+    logout = (
+        ""
+        if provider_logout is None
+        else f' data-provider-logout="{escape(provider_logout, quote=True)}"'
+    )
     shell = shell.replace(
         "<body>",
         f'<body data-login-enabled="{str(login_enabled).lower()}" '
-        f'data-task-transitions="{transitions}">',
+        f'data-task-transitions="{transitions}"{logout}>',
         1,
     )
 

@@ -17,7 +17,10 @@
 <body>
   <header>
     <span class="brand">FlowPilot</span>
-    <button id="sign-out" type="button" hidden>Sign out</button>
+    <div class="account">
+      <span id="signed-in-account" hidden>Signed in as <bdi id="account-subject"></bdi></span>
+      <button id="sign-out" type="button" hidden>Sign out</button>
+    </div>
   </header>
   <main>
     <h1>Workspaces</h1>

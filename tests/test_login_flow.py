@@ -2,7 +2,9 @@
 
 import base64
 import hashlib
+import html
 import json
+import re
 import secrets
 import socket
 import threading
@@ -17,7 +19,13 @@ from fastapi.testclient import TestClient
 from flowpilot_api import login, login_transactions
 from flowpilot_api.browser_sessions import COOKIE_NAME
 from flowpilot_api.identity import IdentityUnavailable
-from flowpilot_api.login import LOGIN_PATH, PENDING_COOKIE, LoginConfig, TokenExchange
+from flowpilot_api.login import (
+    LOGIN_PATH,
+    PENDING_COOKIE,
+    SIGNED_OUT_PATH,
+    LoginConfig,
+    TokenExchange,
+)
 from flowpilot_api.workspace_api import create_workspace_app
 from sqlalchemy import create_engine, text
 
@@ -79,6 +87,8 @@ def test_login_rejects_unsafe_endpoints(endpoint):
         LoginConfig("synthetic-client", endpoint, CONFIG.token_url)
     with pytest.raises(ValueError):
         LoginConfig("synthetic-client", CONFIG.authorization_url, endpoint)
+    with pytest.raises(ValueError):
+        LoginConfig("synthetic-client", CONFIG.authorization_url, CONFIG.token_url, endpoint)
 
 
 @pytest.mark.parametrize("client_id", ["", " ", "bad client", "bad\tclient", "x" * 301])
@@ -367,6 +377,7 @@ def test_login_http_signed_session_lifecycle(login_client):
     assert any("SameSite=strict" in value for value in issued.headers.get_list("set-cookie"))
     session = client.get("/api/v2/session")
     assert session.status_code == 200
+    assert session.json()["subject"] == "login-user"
     csrf = session.json()["csrf_token"]
     assert (
         client.post(
@@ -608,3 +619,146 @@ def test_login_start_limit_returns_busy_page_without_state(login_client, monkeyp
     assert issued.status_code == 200 and "Signed in" in issued.text
     assert calls == [("synthetic-code", verifier)]
     assert client.get("/api/v2/session").status_code == 200
+
+
+END_SESSION = "https://identity.example/oidc/logout"
+LOGOUT_CONFIG = LoginConfig(
+    CONFIG.client_id, CONFIG.authorization_url, CONFIG.token_url, END_SESSION
+)
+
+
+def test_end_session_configuration(token_tools, monkeypatch):
+    _, verifier, _ = token_tools
+    for name in ("CLIENT_ID", "AUTHORIZATION_URL", "TOKEN_URL", "END_SESSION_URL"):
+        monkeypatch.delenv("FLOWPILOT_LOGIN_" + name, raising=False)
+    monkeypatch.setenv("FLOWPILOT_LOGIN_END_SESSION_URL", END_SESSION)
+    with pytest.raises(ValueError, match="before the end-session URL"):
+        LoginConfig.from_environment()
+    monkeypatch.setenv("FLOWPILOT_LOGIN_CLIENT_ID", CONFIG.client_id)
+    monkeypatch.setenv("FLOWPILOT_LOGIN_AUTHORIZATION_URL", CONFIG.authorization_url)
+    monkeypatch.setenv("FLOWPILOT_LOGIN_TOKEN_URL", CONFIG.token_url)
+    assert LoginConfig.from_environment() == LOGOUT_CONFIG
+    monkeypatch.setenv("FLOWPILOT_LOGIN_END_SESSION_URL", "")
+    with pytest.raises(ValueError):
+        LoginConfig.from_environment()
+    monkeypatch.delenv("FLOWPILOT_LOGIN_END_SESSION_URL")
+    assert LoginConfig.from_environment() == CONFIG
+    assert CONFIG.end_session_url is None
+    engine = create_engine("sqlite://")
+    try:
+        with pytest.raises(ValueError, match="share the configured issuer"):
+            create_workspace_app(
+                engine=engine,
+                verifier=verifier,
+                browser_origin=ORIGIN,
+                login_config=LoginConfig(
+                    CONFIG.client_id,
+                    CONFIG.authorization_url,
+                    CONFIG.token_url,
+                    "https://other.example/oidc/logout",
+                ),
+            )
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
+def logout_client(pg, token_tools):
+    _, verifier, sign = token_tools
+    app = create_workspace_app(
+        engine=pg[0],
+        verifier=verifier,
+        browser_origin=ORIGIN,
+        login_config=LOGOUT_CONFIG,
+        login_exchange=lambda code, verifier: sign("login-user"),
+    )
+    with TestClient(app, base_url=ORIGIN) as client:
+        yield client, pg[0]
+
+
+def provider_logout_attribute(response):
+    match = re.search(r'data-provider-logout="([^"]*)"', response.text)
+    return None if match is None else html.unescape(match.group(1))
+
+
+@pytest.mark.postgres
+def test_workspace_shell_publishes_fixed_provider_logout(logout_client, login_client):
+    client, _ = logout_client
+    for path in (
+        "/api/v2/workspace",
+        "/api/v2/workspace?post_logout_redirect_uri=https://evil.example",
+    ):
+        response = client.get(path)
+        assert response.status_code == 200
+        url = urlsplit(provider_logout_attribute(response) or "")
+        assert f"{url.scheme}://{url.netloc}{url.path}" == END_SESSION
+        assert parse_qs(url.query, strict_parsing=True) == {
+            "client_id": [CONFIG.client_id],
+            "post_logout_redirect_uri": [ORIGIN + SIGNED_OUT_PATH],
+        }
+    assert provider_logout_attribute(login_client[0].get("/api/v2/workspace")) is None
+
+
+@pytest.mark.postgres
+def test_signed_out_page_is_static_and_accepts_provider_return(logout_client):
+    client, engine = logout_client
+    page = client.get(
+        SIGNED_OUT_PATH + "?next=%3Cscript%3E", headers={"Sec-Fetch-Site": "cross-site"}
+    )
+    assert page.status_code == 200 and "Signed out of FlowPilot" in page.text
+    assert '<form method=post action="/api/v2/login">' in page.text
+    assert "script" not in page.text and "next" not in page.text
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["referrer-policy"] == "strict-origin"
+    policy = page.headers["content-security-policy"]
+    assert "form-action 'self' https://identity.example" in policy
+    assert "frame-ancestors 'none'" in policy
+    assert client.get(SIGNED_OUT_PATH, headers={"Host": "evil.example"}).status_code == 400
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM login_transactions")).scalar_one() == 0
+
+
+def audit_count(engine, operation):
+    with engine.connect() as connection:
+        return connection.execute(
+            text("SELECT count(*) FROM browser_session_audit WHERE operation = :op"),
+            {"op": operation},
+        ).scalar_one()
+
+
+@pytest.mark.postgres
+def test_logout_keeps_origin_and_csrf_with_provider_logout(logout_client):
+    client, engine = logout_client
+    state, _, _, _ = begin(client)
+    assert complete(client, state).status_code == 200
+    csrf = client.get("/api/v2/session").json()["csrf_token"]
+    assert (
+        client.delete(
+            "/api/v2/session", headers={"Origin": "http://evil.example", "X-CSRF-Token": csrf}
+        ).status_code
+        == 403
+    )
+    assert client.delete("/api/v2/session", headers={"Origin": ORIGIN}).status_code == 403
+    assert client.get("/api/v2/session").status_code == 200
+    assert audit_count(engine, "revoked") == 0
+    assert (
+        client.delete(
+            "/api/v2/session", headers={"Origin": ORIGIN, "X-CSRF-Token": csrf}
+        ).status_code
+        == 204
+    )
+    assert audit_count(engine, "revoked") == 1
+
+
+@pytest.mark.postgres
+def test_expired_session_can_still_be_cleared_before_provider_logout(logout_client):
+    client, engine = logout_client
+    state, _, _, _ = begin(client)
+    assert complete(client, state).status_code == 200
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE browser_sessions SET expires_at = 0"))
+    assert client.get("/api/v2/session").status_code == 401
+    cleared = client.delete("/api/v2/session", headers={"Origin": ORIGIN})
+    assert cleared.status_code == 204
+    assert client.cookies.get(COOKIE_NAME) is None
+    assert audit_count(engine, "revoked") == 0

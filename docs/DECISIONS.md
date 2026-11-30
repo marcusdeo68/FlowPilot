@@ -1,5 +1,13 @@
 # Architecture decisions
 
+## 0022 - End the provider session on sign-out and show the verified subject
+
+After FlowPilot revokes its session, the browser navigates to the provider's
+configured end-session endpoint with `client_id` and a fixed same-origin
+return page, because FlowPilot holds no ID token. The workspace shows the
+verified token subject instead of requesting profile scopes. See
+[0058](implementation/0058-provider-sign-out-and-account.md).
+
 ## 0021 - Use Auth0 as the pilot identity provider
 
 Sign pilot users in through an owner-controlled Auth0 tenant. Accounts are

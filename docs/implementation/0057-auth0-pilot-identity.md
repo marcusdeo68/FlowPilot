@@ -101,9 +101,10 @@ On 2026-11-29, against `main` at `ff87550`:
 
 ## Limitations
 
-- FP-056: **Sign out** ends only the FlowPilot session. The next **Sign in** on
-  the same browser reuses Auth0's session without asking for a password.
-- FP-057: The workspace does not show which account is signed in.
+- FP-056 and FP-057 (sign-out kept the Auth0 session, and no signed-in
+  account was shown) are addressed in
+  [0058](0058-provider-sign-out-and-account.md), which adds an Allowed Logout
+  URL and `FLOWPILOT_LOGIN_END_SESSION_URL`.
 - Sleep, cold-start latency, and usage are still unmeasured (FP-044).
 - Auth0 Free plan limits can change. Check them before inviting more people.
 
