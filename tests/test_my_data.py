@@ -65,7 +65,7 @@ def scenario(client, workspace, sign):
     private_source = source("private-source")
     shared_source = source("shared-source")
     hidden_link_source = source("hidden-link-source")
-    link(private, private_source, "private", 1)
+    private = link(private, private_source, "private", 1)
     shared = link(shared, shared_source, "summary_shared", 1)
     shared = link(shared, hidden_link_source, "private", shared["version"])
     note = post(client, sign, "member", f"{base}/notes", {"body": "Shared idea"})
@@ -76,6 +76,29 @@ def scenario(client, workspace, sign):
     ).json()
     shared = link(shared, proposal["source_id"], "excerpt_shared", shared["version"])
     post(client, sign, "member", f"{base}/notes", {"body": "Plain note"})
+
+    def step(subject, work, text_value):
+        return post(
+            client,
+            sign,
+            subject,
+            f"{base}/work/{work['id']}/checklist",
+            {"expected_version": work["version"], "text": text_value},
+        )["task"]
+
+    # The member adds checklist steps to both tasks; the owner checks one shared step.
+    private = step("member", step("member", private, "Private step 1"), "Private step 2")
+    shared = step("member", step("member", shared, "Shared step 1"), "Shared step 2")
+    first_shared = client.get(
+        f"{base}/work/{shared['id']}/checklist", headers=auth(sign, "owner")
+    ).json()["steps"][0]["id"]
+    shared = post(
+        client,
+        sign,
+        "owner",
+        f"{base}/work/{shared['id']}/checklist/{first_shared}/check",
+        {"expected_version": shared["version"], "done": True},
+    )["task"]
     return {
         "private": private,
         "shared": shared,
@@ -132,6 +155,14 @@ def test_export_matches_visibility_rules(workspace_client):
     assert len(document["sources"]) == 4
     shared = next(item for item in document["work"] if item["data"]["title"] == "Shared")
     assert len(shared["evidence"]) == 3 and shared["history"]
+    assert shared["checklist"] == [
+        {"text": "Shared step 1", "done": True},
+        {"text": "Shared step 2", "done": False},
+    ]
+    assert (shared["checklist_total"], shared["checklist_done"]) == (2, 1)
+    private = next(item for item in document["work"] if item["data"]["title"] == "Private")
+    assert [step["text"] for step in private["checklist"]] == ["Private step 1", "Private step 2"]
+    assert (private["checklist_total"], private["checklist_done"]) == (2, 0)
     # The owner sees only explicitly shared evidence fields, never the private link.
     owner = json.loads(
         client.get(f"/api/v2/workspaces/{workspace}/export", headers=auth(sign, "owner")).content
@@ -238,6 +269,34 @@ def test_leave_erases_private_data_and_keeps_shared_work(workspace_client, setup
     assert by_id[made["note_source"]][1] == "Shared idea"
     assert by_id[made["shared_source"]][1] == "(removed)"
     assert scalar(engine, "SELECT count(*) FROM erasure_grants") == 0
+    # The private task's steps are gone; the shared task keeps its steps and the
+    # owner's checklist history.
+    assert (
+        scalar(
+            engine,
+            "SELECT count(*) FROM task_checklist_steps WHERE work_id=:w",
+            w=made["private"]["id"],
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            engine,
+            "SELECT count(*) FROM task_checklist_steps WHERE work_id=:w",
+            w=made["shared"]["id"],
+        )
+        == 2
+    )
+    assert (
+        scalar(
+            engine,
+            """SELECT count(*) FROM audit_events WHERE work_id=:w AND actor_id=:u
+            AND operation='checklist_changed'""",
+            w=made["shared"]["id"],
+            u=users["owner"],
+        )
+        == 1
+    )
     assert (
         scalar(
             engine,
@@ -512,6 +571,7 @@ def test_only_owner_deletes_workspace_and_everything_in_it(workspace_client, set
         )
     post(client, sign, "owner", f"{base}/invitations", {"user_id": str(newcomer), "role": "member"})
     other_before = _workspace_rows(engine, other)
+    assert _workspace_rows(engine, workspace)["task_checklist_steps"] == 4
 
     def delete(subject, name="Synthetic A", version=1):
         return client.post(

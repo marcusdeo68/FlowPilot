@@ -56,6 +56,18 @@ nav [aria-pressed="false"] { background: #fff; color: #275745; }
 #share-fields dt { font-weight: 600; }
 #share-fields dd { margin: .2rem 0 .65rem; }
 #share-fields dd, #share-evidence li { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 0064a: task checklists. Override the global li, li span, label, and form rules. */
+.checklist { margin-top: .5rem; }
+.checklist ul { margin: 0; }
+.checklist li { padding: .25rem 0; }
+.checklist .checklist-step { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+.checklist .checklist-step input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
+.checklist .checklist-step label { display: flex; align-items: center; flex: 1 1 auto; min-width: 0;
+  min-height: 2.75rem; margin: 0; font-weight: 400; overflow-wrap: anywhere; }
+.checklist .actions { margin-top: .25rem; }
+.checklist form { margin-top: .5rem; }
+.checklist form label { margin-top: 0; }
+.checklist .actions > input { flex: 1 1 14rem; min-width: 0; }
 
 /* 0061: phones and accessibility baseline. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

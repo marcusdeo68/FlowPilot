@@ -4,7 +4,7 @@ Only a verified authentication adapter may construct Principal for an API.
 No request is permitted to assert its own issuer/subject or role.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -86,6 +86,9 @@ class StoredWork:
     updated_at: datetime
     project_id: UUID | None = None
     priority: TaskPriority | None = None
+    # Checklist progress, recomputed from the step rows on every checklist write.
+    checklist_total: int = 0
+    checklist_done: int = 0
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,7 @@ class SharePreview:
     item: StoredWork
     evidence: list[dict[str, str]]
     project_name: str | None = None
+    checklist: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -171,6 +175,8 @@ def _stored(row) -> StoredWork:
         updated_at=row["updated_at"],
         project_id=row.get("project_id"),
         priority=(row.get("task_priority") or "normal") if row["kind"] == "task" else None,
+        checklist_total=row.get("checklist_total") or 0,
+        checklist_done=row.get("checklist_done") or 0,
     )
 
 
@@ -837,7 +843,15 @@ class WorkService:
                 if item.project_id is not None
                 else None
             )
-            return SharePreview(item, evidence, project_name)
+            # Checklist writes lock this same row, so the steps match item.version.
+            checklist = list(
+                connection.execute(
+                    text("""SELECT text FROM task_checklist_steps
+                    WHERE workspace_id = :workspace AND work_id = :work ORDER BY position"""),
+                    {"workspace": workspace_id, "work": work_id},
+                ).scalars()
+            )
+            return SharePreview(item, evidence, project_name, checklist)
 
     def share_work(
         self, principal: Principal, workspace_id: UUID, work_id: UUID, *, expected_version: int

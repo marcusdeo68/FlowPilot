@@ -98,6 +98,28 @@ Public `/healthz` checks process liveness; `/readyz` checks the PostgreSQL revis
 Neither grants access to resources. These operations do not approve or execute any
 email, calendar, or provider side effect.
 
+### Task checklists
+
+Stored work includes `checklist_total` and `checklist_done`. Steps live under
+`/api/v2/workspaces/{workspace_id}/work/{work_id}/checklist`:
+
+| Operation | Body | Who |
+| --- | --- | --- |
+| `GET` | none | anyone who can read the task |
+| `POST` (201) | `{"expected_version":1,"text":"Book train"}` | the task creator |
+| `PATCH /{step_id}` | `{"expected_version":2,"text":"Book the train"}` | the task creator |
+| `POST /{step_id}/check` | `{"expected_version":3,"done":true}` | an owner or member who can see the task |
+| `POST /{step_id}/delete` | `{"expected_version":4}` | the task creator |
+
+Every response is `{"task": <stored work>, "steps": [{"id","text","done"}]}`
+with steps in order. Text is trimmed and must be 1–200 characters on one line,
+with no control characters. A write that changes nothing returns the current
+version. Errors: 403 for a missing capability, 404 for an absent or
+inaccessible task or a step not on this task, 409 for a stale version, a
+completed or canceled task, or a 51st step, and 422 for an invalid body. The
+share preview adds `checklist`, the step texts in order. See
+[0064a](implementation/0064a-task-checklists.md).
+
 ## Workspace onboarding and administration (increment 0008)
 
 | Method and path | Contract |

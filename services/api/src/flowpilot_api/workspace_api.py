@@ -25,6 +25,8 @@ from flowpilot_api.browser_sessions import (
     SessionUnavailable,
     session_seconds_from_environment,
 )
+from flowpilot_api.checklist_routes import checklist_routes
+from flowpilot_api.checklists import ChecklistFull, ChecklistService, ChecklistStepNotFound
 from flowpilot_api.identity import (
     AccessIdentity,
     AccessTokenVerifier,
@@ -321,6 +323,8 @@ def create_workspace_app(
         (ProjectNotFound, 404, "Project not found"),
         (SourceNotFound, 404, "Source item not found"),
         (NoteNotFound, 404, "Note not found"),
+        (ChecklistStepNotFound, 404, "Checklist step not found"),
+        (ChecklistFull, 409, "A checklist can have at most 50 steps"),
         (VersionConflict, 409, "Work changed; reload its current version"),
         (InvalidTransition, 409, "Invalid work transition"),
         (IntegrityError, 409, "Conflicting or invalid record"),
@@ -849,6 +853,7 @@ def create_workspace_app(
     proposals = ProposalService(engine)
     app.include_router(proposal_routes(proposals, read_identity, write_identity))
     app.include_router(notes_routes(NotesService(engine), proposals, read_identity, write_identity))
+    app.include_router(checklist_routes(ChecklistService(service), read_identity, write_identity))
     app.include_router(
         my_data_routes(MyDataService(engine), memberships, read_identity, write_identity)
     )

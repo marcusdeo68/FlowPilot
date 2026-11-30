@@ -6,6 +6,17 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0064a](implementation/0064a-task-checklists.md) adds task checklists: up to
+  50 ordered steps per task, with **Checklist done/total** progress in every
+  task list. The creator adds, renames, and deletes steps; any owner or member
+  who can see the task checks them. Each change bumps the task version and
+  appends a metadata-only `checklist_changed` event. Migration
+  `0017_task_checklists` adds the step table and counts; its downgrade is
+  refused while steps or their history exist. Export includes steps, leave
+  removes them from private tasks only, and workspace delete removes them all.
+  Builder: the plan's affected PostgreSQL and Chromium suites passed (80), with
+  Ruff, Pyright, and `node --check` clean. Independent audit pending.
+
 - Launch operations, 2026-11-30 ([checklist](PILOT_CHECKLIST.md)):
   - `FLOWPILOT_SESSION_HOURS=12` is set and deployed. PostgreSQL is 13 or
     later, because migrations 0014–0016 applied.

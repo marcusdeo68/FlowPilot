@@ -105,8 +105,8 @@ secrets or personal details here.
 >
 > **What FlowPilot stores.** FlowPilot runs on Railway, which hosts the app and
 > its database. Railway's network may log request details such as IP address
-> and page path. FlowPilot stores what you enter (tasks, events, notes, and
-> sources) and each workspace's history, which is kept while the workspace
+> and page path. FlowPilot stores what you enter (tasks (including checklist
+> steps), events, notes, and sources) and each workspace's history, which is kept while the workspace
 > exists. It also keeps an account record that links a random FlowPilot user ID
 > to your Auth0 account, and your workspace memberships and invitations. It also
 > keeps sign-in records: sign-in attempts for at least 7 days after they expire,
@@ -119,8 +119,9 @@ secrets or personal details here.
 > **Your controls.** In **Your data** you can:
 > - download a copy;
 > - leave a shared workspace. This deletes your private notes, items, and
->   sources there. Shared items you added, sources you shared as evidence on
->   shared items, and the workspace's history stay with the workspace;
+>   sources there. Shared items you added (with their checklists), sources you
+>   shared as evidence on shared items, and the workspace's history stay with
+>   the workspace;
 > - delete a workspace where you are the only member. This removes everything
 >   in it except a small record of its ID, who deleted it, and when.
 >

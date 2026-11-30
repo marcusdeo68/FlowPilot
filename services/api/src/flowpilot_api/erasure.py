@@ -79,7 +79,11 @@ def purge_member(connection: Connection, workspace_id: UUID, user_id: UUID) -> d
             (e.source_owner_id=:user AND NOT ({_KEPT_LINK}))
             OR e.work_id IN (SELECT id FROM work_items WHERE workspace_id=:ws
                              AND creator_id=:user AND visibility='private'))""")
-    # 3. Private work and its history.
+    # 3. Private work, its checklist steps, and its history. Shared tasks keep
+    #    their steps; deleted step text is not retained anywhere.
+    run("""DELETE FROM task_checklist_steps WHERE workspace_id=:ws AND work_id IN (
+            SELECT id FROM work_items WHERE workspace_id=:ws AND creator_id=:user
+            AND visibility='private')""")
     run("""DELETE FROM audit_events WHERE workspace_id=:ws AND work_id IN (
             SELECT id FROM work_items WHERE workspace_id=:ws AND creator_id=:user
             AND visibility='private')""")
@@ -124,6 +128,7 @@ _WORKSPACE_TABLES = (
     "source_items",
     "note_events",
     "notes",
+    "task_checklist_steps",
     "work_items",
     "workspace_projects",
     "workspace_events",

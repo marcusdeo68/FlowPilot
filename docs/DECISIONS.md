@@ -1,5 +1,14 @@
 # Architecture decisions
 
+## 0029 - Checklists are versioned task data; checking follows status rules
+
+Checklist steps belong to their task. Every step change locks the task row,
+bumps its version, recomputes the progress counts from the step rows, and
+appends a metadata-only `checklist_changed` event. Only the creator adds,
+renames, and deletes steps; any owner or member who can see the task may check
+them, as with status changes. Finished tasks keep their checklist unchanged.
+See [0064a](implementation/0064a-task-checklists.md).
+
 ## 0028 - Retain sign-in records 7 days and sessions 30 days, enforced in the database
 
 Sign-in transactions are deleted 7 days after expiry. Sessions and their audit

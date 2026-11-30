@@ -36,7 +36,7 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
     dismiss();
   }
 
-  function render(data, projections, projectName, priority) {
+  function render(data, projections, projectName, priority, checklist) {
     const rows = [
       ["Type", data.kind], ["Title", data.title],
       ["Description", data.description ?? "None"], ["Status", data.status],
@@ -47,6 +47,7 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
     else rows.push(["Due date", data.due_date ?? "None"]);
     if (projectName) rows.push(["Project", projectName]);
     if (priority) rows.push(["Priority", priority[0].toUpperCase() + priority.slice(1)]);
+    if (data.kind === "task") rows.push(["Checklist", checklist?.length ? checklist.join("\n") : "None"]);
     for (const [label, value] of rows) {
       const term = document.createElement("dt");
       const description = document.createElement("dd");
@@ -83,7 +84,10 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
     try {
       const preview = await request(path + "/share-preview");
       if (active !== generation) return;
-      render(preview.item.data, preview.evidence, preview.project_name, preview.item.priority);
+      render(
+        preview.item.data, preview.evidence, preview.project_name, preview.item.priority,
+        preview.checklist,
+      );
       version = preview.item.version;
       confirm.disabled = false;
       feedback.textContent = "";

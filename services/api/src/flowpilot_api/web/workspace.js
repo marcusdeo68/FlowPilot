@@ -182,6 +182,23 @@ const sharing = createWorkspaceSharing({
   },
 });
 
+const checklist = createWorkspaceChecklist({
+  request,
+  expired,
+  context() {
+    if (!session || !select.value || workspaceSelectionBusy) return;
+    return "workspaces/" + encodeURIComponent(select.value);
+  },
+  ownId: () => ownId,
+  canWrite: canWriteWork,
+  syncControls: syncWorkControls,
+  deny(status) {
+    clearDeniedWork(status);
+    taskFeedback.textContent = "You no longer have permission to change this checklist.";
+  },
+  offerReload() { retryWork.hidden = false; },
+});
+
 const access = createWorkspaceAccess({
   request,
   expired,
@@ -294,6 +311,7 @@ function clearWork() {
   more.disabled = false;
   newTask.hidden = true;
   taskUpdate = undefined;
+  checklist.clear();
   events.clear();
   sharing.clear();
   closeTaskEditor();
@@ -426,9 +444,11 @@ function syncWorkControls() {
   nameInput.disabled = notesBusy || eventLocked || sharingLocked || accessSaving || invitationSaving;
   notesPanel.inert = accessPanel.inert = dataPanel.inert = workspaceSelectionBusy || invitationSaving;
   inboxPanel.inert = workPanel.inert = invitationSaving;
+  const checklistPending = checklist.pending();
   invitationsPanel.inert = workspaceSelectionBusy || accessSaving || notesBusy || editorOpen
-    || inboxSaving || taskUpdate === "pending";
-  workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || !select.value;
+    || inboxSaving || taskUpdate === "pending" || checklistPending;
+  workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || checklistPending
+    || !select.value;
   const savedTask = workView.value === "saved-task";
   retryWork.textContent = savedTask ? "Retry saved task" : "Retry work list";
   workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView() || savedTask;
@@ -455,13 +475,15 @@ function syncWorkControls() {
   openEvents.disabled = openSchedule.disabled = navigationLocked;
   openDueTasks.disabled = navigationLocked || workspaceSelectionBusy;
   openBlockedTasks.disabled = navigationLocked || workspaceSelectionBusy;
-  newTask.disabled = Boolean(taskUpdate) || editorOpen || projectSaving || loadingDueMore;
+  newTask.disabled = Boolean(taskUpdate) || checklist.blocked() || editorOpen || projectSaving
+    || loadingDueMore;
   events.disableCreate(newTask.disabled || workspaceSelectionBusy);
   retryWork.inert = eventLocked || sharingLocked;
   more.inert = retryWork.inert || (isDueTasksView() && (editorOpen || Boolean(taskUpdate)));
   for (const button of items.querySelectorAll("button")) {
     button.disabled = newTask.disabled || Boolean(button.closest(".event-actions") && events.paused())
-      || Boolean(button.closest(".sharing-actions") && sharing.paused());
+      || Boolean(button.closest(".sharing-actions") && sharing.paused())
+      || Boolean(button.closest(".checklist") && checklist.blocked());
   }
 }
 
@@ -594,17 +616,21 @@ function renderItem(item, today) {
   const title = document.createElement("strong");
   const detail = document.createElement("span");
   title.textContent = item.data.title;
-  const metadata = [item.data.kind, item.data.status];
-  if (item.priority === "high") metadata.push("High priority");
-  if (item.priority === "low") metadata.push("Low priority");
-  const project = projects.find(({ id }) => id === item.project_id);
-  if (project) metadata.push(project.name);
-  if (item.data.kind === "task" && item.data.due_date) {
-    if (today) metadata.push(item.data.due_date < today ? "Overdue" : "Due today");
-    metadata.push("Due " + item.data.due_date);
-  }
-  metadata.push(item.visibility === "private" ? "Private" : "Shared with workspace");
-  detail.textContent = metadata.join(" · ");
+  const describe = () => {
+    const metadata = [item.data.kind, item.data.status];
+    if (item.priority === "high") metadata.push("High priority");
+    if (item.priority === "low") metadata.push("Low priority");
+    const project = projects.find(({ id }) => id === item.project_id);
+    if (project) metadata.push(project.name);
+    if (item.data.kind === "task" && item.data.due_date) {
+      if (today) metadata.push(item.data.due_date < today ? "Overdue" : "Due today");
+      metadata.push("Due " + item.data.due_date);
+    }
+    if (item.checklist_total) metadata.push(checklist.progress(item));
+    metadata.push(item.visibility === "private" ? "Private" : "Shared with workspace");
+    detail.textContent = metadata.join(" · ");
+  };
+  describe();
   row.append(title, detail);
   if (item.data.kind === "event") renderEventTimes(row, item.data);
   if ((item.data.kind === "task" || item.data.kind === "event") && item.data.description) {
@@ -654,7 +680,10 @@ function renderItem(item, today) {
     actions.append(share);
     row.append(actions);
   }
-  if (item.data.kind === "task") addTaskEvidence(row, item.id);
+  if (item.data.kind === "task") {
+    checklist.attach(row, item, describe);
+    addTaskEvidence(row, item.id);
+  }
   return row;
 }
 
@@ -1039,7 +1068,8 @@ async function loadScheduleDeadlines(append = false) {
       showDeadlineRetry(changedMessage);
       return;
     }
-    for (const { id, data: task } of page.items) {
+    for (const item of page.items) {
+      const { id, data: task } = item;
       const row = document.createElement("li");
       row.dataset.workId = id;
       const title = document.createElement("strong");
@@ -1048,6 +1078,7 @@ async function loadScheduleDeadlines(append = false) {
       due.dateTime = task.due_date;
       due.textContent = deadlineDateFormat.format(new Date(task.due_date + "T00:00:00Z"));
       row.append(title, " · Due ", due);
+      if (item.checklist_total) row.append(" · " + checklist.progress(item));
       scheduleDeadlineItems.append(row);
     }
     nextDeadlineCursor = page.next_after
