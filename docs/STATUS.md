@@ -9,7 +9,7 @@ verification for each revision. Update this file when an item's state changes.
 - [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) fits the workspace to 360–414 px phones,
   sizes tap targets to 44 px, makes the header focus outline visible, adds the
   viewport meta to sign-in pages, and adds a test-only axe-core scan. No server
-  or data change. Builder: the new tests and all 95 browser tests passed, with
+  or data change. Re-audit of `62ce255`: 443 passed, zero skips, CI green. Builder: the new tests and all browser tests passed, with
   Ruff clean. The first independent audit of `ad50174` found one blocking
   issue: a viewport test matched `login.py` source text, which formatting
   changed. It now checks the rendered sign-in and signed-out pages and their

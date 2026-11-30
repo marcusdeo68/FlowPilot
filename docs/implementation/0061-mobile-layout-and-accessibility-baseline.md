@@ -74,7 +74,10 @@ byte-identical, and a browser test checks the exact header.
   visible focus outline of at least 2 px. The header outline is white.
 - **Known violation.** A negative test proves the axe helper fails on a known
   violation (an unnamed button).
-- **No regressions.** All 95 browser tests pass with the new CSS.
+- **Sign-in pages.** `tests/test_login_flow.py` checks that the rendered sign-in
+  and signed-out pages carry the viewport meta and their exact, unchanged CSP.
+- **No regressions.** All 94 browser tests pass with the new CSS. The full
+  suite has 443 tests.
 
 ## Limitations
 
