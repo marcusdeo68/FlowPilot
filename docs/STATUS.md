@@ -6,6 +6,16 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous
+  sign-in starts at 60 per hour per deployment (FP-055). Apply migration
+  `0013_login_start_index`; the Railway pre-deploy step does this.
+  Builder run on the working tree based on `9b63672`: 392 tests passed with
+  zero failures or skips (PostgreSQL and Chromium), plus Ruff, formatting,
+  Pyright, package build, JavaScript, and Worker checks. The independent audit
+  of `00466d1` repeated every check (392 passed, zero skips) and the Linux image
+  rehearsal through `0013_login_start_index`, with no blocking findings. Low:
+  `Retry-After: 300` can understate a full-hour lockout, and the start lock
+  wait has no `lock_timeout`.
 - Railway synthetic staging is deployed in a dedicated FlowPilot project
   (one web service and private PostgreSQL, no public TCP proxy) from `main`
   at `2384ada`. On 2026-11-29 the deployment passed its `/readyz` health check
@@ -370,7 +380,7 @@ verification for each revision. Update this file when an item's state changes.
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / planned | Chromium covers the local workflow; Firefox/WebKit, mobile navigation, visual comparison, and full accessibility auditing are not yet covered. | Add these checks alongside the upcoming authenticated frontend. No unverified accessibility claim. |
-| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity. Live identity configuration, invitation delivery, request limits, session retention, and production database roles and operations remain incomplete. | Keep staging synthetic and verify transport, sign-in, and workspace isolation through the actual load balancer before using real accounts. |
+| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity. Live identity configuration, invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Keep staging synthetic and verify transport, sign-in, and workspace isolation through the actual load balancer before using real accounts. |
 | FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. | Verify actual public ingress, private reachability, and callback log privacy with synthetic staging before hosted sign-in. |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
 
@@ -383,6 +393,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-055 | Cap anonymous sign-in starts per deployment; at the hourly limit `POST /api/v2/login` returns 429 without writing a transaction, audit row, or cookie. Previously each anonymous start wrote rows with no limit, so a script could exhaust the free Railway database once live sign-in was enabled. | [0056](implementation/0056-bounded-sign-in-starts.md): PostgreSQL, HTTP, and Chromium regression tests cover the cap, concurrent starts, and an earlier start completing. |
 | FP-054 | Clear old Work filters when following an accepted inbox task. | The browser workflow sets project, Completed, and High filters before accepting an open task, follows **Go to work list**, and checks the filters and the resulting task row. |
 | FP-053 | Clear stale workspace data and the cached write role after forbidden task, project, event, or sharing actions. | A denied task change in Today could leave review and event titles visible. A denied project creation in Work could leave project names and write controls visible. Regression cases cover stale responses and task and project write denials. |
 | FP-052 | Restart the affected Schedule list if a later page repeats a visible ID. | Move a visible deadline or event across the page boundary in another session, then load more. Chromium checks the retry, preserved sibling panel, and current ordering. |

@@ -23,6 +23,17 @@ class LoginStorageUnavailable(Exception):
     pass
 
 
+class LoginBusy(Exception):
+    """The deployment reached its hourly limit for anonymous sign-in starts."""
+
+
+# Anonymous starts each write a transaction and an append-only audit row. Bound
+# them per deployment; client IP headers are deliberately not trusted.
+LOGIN_STARTS_PER_HOUR = 60
+# Serializes counting and inserting without blocking consume() or sessions.
+_START_LOCK = 7_301_055_056
+
+
 def _digest(value: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", value):
         raise InvalidLoginTransaction
@@ -69,6 +80,13 @@ class LoginTransactions:
         }
         try:
             with self.engine.begin() as c:
+                c.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _START_LOCK})
+                recent = c.execute(
+                    text("""SELECT count(*) FROM login_transactions
+                    WHERE created_at > statement_timestamp() - interval '1 hour'""")
+                ).scalar_one()
+                if recent >= LOGIN_STARTS_PER_HOUR:
+                    raise LoginBusy
                 expiry = c.execute(
                     text("""
                     INSERT INTO login_transactions

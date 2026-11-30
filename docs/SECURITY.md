@@ -48,8 +48,9 @@ are hashed at rest. Active-session writes and logout require exact Origin and
 CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. Cookies use
 Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
-Session and audit retention, request limits, provider revocation, and real
-sign-in remain deployment gaps. See [the session design](implementation/0012-browser-sessions.md).
+Session and audit retention, request limits beyond the sign-in start cap in
+[0056](implementation/0056-bounded-sign-in-starts.md), provider revocation, and
+real sign-in remain deployment gaps. See [the session design](implementation/0012-browser-sessions.md).
 
 Increment 0007's separate API verifies configured RS256 access tokens and resolves
 stored memberships. Configuration of a live identity provider remains open.

@@ -7,9 +7,11 @@ from datetime import UTC
 
 import pytest
 from alembic import command
+from flowpilot_api import login_transactions
 from flowpilot_api.browser_sessions import BrowserConfig
 from flowpilot_api.login_transactions import (
     InvalidLoginTransaction,
+    LoginBusy,
     LoginStorageUnavailable,
     LoginTransactions,
     PendingLogin,
@@ -220,3 +222,70 @@ def test_malformed_secrets_and_storage_failure(token_tools):
                 service(engine, token_tools, client_id=client)
     finally:
         engine.dispose()
+
+
+def _count(engine, table):
+    with engine.connect() as c:
+        return c.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+
+
+@pytest.mark.postgres
+def test_begin_rejects_when_hourly_limit_reached(pg, token_tools, monkeypatch):
+    engine, _ = pg
+    monkeypatch.setattr(login_transactions, "LOGIN_STARTS_PER_HOUR", 2)
+    logins = service(engine, token_tools, client_id="synthetic-client")
+    first, _ = logins.begin(), logins.begin()
+    with pytest.raises(LoginBusy):
+        logins.begin()
+    assert _count(engine, "login_transactions") == 2
+    assert _count(engine, "login_transaction_audit") == 2
+    # Completing a start does not free a slot; only the hour window does.
+    logins.consume(first.state, first.verifier)
+    with pytest.raises(LoginBusy):
+        logins.begin()
+    with engine.begin() as c:
+        c.execute(
+            text("""UPDATE login_transactions SET created_at=created_at - interval '61 minutes',
+            expires_at=expires_at - interval '61 minutes'
+            WHERE id=(SELECT id FROM login_transactions ORDER BY created_at LIMIT 1)""")
+        )
+    logins.begin()
+    assert _count(engine, "login_transactions") == 3
+    with pytest.raises(LoginBusy):
+        logins.begin()
+
+
+@pytest.mark.postgres
+def test_concurrent_begins_respect_limit(pg, token_tools, monkeypatch):
+    engine, _ = pg
+    monkeypatch.setattr(login_transactions, "LOGIN_STARTS_PER_HOUR", 3)
+    logins = service(engine, token_tools, client_id="synthetic-client")
+
+    def start(_):
+        try:
+            logins.begin()
+            return True
+        except LoginBusy:
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(start, range(8)))
+    assert results.count(True) == 3
+    assert _count(engine, "login_transactions") == 3
+    assert _count(engine, "login_transaction_audit") == 3
+
+
+@pytest.mark.postgres
+def test_login_start_index_migration_roundtrip(pg, token_tools):
+    engine, config = pg
+    query = text(
+        "SELECT count(*) FROM pg_indexes WHERE indexname='ix_login_transactions_created_at'"
+    )
+    with engine.begin() as c:
+        config.attributes["connection"] = c
+        assert c.execute(query).scalar_one() == 1
+        command.downgrade(config, "0012_note_task_proposals")
+        assert c.execute(query).scalar_one() == 0
+        command.upgrade(config, "head")
+        assert c.execute(query).scalar_one() == 1
+    service(engine, token_tools, client_id="synthetic").begin()

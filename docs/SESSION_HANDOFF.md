@@ -1,5 +1,9 @@
 # Session handoff
 
+[0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous sign-in
+starts per deployment before live identity is enabled. Railway synthetic
+staging is deployed; the Auth0 compatibility check is pending with the owner.
+
 [0055](implementation/0055-review-private-note-as-task.md) lets an author
 review a private note version as a task suggestion in Private inbox. Apply
 migration `0012_note_task_proposals` before starting the updated workspace.
