@@ -178,6 +178,7 @@ def test_expiry_is_rechecked_after_waiting_for_row_lock(pg, token_tools):
         with engine.begin() as blocker:
             blocker.execute(text("SELECT id FROM login_transactions FOR UPDATE")).all()
             future = pool.submit(logins.consume, pending.state, pending.verifier)
+            # Below the row's 2-second expiry, so the waiter is seen while it is valid.
             deadline = time.monotonic() + 1.5
             with engine.connect() as observer:
                 while True:
@@ -190,6 +191,8 @@ def test_expiry_is_rechecked_after_waiting_for_row_lock(pg, token_tools):
                     if waiting:
                         break
                     assert time.monotonic() < deadline, "Consumer never waited on the locked row"
+                    # pg_stat_activity is a per-transaction snapshot (FP-059).
+                    observer.rollback()
                     time.sleep(0.01)
             blocker.execute(text("SELECT pg_sleep(2.1)"))
         with pytest.raises(InvalidLoginTransaction):

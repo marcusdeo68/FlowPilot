@@ -28,6 +28,14 @@ readiness; see `docs/implementation/0004-verification-and-access-policies.md`.
 
 The first browser dashboard is also local-only. It uses same-origin calls to the unauthenticated manual API and includes sample-only inbox/schedule examples. Keep it bound to loopback. The dashboard does not connect external accounts and has no permission to send email or messages.
 
+## Sign-in retention
+
+Sign-in transactions are kept 7 days after expiry, and sessions 30 days after
+they end. Their audit stays immutable until then: the database rejects
+earlier deletes and every update. The check trusts the parent's timestamps,
+so it guards against mistakes, not against someone holding the database role. The start-lock wait times out after 5
+seconds. See [0063](implementation/0063-sign-in-retention.md).
+
 ## Your data: export and leave
 
 Members can export what they can see in a workspace and leave permanently.

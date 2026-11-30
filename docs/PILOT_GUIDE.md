@@ -72,6 +72,11 @@ Use the channel the owner invited you through.
 3. Paste the ID, choose **Member** or **Observer**, and send.
 4. The friend accepts.
 
+### Clean up old sign-in records
+
+Sign-in starts clean up old records automatically. To clean up everything
+now, run `python -m flowpilot_api.purge_expired` in the Railway service shell.
+
 ### Remove a person
 
 1. **Auth0:** open the user, then choose **Block**.

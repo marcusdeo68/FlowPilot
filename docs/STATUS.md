@@ -6,6 +6,17 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0063](implementation/0063-sign-in-retention.md) deletes sign-in records 7 days after expiry
+  and sessions 30 days after they end, enforced by migration
+  `0016_auth_retention`. Cleanup runs in 25-row batches during sign-in starts,
+  and with `python -m flowpilot_api.purge_expired`. It also fixes the 0056 lows:
+  `lock_timeout` and an accurate `Retry-After`. Builder: 88 retention, login,
+  and transaction tests plus the busy-page Chromium test passed, with Ruff
+  clean. The first audit found the unavailable page missing on a lock
+  timeout, and a flaky CI test (FP-059); both were fixed. Re-audit of `54c6c44`:
+  483 passed, zero skips, all 7 CI jobs green, the flaky test green in 15 of 15
+  repeats, and no medium or high findings. Its lows were fixed or documented.
+
 - [0062b](implementation/0062b-delete-workspace.md) lets the only active owner delete a workspace
   after typing its name. Migration `0015_workspace_erasure` adds the workspace
   grant scope and the erasure record. Builder: 16 PostgreSQL and 5 Chromium
@@ -458,7 +469,7 @@ verification for each revision. Update this file when an item's state changes.
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. Not covered: Firefox, WebKit, iOS Safari, real devices, visual comparison, a manual screen-reader pass, moderate and minor axe items, and sign-in page tap targets. | Add the remaining browsers and a manual screen-reader check. Make no unverified accessibility claim. |
-| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
+| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). | Verify private reachability and teardown. |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
 
@@ -471,6 +482,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-059 | The row-lock wait test polled `pg_stat_activity` inside one transaction, which returns a fixed snapshot, so CI could miss a waiter that arrived after the first poll. It now ends the transaction between polls. | Found when CI failed on `3171b98`. `test_expiry_is_rechecked_after_waiting_for_row_lock` now refreshes the snapshot. |
 | FP-058 | Sessions last a configured 1 to 12 hours instead of ending with the 15-minute access token. Previously every friend was signed out every 15 minutes and lost open drafts. | [0059](implementation/0059-all-day-sign-in.md): Chromium reproduces the expiry with a 3-second token and shows that a configured session outlives it. HTTP and PostgreSQL tests cover the fixed expiry, live authorization, and revocation. |
 | FP-057 | Show the verified subject as "Signed in as …" in the workspace header. Previously the owner could not tell which test user was active. | [0058](implementation/0058-provider-sign-out-and-account.md): HTTP and Chromium tests, including a hostile subject rendered literally; live check with two Auth0 users. |
 | FP-056 | Sign-out also ends the Auth0 session through `client_id` RP-initiated logout. Previously the next sign-in on the same browser silently reused the previous user's Auth0 session. | [0058](implementation/0058-provider-sign-out-and-account.md): Chromium reproduces the silent sign-in and verifies that credentials are required after sign-out; confirmed live on Railway. |

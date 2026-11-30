@@ -346,6 +346,14 @@ first request with `expected_version` 1 and again with 2. Why does one return
 why its evidence keeps the original text. Trace the row lock and the
 `(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
 
+## A cleanup that can never block sign-in
+
+Run `test_sql_failure_inside_purge_savepoint_keeps_sign_in_working` in
+`tests/test_retention.py`. Why does the failed `SELECT 1/0` not abort the
+sign-in transaction? Why is the start lock free afterwards? Why does the audit
+trigger check retention itself instead of trusting the purge query? See
+[0063](implementation/0063-sign-in-retention.md).
+
 ## Breaking an append-only rule safely
 
 Run `tests/test_my_data.py`. Why is the erasure grant keyed to

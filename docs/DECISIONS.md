@@ -1,5 +1,13 @@
 # Architecture decisions
 
+## 0028 - Retain sign-in records 7 days and sessions 30 days, enforced in the database
+
+Sign-in transactions are deleted 7 days after expiry. Sessions and their audit
+are deleted 30 days after they end. Workspace history stays while the
+workspace exists (owner decision, 2026-11-30). A trigger allows deleting audit
+only past retention. Cleanup runs in small batches during sign-in starts and
+through an operator command; there is no scheduler. See [0063](implementation/0063-sign-in-retention.md).
+
 ## 0027 - Delete a sole-member workspace and keep a minimal record
 
 Only an active owner who is the workspace's only active member can delete it,

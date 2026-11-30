@@ -3818,7 +3818,9 @@ def test_busy_sign_in_shows_page_and_keeps_existing_login(login_browser, monkeyp
     page.goto(origin + LOGIN_PATH)
     with page.expect_response(origin + LOGIN_PATH) as busy:
         page.get_by_role("button", name="Sign in", exact=True).click()
-    assert busy.value.status == 429 and busy.value.headers["retry-after"] == "300"
+    assert busy.value.status == 429
+    # The oldest counted start was just made, so the window reopens in about an hour.
+    assert 3500 <= int(busy.value.headers["retry-after"]) <= 3600
     expect(page.get_by_role("heading", name="Sign-in is busy", exact=True)).to_be_visible()
     assert page.url == origin + LOGIN_PATH
     assert all(c["name"] != PENDING_COOKIE for c in context.cookies())
