@@ -811,3 +811,26 @@ def test_login_completion_uses_configured_session_lifetime(pg, token_tools):
             ).scalar_one()
         assert abs(stored - (int(time.time()) + 43200)) <= 2
         assert client.get("/api/v2/session").json()["expires_at"] == stored
+
+
+def test_sign_in_pages_set_mobile_viewport_and_keep_csp(token_tools):
+    _, verifier, _ = token_tools
+    engine = create_engine("sqlite://")  # These pages read no data.
+    try:
+        app = create_workspace_app(
+            engine=engine, verifier=verifier, browser_origin=ORIGIN, login_config=LOGOUT_CONFIG
+        )
+        with TestClient(app, base_url=ORIGIN) as client:
+            for path in (LOGIN_PATH, SIGNED_OUT_PATH):
+                page = client.get(path)
+                assert page.status_code == 200
+                assert (
+                    '<meta name=viewport content="width=device-width, initial-scale=1">'
+                    in page.text
+                )
+                assert page.headers["content-security-policy"] == (
+                    "default-src 'none'; form-action 'self' https://identity.example; "
+                    "base-uri 'none'; frame-ancestors 'none'"
+                )
+    finally:
+        engine.dispose()
