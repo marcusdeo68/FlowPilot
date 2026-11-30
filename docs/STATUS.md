@@ -9,7 +9,16 @@ verification for each revision. Update this file when an item's state changes.
 - [0058](implementation/0058-provider-sign-out-and-account.md) makes **Sign out** also end the identity
   provider session when `FLOWPILOT_LOGIN_END_SESSION_URL` is set, and shows
   the verified subject in the workspace header (FP-056, FP-057). No
-  migration. Results are recorded below once verified.
+  migration. Builder: 401 passed after removing schemas left by an
+  interrupted local run. Independent audit of `4ec174d`: 401 passed, zero
+  skips, plus Ruff, formatting, Pyright, build, JavaScript, and Worker
+  checks. Its two low findings were fixed: the account label test now
+  sends a real U+202E override and checks the `bdi` element, and a
+  SECURITY sentence was repaired. CI passed on `62e4285` before merge.
+  Live on Railway (2026-11-30): Auth0 `/oidc/logout` accepted the fixed
+  return address. The owner confirmed that the header showed each test
+  user's ID, that **Sign out** reached the signed-out page, and that the
+  next **Sign in** asked for a password.
 
 - [0057](implementation/0057-auth0-pilot-identity.md) configures Auth0 as the
   pilot identity provider (decision 0021). There are no code changes. On
@@ -24,8 +33,7 @@ verification for each revision. Update this file when an item's state changes.
   app for user access on the Auth0 API fixed it. The owner performed the
   sign-in and isolation checks; the builder ran the log search and smoke check.
   Independent audits of this docs change passed Ruff, formatting, Pyright,
-  build, JavaScript, and Worker checks, and CI passed on `f1c0179` and `bcaef2d`. Open: FP-056 (sign-out keeps the Auth0 session) and
-  FP-057 (no signed-in account indicator).
+  build, JavaScript, and Worker checks, and CI passed on `f1c0179` and `bcaef2d`. FP-056 and FP-057 were later fixed in 0058.
 
 - [0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous
   sign-in starts at 60 per hour per deployment (FP-055). Apply migration
@@ -401,8 +409,6 @@ verification for each revision. Update this file when an item's state changes.
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / planned | Chromium covers the local workflow; Firefox/WebKit, mobile navigation, visual comparison, and full accessibility auditing are not yet covered. | Add these checks alongside the upcoming authenticated frontend. No unverified accessibility claim. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Fix FP-056 and FP-057 before inviting friends. Keep provider data synthetic. |
-| FP-056 | Defect / fix in 0058 | Reproduce: sign in, choose **Sign out**, then choose **Sign in** in the same browser. Auth0 reuses its own session and signs the previous user back in without a password ([0057](implementation/0057-auth0-pilot-identity.md)). On a shared computer, the next person gets the previous person's workspace. | Sign-out also ends the provider session (Auth0 `end_session_endpoint`). Close with a test that a later sign-in prompts for credentials. |
-| FP-057 | Usability gap / fix in 0058 | The workspace does not show which account is signed in. During the 0057 isolation check, the owner could not tell from the page which test user was active. | Show the signed-in account, then verify it in Chromium. |
 | FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). | Verify private reachability and teardown. |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
 
@@ -415,6 +421,8 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-057 | Show the verified subject as "Signed in as …" in the workspace header. Previously the owner could not tell which test user was active. | [0058](implementation/0058-provider-sign-out-and-account.md): HTTP and Chromium tests, including a hostile subject rendered literally; live check with two Auth0 users. |
+| FP-056 | Sign-out also ends the Auth0 session through `client_id` RP-initiated logout. Previously the next sign-in on the same browser silently reused the previous user's Auth0 session. | [0058](implementation/0058-provider-sign-out-and-account.md): Chromium reproduces the silent sign-in and verifies that credentials are required after sign-out; confirmed live on Railway. |
 | FP-055 | Cap anonymous sign-in starts per deployment; at the hourly limit `POST /api/v2/login` returns 429 without writing a transaction, audit row, or cookie. Previously each anonymous start wrote rows with no limit, so a script could exhaust the free Railway database once live sign-in was enabled. | [0056](implementation/0056-bounded-sign-in-starts.md): PostgreSQL, HTTP, and Chromium regression tests cover the cap, concurrent starts, and an earlier start completing. |
 | FP-054 | Clear old Work filters when following an accepted inbox task. | The browser workflow sets project, Completed, and High filters before accepting an open task, follows **Go to work list**, and checks the filters and the resulting task row. |
 | FP-053 | Clear stale workspace data and the cached write role after forbidden task, project, event, or sharing actions. | A denied task change in Today could leave review and event titles visible. A denied project creation in Work could leave project names and write controls visible. Regression cases cover stale responses and task and project write denials. |
@@ -481,7 +489,7 @@ These are planned capabilities, not reported bugs. Stage 1 is incomplete.
    Increment 0012 adds optional browser sessions and 0016 adds opt-in browser
    login with synthetic provider coverage. The signed-in workspace and invitation
    acceptance are implemented with synthetic coverage. Live Auth0 sign-in and
-   workspace isolation passed on Railway in 0057. Next fix FP-056 and FP-057.
+   workspace isolation passed on Railway in 0057. FP-056 and FP-057 are fixed in 0058.
 3. Private task review (0009) and manual source discovery (0010) now have API
    implementations. Increment 0020 added interactive inbox review and
    authenticated Chromium coverage for capturing a source and accepting a task.
