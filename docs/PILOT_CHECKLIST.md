@@ -34,7 +34,7 @@ secrets or personal details here.
   1. Leave the app idle for at least 10 minutes.
   2. Run `python -m flowpilot_api.check_railway https://flowpilot-production-c03bef64.up.railway.app`
      and note how long it takes.
-  3. Repeat steps 1 and 2 three times. Each run must follow an idle period,
+  3. Repeat steps 1 and 2 until you have three measurements. Each run must follow an idle period,
      because a back-to-back run measures a warm app.
   4. For signed-in latency, after another idle period, sign in as a test user
      and note how long the workspace takes to show your workspaces.
@@ -113,7 +113,8 @@ secrets or personal details here.
 >
 > **Help.** Ask me if you want your account removed. Before you ask, download
 > anything you want to keep, leave each shared workspace, and delete each
-> workspace where you are the only member, including your own private one.
-> Anything you skip stays in the database. I'll then block your sign-in and end
-> your sessions. Your account record and random user ID remain, attached to
+> workspace where you are the only member, including your own private one. If
+> you are the only owner of a shared workspace, make someone else an owner
+> first. Anything you skip stays in the database. I'll then block or delete your
+> Auth0 account (blocking keeps your email there) and end your sessions. Your account record and random user ID remain, attached to
 > the shared items you added.
