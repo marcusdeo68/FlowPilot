@@ -2,7 +2,7 @@
 
 **From conversation to completion.** FlowPilot is a unified work coordination hub for bringing permitted signals from email, chat, notes, and calendars into a shared view of tasks, commitments, events, and approved follow-up actions.
 
-The signed-in PostgreSQL workspace supports manual inbox review, tasks, projects, private notes, events, reminders, and work sharing. You can exercise these workflows with synthetic accounts. The Railway pilot signs in through Auth0 ([0057](docs/implementation/0057-auth0-pilot-identity.md)). Live provider integrations remain planned. Pilot participants: see the [pilot guide](docs/PILOT_GUIDE.md).
+The signed-in PostgreSQL workspace supports manual inbox review, tasks, projects, private notes, events, reminders, and work sharing. You can exercise these workflows with synthetic accounts. The Railway pilot signs in through Auth0 ([0057](docs/implementation/0057-auth0-pilot-identity.md)). Live provider integrations remain planned. Pilot participants: see the [pilot guide](docs/PILOT_GUIDE.md). Owner: see the [launch checklist](docs/PILOT_CHECKLIST.md).
 
 [See a workshop request become a private task in three screenshots.](docs/implementation/0049-workspace-demo.md)
 

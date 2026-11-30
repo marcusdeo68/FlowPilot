@@ -1,5 +1,7 @@
 # FlowPilot pilot guide
 
+Owner: complete the [launch checklist](PILOT_CHECKLIST.md) before inviting anyone.
+
 FlowPilot is a small, invite-only pilot. Use sample or low-stakes content only.
 Nothing sensitive. The owner operates the database. Sign-in is handled by
 Auth0, which holds your email address and password. FlowPilot never sees your
