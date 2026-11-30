@@ -19,7 +19,7 @@ verification for each revision. Update this file when an item's state changes.
   app for user access on the Auth0 API fixed it. The owner performed the
   sign-in and isolation checks; the builder ran the log search and smoke check.
   Independent audits of this docs change passed Ruff, formatting, Pyright,
-  build, JavaScript, and Worker checks, and CI passed on every revision. Open: FP-056 (sign-out keeps the Auth0 session) and
+  build, JavaScript, and Worker checks, and CI passed on `f1c0179` and `bcaef2d`. Open: FP-056 (sign-out keeps the Auth0 session) and
   FP-057 (no signed-in account indicator).
 
 - [0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous

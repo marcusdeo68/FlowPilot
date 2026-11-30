@@ -6,8 +6,9 @@ The default dashboard/legacy API is a local development scaffold without identit
 or workspace authorization. Run it on `127.0.0.1` with synthetic data. The separate
 workspace API verifies access tokens and stored membership. Its opt-in hosted
 mode requires the configured HTTPS hostname for application routes. Use synthetic
-data to verify staging. Live sign-in and provider data require the remaining
-deployment controls below. See [0031](implementation/0031-hosted-workspace.md).
+data to verify staging. The Railway pilot signs in through Auth0
+([0057](implementation/0057-auth0-pilot-identity.md)). Live provider data requires the
+remaining deployment controls below. See [0031](implementation/0031-hosted-workspace.md).
 
 ## Implemented in the local scaffold
 
