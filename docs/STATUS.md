@@ -10,7 +10,10 @@ verification for each revision. Update this file when an item's state changes.
   guides first run with a one-click private workspace, adds **Copy user ID**,
   and adds the [pilot guide](PILOT_GUIDE.md). No migration. Builder: affected
   login, hosted, session, and Chromium suites passed (138), with Ruff
-  clean.
+  clean. Independent audit of `04139d5`: 438 passed, zero skips, with every
+  check clean and no medium or high findings. Two lows were fixed: a contract
+  citation and a bounded test wait. A third, the leftover prefill, is already
+  cleared by `form.reset()` on sign-out.
 
 - [0059](implementation/0059-all-day-sign-in.md) lets one sign-in last `FLOWPILOT_SESSION_HOURS`
   (pilot: 12) instead of the 15-minute token (FP-058). It adds

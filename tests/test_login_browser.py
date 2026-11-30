@@ -4048,9 +4048,10 @@ def test_first_run_prefill_respects_failures_typing_and_read_only(login_browser,
         expect(page.locator("#first-run")).to_be_hidden()
         expect(name).to_have_value("")
         return
-    page.wait_for_function("() => true")
     name.fill("Trip planning")
+    deadline = time.monotonic() + 10
     while not held:
+        assert time.monotonic() < deadline, "Workspace list request was never made"
         page.wait_for_timeout(50)
     held[0].fulfill(status=200, content_type="application/json", body="[]")
     expect(page.locator("#first-run")).to_be_visible()

@@ -127,8 +127,8 @@ timeout. See [implementation 0008](implementation/0008-workspace-onboarding.md).
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET
 `/api/v2/login/callback` and POST `/api/v2/login/complete`. 0058 adds the static
-GET `/api/v2/login/signed-out` page and optional provider sign-out. A successful
-`POST /api/v2/login/complete` returns `303` to `/api/v2/workspace` ([0060](implementation/0060-first-run-onboarding-and-joining.md)) ([0058](implementation/0058-provider-sign-out-and-account.md)).
+GET `/api/v2/login/signed-out` page and optional provider sign-out ([0058](implementation/0058-provider-sign-out-and-account.md)). A successful
+`POST /api/v2/login/complete` returns `303` to `/api/v2/workspace` ([0060](implementation/0060-first-run-onboarding-and-joining.md)).
 Default-disabled;
 explicit endpoints/client and browser origin are required. Callback GET presents
 a form; exact-Origin completion POST consumes/exchanges/verifies before issuing
