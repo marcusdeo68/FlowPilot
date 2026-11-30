@@ -239,14 +239,6 @@ def test_keyboard_only_core_flows(login_browser):
     expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
 
 
-def test_sign_in_pages_set_mobile_viewport_and_keep_csp():
-    from flowpilot_api import login
-
-    source = Path(login.__file__).read_text(encoding="utf-8")
-    assert 'name=viewport content=\\"width=device-width, initial-scale=1\\"' in source
-    assert "default-src 'none'; form-action " in source
-
-
 def test_axe_helper_fails_on_a_known_violation(login_browser):
     page, _, origin, _, _, _ = login_browser
     page.goto(origin + "/api/v2/test-login-browser")

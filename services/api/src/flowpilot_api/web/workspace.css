@@ -69,11 +69,10 @@ input:not([type="checkbox"]):not([type="radio"]) { min-height: 2.75rem; }
 button { min-width: 2.75rem; }
 #sign-in { display: inline-flex; align-items: center; padding: .55rem .7rem; }
 summary { display: list-item; padding: .55rem 0; cursor: pointer; }
-.actions > input { flex: 1 1 12rem; min-width: 0; }
 @media (max-width: 40rem) {
   header { padding: .75rem; }
   main { margin: 1rem auto; padding: 0 .75rem; }
   section { padding: 1rem; }
   input:not([type="checkbox"]):not([type="radio"]), select, textarea { width: 100%; }
-  .actions > input, .actions > select { flex: 1 1 100%; }
+  .actions > input, .actions > select { flex: 1 1 100%; min-width: 0; }
 }
