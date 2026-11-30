@@ -6,6 +6,15 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- Railway synthetic staging is deployed in a dedicated FlowPilot project
+  (one web service and private PostgreSQL, no public TCP proxy) from `main`
+  at `2384ada`. On 2026-11-29 the deployment passed its `/readyz` health check
+  after the `alembic upgrade head` pre-deploy step, and
+  `python -m flowpilot_api.check_railway` passed all 5 public HTTPS checks.
+  `/readyz`, `/livez`, and `/healthz` return 404 publicly, and HTTP redirects
+  to HTTPS. Sign-in uses placeholder identity settings. Sleep, cold-start,
+  usage, callback log privacy, and two-account isolation remain open (FP-043,
+  FP-044).
 - [0055](implementation/0055-review-private-note-as-task.md) lets an author
   review an active private note version as a task suggestion in Private inbox.
   Apply migration `0012_note_task_proposals` before starting the workspace.
