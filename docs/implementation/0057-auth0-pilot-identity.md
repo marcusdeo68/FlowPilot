@@ -38,7 +38,7 @@ The Auth0 API uses the RFC 9068 token profile, so access tokens carry
 **Minimum scopes.** FlowPilot requests only `flowpilot:read` and
 `flowpilot:write`. It does not request `openid`, `profile`, `email`, or
 `offline_access`. It receives no ID token, no refresh token, and no profile
-claims. The workspace stores only the token subject.
+claims. Sessions store the issuer, subject, audience, scopes, and expiry, but no profile claims.
 
 **Tenant settings.**
 
@@ -46,7 +46,7 @@ claims. The workspace stores only the token subject.
 | --- | --- | --- |
 | API identifier (audience) | `https://flowpilot-production-c03bef64.up.railway.app/api` | Binds tokens to this deployment. |
 | Token profile, signing | RFC 9068, RS256 | Matches the verifier. |
-| Maximum token lifetime | 900 seconds | Bounds the browser session. |
+| Maximum token lifetime | 900 seconds | Required: the verifier rejects longer tokens. Auth0's default is 86400. |
 | Offline access | Off | No refresh tokens. |
 | Permissions | `flowpilot:read`, `flowpilot:write` | The only scopes requested. |
 | Default Audience (tenant) | The API identifier | The authorize request does not name an audience. |
@@ -73,6 +73,9 @@ secret.
 - *Mix-up and code injection.* Issuer response binding, PKCE, and single-use
   state from [0015](0015-login-transactions.md) and
   [0016](0016-browser-login.md) apply unchanged.
+- *Another tenant app.* The bearer API does not check `client_id`, so any other
+  app authorized for this API could mint usable tokens. Keep FlowPilot Web the
+  only authorized app.
 - *Shared browser.* Auth0 keeps its own sign-in cookie, and FlowPilot sign-out
   does not end it (FP-056).
 

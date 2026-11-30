@@ -107,10 +107,10 @@ The default dashboard remains a local, unauthenticated SQLite scaffold for
 synthetic/manual commitments. A separate PostgreSQL workspace API now has typed
 work/source/evidence storage, stored-membership authorization, and configured
 signed-access-token verification, API onboarding, and owner-controlled membership.
-Optional token-bounded browser sessions are increment 0012. Live identity
-and invitation delivery are unconfigured. Increment 0016 adds an opt-in generic
-browser sign-in/callback adapter verified with synthetic providers; live identity
-configuration remains pending. Increment 0017 adds workspace selection,
+Optional token-bounded browser sessions are increment 0012. Invitation delivery
+is unconfigured. Increment 0016 adds an opt-in generic
+browser sign-in/callback adapter verified with synthetic providers; the Railway pilot
+uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Increment 0017 adds workspace selection,
 creation, work browsing and sign-out in the verified browser app. Increment 0018
 adds private task capture and versioned task detail editing.
 Increment 0019 adds task status controls and a view of the earliest unfinished task deadlines.

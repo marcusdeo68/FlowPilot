@@ -41,7 +41,7 @@ records, and authenticated dashboard wiring still need implementation and review
 - [x] Browser workspace selection, creation, and authorized work browsing (0017).
 - [x] Create private tasks and edit owned task details in the signed-in workspace (0018).
 - [x] Track a task through its status changes and find the earliest unfinished deadlines (0019).
-- [ ] Live identity-provider setup, invitation delivery, remaining Stage 1 records,
+- [ ] Invitation delivery (pilot identity is done in [0057](implementation/0057-auth0-pilot-identity.md)), remaining Stage 1 records,
   and dashboard persistence migration.
 - Users, workspaces, memberships, roles, and server-side authorization boundaries.
 - Provider connections with owner, provider, granted scopes, and connection/revocation status.

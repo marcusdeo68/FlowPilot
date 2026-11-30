@@ -33,7 +33,7 @@
 - AWS was evaluated during planning. ECS/Fargate, ECR, RDS, IAM/VPC deployment,
   Secrets Manager, CloudWatch, Terraform, and GitHub-to-AWS OIDC are unused in
   FlowPilot.
-- Live identity, Gmail, Google Calendar, Slack, external notification delivery,
+- Gmail, Google Calendar, Slack, external notification delivery,
   and model inference remain future work. Private Notes are implemented
   directly in FlowPilot.
 

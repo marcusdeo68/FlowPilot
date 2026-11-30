@@ -85,7 +85,7 @@ future work.
 Increment 0007 adds a separate `workspace_api:create_workspace_app` factory with
 signed access-token verification and API scopes before invoking the PostgreSQL
 service. Its request identities are verified issuer/subject pairs. It does not
-mount legacy routes or the dashboard. A real identity provider remains unconfigured.
+mount legacy routes or the dashboard. The Railway pilot uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)).
 API onboarding is in 0008. See implementation 0007 for token-profile
 requirements and the explicit separation from the local demo.
 

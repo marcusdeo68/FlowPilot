@@ -46,8 +46,8 @@ Allowed transitions are documented in `docs/ROADMAP.md` and enforced by server-s
 Factory: `flowpilot_api.workspace_api:create_workspace_app`. This factory mounts
 no legacy `/api/v1` endpoints or dashboard. Configuration and accepted token profile
 are in [implementation 0007](implementation/0007-verified-workspace-api.md).
-The optional browser sign-in adapter appears below. A live identity provider
-remains unconfigured. Increment 0008 adds API workspace onboarding and membership
+The optional browser sign-in adapter appears below. The Railway pilot uses
+Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Increment 0008 adds API workspace onboarding and membership
 administration using the same verified tokens.
 
 All resource endpoints require a verified bearer access token or an enabled
@@ -129,7 +129,7 @@ Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET
 `/api/v2/login/callback` and POST `/api/v2/login/complete`. Default-disabled;
 explicit endpoints/client and browser origin are required. Callback GET presents
 a form; exact-Origin completion POST consumes/exchanges/verifies before issuing
-the existing session. No live provider is configured. See
+the existing session. The Railway pilot uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). See
 [login contracts and compatibility](implementation/0016-browser-login.md).
 
 Enabled only with an exact loopback `FLOWPILOT_BROWSER_ORIGIN`. The configured
