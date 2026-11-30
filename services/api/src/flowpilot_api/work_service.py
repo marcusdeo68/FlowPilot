@@ -862,30 +862,48 @@ class WorkService:
     def create_source(self, principal: Principal, workspace_id: UUID, data: ManualSource) -> UUID:
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id, write=True)
-            source_id = uuid4()
-            connection.execute(
-                text("""INSERT INTO source_items
-                (id, workspace_id, owner_id, reference, summary, excerpt)
-                VALUES (:id, :workspace, :owner, :reference, :summary, :excerpt)"""),
-                {
-                    "id": source_id,
-                    "workspace": workspace_id,
-                    "owner": member.user_id,
-                    **data.model_dump(),
-                },
-            )
-            connection.execute(
-                text("""INSERT INTO audit_events
-                (id, workspace_id, source_id, actor_id, operation, version)
-                VALUES (:id, :workspace, :source, :actor, 'source_created', 1)"""),
-                {
-                    "id": uuid4(),
-                    "workspace": workspace_id,
-                    "source": source_id,
-                    "actor": member.user_id,
-                },
-            )
-            return source_id
+            return self.insert_source(connection, member, **data.model_dump())
+
+    def insert_source(
+        self,
+        connection: Connection,
+        member: Membership,
+        *,
+        reference: str,
+        summary: str,
+        excerpt: str,
+        note_id: UUID | None = None,
+        note_version: int | None = None,
+    ) -> UUID:
+        """Insert a private source and its audit event in the caller's transaction."""
+        source_id = uuid4()
+        connection.execute(
+            text("""INSERT INTO source_items
+            (id, workspace_id, owner_id, reference, summary, excerpt, note_id, note_version)
+            VALUES (:id, :workspace, :owner, :reference, :summary, :excerpt, :note, :note_version)"""),
+            {
+                "id": source_id,
+                "workspace": member.workspace_id,
+                "owner": member.user_id,
+                "reference": reference,
+                "summary": summary,
+                "excerpt": excerpt,
+                "note": note_id,
+                "note_version": note_version,
+            },
+        )
+        connection.execute(
+            text("""INSERT INTO audit_events
+            (id, workspace_id, source_id, actor_id, operation, version)
+            VALUES (:id, :workspace, :source, :actor, 'source_created', 1)"""),
+            {
+                "id": uuid4(),
+                "workspace": member.workspace_id,
+                "source": source_id,
+                "actor": member.user_id,
+            },
+        )
+        return source_id
 
     def get_source(self, principal: Principal, workspace_id: UUID, source_id: UUID) -> ManualSource:
         with self.engine.begin() as connection:
@@ -901,7 +919,9 @@ class WorkService:
             )
             if row is None:
                 raise SourceNotFound
-            return ManualSource.model_validate(dict(row))
+            # Stored rows passed validation and database checks when written. Revalidating
+            # would strip a note snapshot's exact excerpt, so return the stored text as is.
+            return ManualSource.model_construct(**dict(row))
 
     def link_evidence(
         self,

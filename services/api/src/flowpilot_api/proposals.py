@@ -10,6 +10,8 @@ from sqlalchemy import Connection, Engine, text
 
 from flowpilot_api.access import Membership, Visibility
 from flowpilot_api.member_context import resolve_member
+from flowpilot_api.notes import NoteNotFound
+from flowpilot_api.repository import InvalidTransition, VersionConflict
 from flowpilot_api.work import Task
 from flowpilot_api.work_service import Principal, SourceNotFound, WorkService
 
@@ -76,6 +78,36 @@ def record(c: Connection, member: Membership, proposal: Proposal, operation: str
     )
 
 
+def propose(c: Connection, member: Membership, source: UUID, summary: str) -> Proposal:
+    """Insert one suggestion per source, or return the existing one in its current state."""
+    args = {**scope(member), "source": source, "id": uuid4()}
+    # A bounded literal title, never an instruction or an inferred deadline.
+    row = (
+        c.execute(
+            text("""INSERT INTO task_proposals(id, workspace_id, source_id, owner_id, title)
+        VALUES (:id, :ws, :source, :owner, :title)
+        ON CONFLICT (workspace_id, source_id) DO NOTHING RETURNING *"""),
+            {**args, "title": Task(title=summary[:200]).title},
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        existing = (
+            c.execute(
+                text("""SELECT * FROM task_proposals WHERE workspace_id=:ws
+            AND owner_id=:owner AND source_id=:source"""),
+                args,
+            )
+            .mappings()
+            .one()
+        )
+        return view(existing)
+    proposal = view(row)
+    record(c, member, proposal, "suggested")
+    return proposal
+
+
 def lookup(c: Connection, member: Membership, pid: UUID, *, lock: bool = False) -> Proposal:
     query = "SELECT * FROM task_proposals WHERE workspace_id=:ws AND owner_id=:owner AND id=:id"
     row = (
@@ -101,7 +133,7 @@ class ProposalService:
     def suggest(self, p: Principal, ws: UUID, source: UUID) -> Proposal:
         with self.engine.begin() as c:
             member = member_for(c, p, ws, write=True)
-            args = {**scope(member), "source": source, "id": uuid4()}
+            args = {**scope(member), "source": source}
             summary = c.execute(
                 text(
                     "SELECT summary FROM source_items WHERE workspace_id=:ws AND owner_id=:owner AND id=:source"
@@ -110,31 +142,57 @@ class ProposalService:
             ).scalar_one_or_none()
             if summary is None:
                 raise SourceNotFound
-            # A bounded literal title, never an instruction or an inferred deadline.
-            row = (
+            return propose(c, member, source, summary)
+
+    def suggest_from_note(
+        self, p: Principal, ws: UUID, note_id: UUID, note_version: int
+    ) -> Proposal:
+        """Snapshot the author's current note version as a private source and propose a task."""
+        with self.engine.begin() as c:
+            # Resolve write access before the lookup so denied callers learn nothing about notes.
+            member = member_for(c, p, ws, write=True)
+            args = {**scope(member), "note": note_id, "note_version": note_version}
+            # The row lock serializes retries and blocks concurrent edits until commit.
+            note = (
                 c.execute(
-                    text("""INSERT INTO task_proposals(id, workspace_id, source_id, owner_id, title)
-                VALUES (:id, :ws, :source, :owner, :title)
-                ON CONFLICT (workspace_id, source_id) DO NOTHING RETURNING *"""),
-                    {**args, "title": Task(title=summary[:200]).title},
+                    text("""SELECT body, archived, version FROM notes WHERE workspace_id=:ws
+                AND owner_id=:owner AND id=:note FOR UPDATE"""),
+                    args,
                 )
                 .mappings()
                 .first()
             )
-            if row is None:
-                existing = (
-                    c.execute(
-                        text("""SELECT * FROM task_proposals WHERE workspace_id=:ws
-                    AND owner_id=:owner AND source_id=:source"""),
-                        args,
-                    )
-                    .mappings()
-                    .one()
+            if note is None:
+                raise NoteNotFound
+            if note["version"] != note_version:
+                raise VersionConflict
+            if note["archived"]:
+                raise InvalidTransition
+            existing = (
+                c.execute(
+                    text("""SELECT p.* FROM source_items s JOIN task_proposals p
+                ON p.workspace_id=s.workspace_id AND p.source_id=s.id AND p.owner_id=s.owner_id
+                WHERE s.workspace_id=:ws AND s.owner_id=:owner AND s.note_id=:note
+                AND s.note_version=:note_version"""),
+                    args,
                 )
+                .mappings()
+                .first()
+            )
+            if existing is not None:
                 return view(existing)
-            proposal = view(row)
-            record(c, member, proposal, "suggested")
-            return proposal
+            body: str = note["body"]
+            summary = body.strip()[:500].rstrip()
+            source = self.work.insert_source(
+                c,
+                member,
+                reference=f"note:{note_id}:v{note_version}",
+                summary=summary,
+                excerpt=body,
+                note_id=note_id,
+                note_version=note_version,
+            )
+            return propose(c, member, source, summary)
 
     def get(self, p: Principal, ws: UUID, pid: UUID) -> Proposal:
         with self.engine.begin() as c:

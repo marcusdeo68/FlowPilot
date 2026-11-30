@@ -47,6 +47,11 @@ events through `WorkService`. The browser Events filter uses the existing author
 work pagination, and event edits follow its record-version and audit rules. See
 [0025](implementation/0025-manual-workspace-events.md).
 
+Increment 0055 adds `ProposalService.suggest_from_note`. It snapshots one note
+version into `source_items` with `note_id` and `note_version` provenance and
+reuses the manual source and proposal helpers in one transaction. See
+[0055](implementation/0055-review-private-note-as-task.md).
+
 Increment 0024 adds `notes.py` for private sticky notes and their metadata-only
 audit history. Each read and write resolves stored membership and binds the
 record to its author and workspace. The signed-in Notes view keeps draft state

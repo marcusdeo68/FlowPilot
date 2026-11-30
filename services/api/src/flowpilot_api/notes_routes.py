@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from flowpilot_api.identity import AccessIdentity
 from flowpilot_api.notes import Note, NoteBody, NoteEdit, NotePage, NotesService, NoteState
+from flowpilot_api.proposals import Proposal, ProposalService, Revision
 
 
 class NoteValidationProblem(BaseModel):
@@ -30,7 +31,9 @@ class NoteRoute(APIRoute):
         return handle
 
 
-def notes_routes(service: NotesService, read_identity, write_identity) -> APIRouter:
+def notes_routes(
+    service: NotesService, proposals: ProposalService, read_identity, write_identity
+) -> APIRouter:
     router = APIRouter(
         prefix="/api/v2/workspaces/{workspace_id}/notes",
         tags=["Private notes"],
@@ -75,5 +78,17 @@ def notes_routes(service: NotesService, read_identity, write_identity) -> APIRou
         user: Annotated[AccessIdentity, Depends(write_identity)],
     ) -> Note:
         return service.update(user.principal, workspace_id, note_id, payload)
+
+    @router.put("/{note_id}/task-proposal")
+    def suggest_task(
+        workspace_id: UUID,
+        note_id: UUID,
+        payload: Revision,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ) -> Proposal:
+        # Snapshot the exact reviewed version; acceptance still uses the inbox review.
+        return proposals.suggest_from_note(
+            user.principal, workspace_id, note_id, payload.expected_version
+        )
 
     return router

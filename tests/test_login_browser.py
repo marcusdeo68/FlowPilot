@@ -1169,6 +1169,7 @@ def test_workspace_browser_creates_edits_and_archives_private_notes(login_browse
     view.select_option("archived")
     expect(cards.get_by_text("Final workshop note", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Edit note", exact=True)).to_have_count(0)
+    expect(cards.get_by_role("button", name="Review as task", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Restore note", exact=True).click()
     expect(page.get_by_text("No archived notes.", exact=True)).to_be_visible()
 
@@ -1203,6 +1204,138 @@ def test_workspace_browser_creates_edits_and_archives_private_notes(login_browse
     expect(cards.get_by_text("Final workshop note", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="New note", exact=True)).to_be_hidden()
     expect(cards.get_by_role("button")).to_have_count(0)
+
+
+def create_note_for_review(page, origin, provider, body):
+    open_workspace(page, origin, provider)
+    workspace = create_workspace_in_browser(page, origin, "Notes review workspace")
+    path = f"/api/v2/workspaces/{workspace}/notes"
+    page.get_by_role("button", name="Notes", exact=True).click()
+    page.get_by_role("button", name="New note", exact=True).click()
+    page.get_by_label("Note text", exact=True).fill(body)
+    with page.expect_response(origin + path) as saved:
+        page.get_by_role("button", name="Save note", exact=True).click()
+    assert saved.value.status == 201
+    return workspace, path + "/" + saved.value.json()["id"]
+
+
+def test_workspace_browser_reviews_private_note_and_preserves_task_evidence(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    body = "Prepare the agenda\nBring <strong>two copies</strong>."
+    workspace, path = create_note_for_review(page, origin, provider, body)
+    review = page.get_by_role("button", name="Review as task", exact=True)
+    url = origin + path + "/task-proposal"
+    with page.expect_response(url) as opened:
+        review.press("Enter")
+    assert opened.value.request.method == "PUT"
+    assert opened.value.request.post_data_json == {"expected_version": 1}
+    proposal = opened.value.json()
+    assert proposal["state"] == "pending_review" and proposal["work_id"] is None
+    expect(page.get_by_role("heading", name="Source details", exact=True)).to_be_focused()
+    expect(page.locator("#preview-excerpt")).to_have_text(body)
+    expect(page.locator("#preview-excerpt strong")).to_have_count(0)
+    expect(page.get_by_label("Suggested task title", exact=True)).to_have_value(proposal["title"])
+    work_path = f"/api/v2/workspaces/{workspace}/work-page"
+    assert json.loads(fetch(page, work_path)["text"])["items"] == []
+    with page.expect_response("**/review") as accepted:
+        page.get_by_role("button", name="Accept and create task", exact=True).click()
+    task_id = accepted.value.json()["work_id"]
+    expect(page.get_by_role("button", name="Open saved task", exact=True)).to_be_visible()
+
+    # A newer inbox source with the same title must not capture the shortcut.
+    page.get_by_role("button", name="Close source details", exact=True).click()
+    capture_source_in_browser(page, "other-agenda", proposal["title"], "Unrelated evidence")
+    notes = page.get_by_role("button", name="Notes", exact=True)
+    notes.click()
+    with page.expect_response(url) as reopened:
+        review.click()
+    assert reopened.value.json()["id"] == proposal["id"]
+    expect(page.locator("#proposal-state")).to_have_text("Accepted")
+    expect(page.locator("#preview-excerpt")).to_have_text(body)
+
+    notes.click()
+    page.get_by_role("button", name="Edit note", exact=True).click()
+    page.get_by_label("Note text", exact=True).fill("Rewritten agenda")
+    page.get_by_role("button", name="Save note", exact=True).click()
+    expect(page.get_by_text("Rewritten agenda", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Work items", exact=True).click()
+    row = page.locator("#work-items > li")
+    expect(row).to_have_count(1)
+    expect(row).to_have_attribute("data-work-id", task_id)
+    row.get_by_role("button", name="View source evidence", exact=True).click()
+    evidence = row.get_by_role("list", name="Source evidence")
+    # A short note's summary and excerpt are the same text, so check each field exactly.
+    expect(evidence.get_by_role("listitem")).to_have_count(1)
+    expect(evidence.get_by_role("strong")).to_have_text(body)
+    expect(evidence.get_by_role("paragraph")).to_have_text(body)
+    expect(evidence.locator("strong strong, p strong")).to_have_count(0)
+    expect(evidence).not_to_contain_text("Rewritten agenda")
+    evidence_path = f"/api/v2/workspaces/{workspace}/work/{task_id}/evidence"
+    assert json.loads(fetch(page, evidence_path)["text"]) == [{"summary": body, "excerpt": body}]
+
+
+def test_workspace_browser_retries_private_note_review_after_lost_response(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, path = create_note_for_review(page, origin, provider, "Check speaker availability")
+    review = page.get_by_role("button", name="Review as task", exact=True)
+    url = origin + path + "/task-proposal"
+    held = []
+    page.route(url, lambda route: held.append(route), times=1)
+    review.click()
+    expect(review).to_be_disabled()
+    expect(page.get_by_label("Workspace", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name="Work items", exact=True)).to_be_disabled()
+    route = held.pop()
+    persisted = route.fetch()
+    assert persisted.status == 200
+    route.fulfill(status=503)
+    expect(page.get_by_text("Choose Review as task to try again.", exact=False)).to_be_visible()
+    with page.expect_response(url) as retried:
+        review.click()
+    assert retried.value.json() == persisted.json()
+    expect(page.get_by_role("list", name="Sources").get_by_role("listitem")).to_have_count(1)
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Dismiss suggestion", exact=True).click()
+    expect(page.locator("#proposal-state")).to_have_text("Dismissed")
+    page.get_by_role("button", name="Notes", exact=True).click()
+    review.click()
+    expect(page.locator("#proposal-state")).to_have_text("Dismissed")
+    expect(page.get_by_role("button", name="Accept and create task", exact=True)).to_be_hidden()
+    expect(page.get_by_role("button", name="Open saved task", exact=True)).to_be_hidden()
+
+
+def test_workspace_browser_refreshes_stale_private_note_before_review(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, path = create_note_for_review(page, origin, provider, "Draft agenda")
+    review = page.get_by_role("button", name="Review as task", exact=True)
+    expect(review).to_be_enabled()
+    csrf = json.loads(fetch(page, "/api/v2/session")["text"])["csrf_token"]
+    updated = fetch(
+        page,
+        path,
+        method="PATCH",
+        headers={"Content-Type": "application/json", "X-CSRF-Token": csrf},
+        body=json.dumps({"body": "Revised agenda", "expected_version": 1}),
+    )
+    assert updated["status"] == 200
+    url = origin + path + "/task-proposal"
+    with page.expect_response(url) as stale:
+        review.click()
+    assert stale.value.status == 409
+    expect(page.get_by_text("Refresh your notes before reviewing it.", exact=False)).to_be_visible()
+    expect(review).to_be_disabled()
+    page.get_by_role("button", name="Refresh notes", exact=True).click()
+    expect(page.get_by_text("Revised agenda", exact=True)).to_be_visible()
+    with page.expect_response(url) as retried:
+        review.click()
+    assert retried.value.request.post_data_json == {"expected_version": 2}
+    expect(page.locator("#preview-excerpt")).to_have_text("Revised agenda")
 
 
 def test_workspace_browser_discards_a_late_private_note_page(login_browser):

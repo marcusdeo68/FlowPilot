@@ -125,6 +125,12 @@ actor, operation, time, and version without copying the note body into audit.
 Use synthetic content on loopback while deletion, retention, and production
 database access controls are pending. See [0024](implementation/0024-private-sticky-notes.md).
 
+Reviewing a note as a task copies that exact version's text into a private
+source owned by the author. The copy stays after the note is edited or
+archived, so task evidence does not change. Other members see it only through
+the existing owner-approved evidence sharing. Note deletion must handle these
+copies when it is designed. See [0055](implementation/0055-review-private-note-as-task.md).
+
 ## Manual workspace events
 
 The signed-in event editor creates private work. Browsing applies active

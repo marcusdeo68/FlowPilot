@@ -1,5 +1,9 @@
 # Session handoff
 
+[0055](implementation/0055-review-private-note-as-task.md) lets an author
+review a private note version as a task suggestion in Private inbox. Apply
+migration `0012_note_task_proposals` before starting the updated workspace.
+
 [0053](implementation/0053-task-source-evidence.md) connects task rows
 to the source summaries and excerpts the current viewer is allowed to read.
 

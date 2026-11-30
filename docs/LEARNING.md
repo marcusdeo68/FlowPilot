@@ -337,3 +337,11 @@ Accept a suggestion, rename the task, and create a second task with the
 suggestion's original title. Reopen the suggestion and choose **Open saved
 task**. Which field in the accepted proposal identifies the correct task?
 Trace the read and its access check in [0054](implementation/0054-open-saved-task.md).
+
+## From a note to a suggestion
+
+Write a note and choose **Review as task**. Edit the note, then repeat the
+first request with `expected_version` 1 and again with 2. Why does one return
+409 and the other a new suggestion? Accept the first suggestion and explain
+why its evidence keeps the original text. Trace the row lock and the
+`(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
