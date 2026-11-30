@@ -103,6 +103,8 @@ Privacy: the subject is a pseudonymous provider ID, not an email or name.
   - A failed local sign-out never leaves FlowPilot.
   - A hostile subject renders literally and is cleared on sign-out.
 - See [STATUS](../STATUS.md) for results and the live Railway check.
+- **Live (2026-11-30):** Auth0 returned to the signed-out page. The next
+  sign-in asked for a password, and the header showed each test user's ID.
 
 ## Limitations
 
