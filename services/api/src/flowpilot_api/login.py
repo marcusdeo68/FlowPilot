@@ -34,6 +34,7 @@ from flowpilot_api.session_routes import BrowserAuth, session_cookie
 from flowpilot_api.workspace_ui import WORKSPACE_URL
 
 LOGIN_PATH = "/api/v2/login"
+SIGNED_OUT_PATH = LOGIN_PATH + "/signed-out"
 PENDING_COOKIE = "flowpilot_login"
 SCOPES = "flowpilot:read flowpilot:write"
 Exchange = Callable[[str, str], str]
@@ -45,6 +46,7 @@ class LoginConfig:
     client_id: str
     authorization_url: str
     token_url: str
+    end_session_url: str | None = None
 
     def __post_init__(self):
         if (
@@ -53,7 +55,10 @@ class LoginConfig:
             or any(ord(c) < 33 or ord(c) == 127 for c in self.client_id)
         ):
             raise ValueError("Login client ID must be bounded and contain no whitespace/controls")
-        for url in (self.authorization_url, self.token_url):
+        urls = [self.authorization_url, self.token_url]
+        if self.end_session_url is not None:
+            urls.append(self.end_session_url)
+        for url in urls:
             parsed = urlsplit(url)
             try:
                 port = parsed.port
@@ -82,11 +87,16 @@ class LoginConfig:
             os.environ.get("FLOWPILOT_LOGIN_" + name)
             for name in ("CLIENT_ID", "AUTHORIZATION_URL", "TOKEN_URL")
         ]
+        end_session = os.environ.get("FLOWPILOT_LOGIN_END_SESSION_URL")
         if all(value is None for value in values):
+            if end_session is not None:
+                raise ValueError("Configure login settings before the end-session URL")
             return None
         if not all(values):
             raise ValueError("Configure all three login settings, or omit them all")
-        return cls(values[0] or "", values[1] or "", values[2] or "")
+        if end_session == "":
+            raise ValueError("The end-session URL must not be empty")
+        return cls(values[0] or "", values[1] or "", values[2] or "", end_session)
 
 
 def _unique_object(pairs):
@@ -253,7 +263,8 @@ class LoginFlow:
         issuer = urlsplit(verifier.config.issuer)
         if any(
             urlsplit(url).netloc != issuer.netloc
-            for url in (config.authorization_url, config.token_url)
+            for url in (config.authorization_url, config.token_url, config.end_session_url)
+            if url is not None
         ):
             raise ValueError("Login endpoints must share the configured issuer origin")
         self.browser, self.verifier, self.config = browser, verifier, config
@@ -262,6 +273,19 @@ class LoginFlow:
         )
         self.redirect = browser.sessions.browser.origin + LOGIN_PATH + "/callback"
         self.exchange = exchange or TokenExchange(config, self.redirect)
+        # Fixed at startup from configuration: no request data reaches the URL.
+        self.provider_logout = (
+            None
+            if config.end_session_url is None
+            else config.end_session_url
+            + "?"
+            + urlencode(
+                {
+                    "client_id": config.client_id,
+                    "post_logout_redirect_uri": browser.sessions.browser.origin + SIGNED_OUT_PATH,
+                }
+            )
+        )
 
     def _no_session(self, request: Request):
         if "authorization" in request.headers or session_cookie(request) is not None:
@@ -356,6 +380,19 @@ class LoginFlow:
             self._origin(request)
             return self._page(
                 '<h1>Sign in to FlowPilot</h1><form method=post action="/api/v2/login">'
+                "<button type=submit>Sign in</button></form>",
+                authorize=True,
+            )
+
+        @router.get(SIGNED_OUT_PATH, response_class=HTMLResponse)
+        def signed_out(request: Request):
+            # The provider returns here cross-site, so only the Host is checked.
+            # The page changes no state and never reflects the query string.
+            self._origin(request)
+            return self._page(
+                "<h1>Signed out of FlowPilot</h1><p>On a shared computer, close the"
+                " browser when you finish.</p>"
+                '<form method=post action="/api/v2/login">'
                 "<button type=submit>Sign in</button></form>",
                 authorize=True,
             )

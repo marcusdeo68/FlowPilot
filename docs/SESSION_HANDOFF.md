@@ -1,5 +1,10 @@
 # Session handoff
 
+[0058](implementation/0058-provider-sign-out-and-account.md) ends the Auth0 session on
+**Sign out** and shows the signed-in subject. Live check: set the Auth0
+Allowed Logout URL and `FLOWPILOT_LOGIN_END_SESSION_URL`, then confirm the
+next sign-in asks for a password.
+
 [0057](implementation/0057-auth0-pilot-identity.md) connects the Railway pilot
 to the `flowpilot-pilot` Auth0 tenant. Live sign-in, two-account isolation, and
 callback log privacy are verified. Next: FP-056 (sign-out keeps the Auth0

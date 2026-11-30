@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from flowpilot_api import login_transactions
 from flowpilot_api.browser_sessions import COOKIE_NAME
 from flowpilot_api.identity import AccessTokenVerifier, IdentityConfig
@@ -38,7 +38,12 @@ def login_browser_headless():
 
 
 @pytest.fixture
-def login_browser(pg, tmp_path, login_browser_headless):
+def login_browser_provider_logout():
+    return False
+
+
+@pytest.fixture
+def login_browser(pg, tmp_path, login_browser_headless, login_browser_provider_logout):
     if os.environ.get("FLOWPILOT_BROWSER_TESTS") != "1":
         pytest.skip("Enable FLOWPILOT_BROWSER_TESTS=1 and install Playwright Chromium")
     from playwright.sync_api import sync_playwright
@@ -107,14 +112,15 @@ def login_browser(pg, tmp_path, login_browser_headless):
             "synthetic-client",
             provider + "/authorize",
             provider + "/token",
+            provider + "/oidc/logout" if login_browser_provider_logout else None,
         ),
         login_exchange=exchange,
     )
 
     provider_app = FastAPI()
+    sso = "provider_sso"
 
-    @provider_app.get("/authorize", response_class=HTMLResponse)
-    def provider_page(request: Request):
+    def provider_return(request: Request):
         query = request.query_params
         callback = (
             query["redirect_uri"]
@@ -127,11 +133,37 @@ def login_browser(pg, tmp_path, login_browser_headless):
                 }
             )
         )
-        return (
+        return HTMLResponse(
             '<!doctype html><title>Synthetic provider</title><a href="'
             + escape(callback, quote=True)
             + '">Return to FlowPilot</a>'
         )
+
+    @provider_app.get("/authorize", response_class=HTMLResponse)
+    def provider_page(request: Request):
+        # With provider logout enabled, model a provider session: the first visit
+        # asks for credentials and later visits return immediately until logout.
+        if login_browser_provider_logout and request.cookies.get(sso) != "1":
+            return HTMLResponse(
+                "<!doctype html><title>Synthetic provider</title>"
+                '<h1>Synthetic credentials</h1><a href="/authorize/password?'
+                + escape(request.url.query, quote=True)
+                + '">Submit synthetic password</a>'
+            )
+        return provider_return(request)
+
+    @provider_app.get("/authorize/password", response_class=HTMLResponse)
+    def provider_password(request: Request):
+        response = provider_return(request)
+        response.set_cookie(sso, "1", secure=True, httponly=True, samesite="lax")
+        return response
+
+    @provider_app.get("/oidc/logout")
+    def provider_logout(request: Request):
+        calls.append(("logout", dict(request.query_params)))
+        response = RedirectResponse(request.query_params["post_logout_redirect_uri"], 303)
+        response.delete_cookie(sso, secure=True, httponly=True, samesite="lax")
+        return response
 
     @app.get("/api/v2/test-login-browser", response_class=HTMLResponse)
     def harness():
@@ -3773,3 +3805,138 @@ def test_busy_sign_in_shows_page_and_keeps_existing_login(login_browser, monkeyp
     page.get_by_role("button", name="Continue sign-in").click()
     expect(page.get_by_text("Signed in", exact=False).first).to_be_visible()
     assert len(calls) == 1
+
+
+def sign_in_with_credentials(page, origin, provider):
+    go_to_provider(page, provider)
+    page.get_by_role("heading", name="Synthetic credentials").wait_for()
+    page.get_by_role("link", name="Submit synthetic password").click()
+    page.get_by_role("link", name="Return to FlowPilot").click()
+    page.get_by_role("button", name="Continue sign-in").click()
+    page.get_by_role("link", name="Open workspace").click()
+    page.wait_for_url(origin + "/api/v2/workspace")
+    page.get_by_role("heading", name="Workspaces", exact=True).wait_for()
+
+
+def expect_provider_logout(page, origin, calls, before):
+    page.wait_for_url(origin + "/api/v2/login/signed-out")
+    page.get_by_role("heading", name="Signed out of FlowPilot").wait_for()
+    logouts = [call[1] for call in calls[before:] if call[0] == "logout"]
+    assert logouts == [
+        {
+            "client_id": "synthetic-client",
+            "post_logout_redirect_uri": origin + "/api/v2/login/signed-out",
+        }
+    ]
+
+
+@pytest.mark.parametrize("login_browser_provider_logout", [True])
+def test_sign_out_ends_provider_session_and_next_sign_in_prompts(login_browser):
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, _, calls = login_browser
+    sign_in_with_credentials(page, origin, provider)
+    expect(page.get_by_text("Signed in as new-browser-user")).to_be_visible()
+    expect(page.locator("#account-subject")).to_have_text("new-browser-user")
+
+    # FP-056 reproduction: before provider logout, another sign-in in this
+    # browser returns immediately through the provider session.
+    probe = context.new_page()
+    probe.goto(provider + "/authorize?" + urlencode({"redirect_uri": origin, "state": "x"}))
+    expect(probe.get_by_role("link", name="Return to FlowPilot")).to_be_visible()
+    probe.close()
+
+    before = len(calls)
+    with page.expect_response(
+        lambda response: (
+            response.url == origin + "/api/v2/session" and response.request.method == "DELETE"
+        )
+    ) as logout:
+        page.get_by_role("button", name="Sign out", exact=True).click()
+    assert logout.value.status == 204
+    expect_provider_logout(page, origin, calls, before)
+    names = {cookie["name"] for cookie in context.cookies()}
+    assert COOKIE_NAME not in names and "provider_sso" not in names
+    go_to_provider(page, provider)
+    expect(page.get_by_role("heading", name="Synthetic credentials")).to_be_visible()
+
+
+@pytest.mark.parametrize("login_browser_provider_logout", [True])
+def test_expired_session_offers_provider_sign_out(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, _, calls = login_browser
+    sign_in_with_credentials(page, origin, provider)
+    with pg[0].begin() as connection:
+        connection.execute(text("UPDATE browser_sessions SET expires_at = 0"))
+    page.reload()
+    expect(page.get_by_text("Your session is unavailable.", exact=False)).to_be_visible()
+    expect(page.locator("#signed-in-account")).to_be_hidden()
+    expect(page.locator("#account-subject")).to_have_text("")
+    expect(page.locator("#reset-session")).to_be_hidden()
+    before = len(calls)
+    page.get_by_role("button", name="Sign out", exact=True).click()
+    expect_provider_logout(page, origin, calls, before)
+    with pg[0].connect() as connection:
+        revoked = connection.execute(
+            text("SELECT count(*) FROM browser_session_audit WHERE operation = 'revoked'")
+        ).scalar_one()
+    assert revoked == 0
+    assert "provider_sso" not in {cookie["name"] for cookie in context.cookies()}
+    go_to_provider(page, provider)
+    expect(page.get_by_role("heading", name="Synthetic credentials")).to_be_visible()
+
+
+@pytest.mark.parametrize("login_browser_provider_logout", [True])
+def test_failed_local_sign_out_does_not_leave_for_provider(login_browser):
+    from playwright.sync_api import Route, expect
+
+    page, context, origin, provider, _, calls = login_browser
+    sign_in_with_credentials(page, origin, provider)
+
+    def fail_delete(route: Route) -> None:
+        if route.request.method == "DELETE":
+            route.fulfill(status=503, body="")
+        else:
+            route.continue_()
+
+    page.route(origin + "/api/v2/session", fail_delete)
+    before = len(calls)
+    page.get_by_role("button", name="Sign out", exact=True).click()
+    expect(page.get_by_text("Could not end your session.", exact=False)).to_be_visible()
+    assert page.url == origin + "/api/v2/workspace"
+    assert calls[before:] == []
+    assert "provider_sso" in {cookie["name"] for cookie in context.cookies()}
+
+
+def test_account_label_is_literal_and_cleared(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, _, sign, _ = login_browser
+    subject = "<b>synthetic</b>â€®"
+    page.goto(origin + "/api/v2/test-login-browser")
+    issued = fetch(
+        page,
+        "/api/v2/session",
+        method="POST",
+        headers={"Authorization": "Bearer " + sign(subject)},
+    )
+    assert issued["status"] == 201
+    page.goto(origin + "/api/v2/workspace")
+    label = page.locator("#account-subject")
+    expect(label).to_have_text(subject)
+    expect(page.locator("header b")).to_have_count(0)
+    page.get_by_role("button", name="Sign out", exact=True).click()
+    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    expect(page.locator("#signed-in-account")).to_be_hidden()
+    expect(label).to_have_text("")
+    page.goto(origin + "/api/v2/test-login-browser")
+    replaced = fetch(
+        page,
+        "/api/v2/session",
+        method="POST",
+        headers={"Authorization": "Bearer " + sign("second-synthetic-user")},
+    )
+    assert replaced["status"] == 201
+    page.goto(origin + "/api/v2/workspace")
+    expect(label).to_have_text("second-synthetic-user")

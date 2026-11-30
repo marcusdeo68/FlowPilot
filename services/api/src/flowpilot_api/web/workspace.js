@@ -4,6 +4,10 @@ const sessionStatus = document.querySelector("#session-status");
 const signIn = document.querySelector("#sign-in");
 const signOut = document.querySelector("#sign-out");
 const resetSession = document.querySelector("#reset-session");
+const signedInAccount = document.querySelector("#signed-in-account");
+const accountSubject = document.querySelector("#account-subject");
+// Fixed provider sign-out URL from server configuration; absent when local-only.
+const providerLogout = document.body.dataset.providerLogout;
 const retrySession = document.querySelector("#retry-session");
 const workspace = document.querySelector("#workspace");
 const select = document.querySelector("#workspace-select");
@@ -297,13 +301,18 @@ function clearSession() {
   form.reset();
   workspace.hidden = signOut.hidden = signIn.hidden = true;
   retrySession.hidden = resetSession.hidden = true;
+  signedInAccount.hidden = true;
+  accountSubject.textContent = "";
 }
 
 function signedOut(message) {
   clearSession();
   sessionStatus.textContent = message;
   signIn.hidden = !loginEnabled;
-  resetSession.hidden = false;
+  // With provider sign-out, an expired session still offers ending the
+  // provider session, which outlives FlowPilot's 15-minute session.
+  if (providerLogout) signOut.hidden = false;
+  else resetSession.hidden = false;
 }
 
 function expired(status) {
@@ -1117,6 +1126,8 @@ async function start() {
     session = current;
     expiresTimer = setTimeout(() => signedOut("Your session expired."), remaining);
     sessionStatus.textContent = "";
+    accountSubject.textContent = current.subject;
+    signedInAccount.hidden = false;
     workspace.hidden = signOut.hidden = false;
     await loadWorkspaces();
   } catch (status) {
@@ -1137,6 +1148,11 @@ async function endSession() {
       headers: token ? { "X-CSRF-Token": token } : {},
     });
     if (version !== sessionVersion) return;
+    if (providerLogout) {
+      sessionStatus.textContent = "Signing you out of your sign-in provider…";
+      window.location.assign(providerLogout);
+      return;
+    }
     signedOut("You are signed out.");
     resetSession.hidden = true;
   } catch {

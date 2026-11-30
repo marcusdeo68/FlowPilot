@@ -21,6 +21,7 @@ def _session_info(user: AccessIdentity, credential: str) -> dict[str, int | str 
         "expires_at": user.expires_at,
         "csrf_token": csrf_token(credential),
         "can_write": "flowpilot:write" in user.scopes,
+        "subject": user.principal.subject,
     }
 
 

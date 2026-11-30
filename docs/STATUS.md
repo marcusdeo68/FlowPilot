@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0058](implementation/0058-provider-sign-out-and-account.md) makes **Sign out** also end the identity
+  provider session when `FLOWPILOT_LOGIN_END_SESSION_URL` is set, and shows
+  the verified subject in the workspace header (FP-056, FP-057). No
+  migration. Results are recorded below once verified.
+
 - [0057](implementation/0057-auth0-pilot-identity.md) configures Auth0 as the
   pilot identity provider (decision 0021). There are no code changes. On
   2026-11-29, with Railway serving `main` at `ff87550`, two synthetic Auth0
@@ -396,8 +401,8 @@ verification for each revision. Update this file when an item's state changes.
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / planned | Chromium covers the local workflow; Firefox/WebKit, mobile navigation, visual comparison, and full accessibility auditing are not yet covered. | Add these checks alongside the upcoming authenticated frontend. No unverified accessibility claim. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Fix FP-056 and FP-057 before inviting friends. Keep provider data synthetic. |
-| FP-056 | Defect / open | Reproduce: sign in, choose **Sign out**, then choose **Sign in** in the same browser. Auth0 reuses its own session and signs the previous user back in without a password ([0057](implementation/0057-auth0-pilot-identity.md)). On a shared computer, the next person gets the previous person's workspace. | Sign-out also ends the provider session (Auth0 `end_session_endpoint`). Close with a test that a later sign-in prompts for credentials. |
-| FP-057 | Usability gap / open | The workspace does not show which account is signed in. During the 0057 isolation check, the owner could not tell from the page which test user was active. | Show the signed-in account, then verify it in Chromium. |
+| FP-056 | Defect / fix in 0058 | Reproduce: sign in, choose **Sign out**, then choose **Sign in** in the same browser. Auth0 reuses its own session and signs the previous user back in without a password ([0057](implementation/0057-auth0-pilot-identity.md)). On a shared computer, the next person gets the previous person's workspace. | Sign-out also ends the provider session (Auth0 `end_session_endpoint`). Close with a test that a later sign-in prompts for credentials. |
+| FP-057 | Usability gap / fix in 0058 | The workspace does not show which account is signed in. During the 0057 isolation check, the owner could not tell from the page which test user was active. | Show the signed-in account, then verify it in Chromium. |
 | FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). | Verify private reachability and teardown. |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
 

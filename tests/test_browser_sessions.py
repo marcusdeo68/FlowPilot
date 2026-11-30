@@ -242,6 +242,7 @@ def test_session_http_lifecycle_and_csrf(session_client):
     client, workspace, _, _, sign, _ = session_client
     issued = exchange(client, sign)
     assert issued.status_code == 201
+    assert issued.json()["subject"] == "owner"
     cookie = issued.headers["set-cookie"]
     assert "HttpOnly" in cookie and "SameSite=strict" in cookie and "Path=/api/v2" in cookie
     assert "Domain=" not in cookie and "Secure" not in cookie

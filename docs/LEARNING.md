@@ -346,6 +346,16 @@ first request with `expected_version` 1 and again with 2. Why does one return
 why its evidence keeps the original text. Trace the row lock and the
 `(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
 
+## Two sessions, one sign-out
+
+In `tests/test_login_browser.py`, run
+`test_sign_out_ends_provider_session_and_next_sign_in_prompts` with the
+provider navigation removed from `endSession` in a scratch copy. Why is the
+next sign-in silent? Explain why the return address is built from
+configuration instead of the request, and why an expired FlowPilot session
+still offers **Sign out**. See
+[0058](implementation/0058-provider-sign-out-and-account.md).
+
 ## Counting before inserting
 
 In `tests/test_login_transactions.py`, run the concurrent start test with the
