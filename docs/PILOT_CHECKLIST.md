@@ -10,11 +10,16 @@ secrets or personal details here.
   - `FLOWPILOT_SESSION_HOURS=12` ([0059](implementation/0059-all-day-sign-in.md))
   - `FLOWPILOT_LOGIN_END_SESSION_URL`, already set
     ([0058](implementation/0058-provider-sign-out-and-account.md))
+  - `FLOWPILOT_DATABASE_POOL=disabled`, already set (verified with the Railway
+    CLI on 2026-11-30). Without it, held database connections can keep the
+    app from sleeping ([0033](implementation/0033-idle-database-connections.md)).
+    Confirm it before turning on Serverless.
 - [ ] **(owner)** Confirm Railway PostgreSQL is version 13 or later. Migrations
   0014 and 0015 need it.
   - In the Railway dashboard, open the Postgres service and run
     `SHOW server_version;` in its Data or Query tab.
-  - Or open the FlowPilot service shell and run
+  - Or open a shell inside the running FlowPilot container (`railway ssh`,
+    not a local `railway shell`, where the private host does not resolve) and run
     `python -c "from sqlalchemy import text; from flowpilot_api.storage import create_database_engine as c; print(c().connect().execute(text('SHOW server_version')).scalar())"`.
 - [ ] **(owner)** Check whether your plan includes database backups, and how
   long they are kept. Note the answer here, because the privacy notice
@@ -28,12 +33,15 @@ secrets or personal details here.
   then measure cold starts (FP-044):
   1. Leave the app idle for at least 10 minutes.
   2. Run `python -m flowpilot_api.check_railway https://flowpilot-production-c03bef64.up.railway.app`
-     and note how long it takes. Repeat three times.
-  3. After a week, read the project **Usage** page and record the combined app
+     and note how long it takes.
+  3. Repeat steps 1 and 2 three times. Each run must follow an idle period,
+     because a back-to-back run measures a warm app.
+  4. After a week, read the project **Usage** page and record the combined app
      and database usage.
 - [ ] **(owner)** Teardown rehearsal:
-  1. Create a throwaway Railway environment.
-  2. Delete it.
+  1. Create a throwaway Railway environment that includes a Postgres service
+     with a volume.
+  2. Delete the environment.
   3. Confirm its volume is gone.
 
 ## 2. Identity (Auth0)
@@ -74,22 +82,31 @@ secrets or personal details here.
 > FlowPilot is a small personal pilot.
 >
 > **Sign-in.** Auth0, the sign-in provider, stores your email address and a
-> hash of your password. FlowPilot never sees your password.
+> hash of your password, plus its own sign-in logs, which may include your IP
+> address and device. FlowPilot never sees your password.
 >
-> **What FlowPilot stores.** FlowPilot stores what you enter: tasks, events,
-> notes, and sources. It also keeps sign-in records: sign-in attempts for 7
-> days after they expire, and sessions for 30 days after they end.
+> **What FlowPilot stores.** FlowPilot runs on Railway, which hosts the app and
+> its database. It stores what you enter (tasks, events, notes, and sources) and
+> each workspace's history, which is kept while the workspace exists. It also
+> keeps sign-in records: sign-in attempts for at least 7 days after they expire,
+> and sessions for at least 30 days after they end. They are removed at the
+> next cleanup after that.
 >
 > **Who can see it.** I run the database and can technically read it, so
 > please don't add anything sensitive.
 >
 > **Your controls.** In **Your data** you can:
 > - download a copy;
-> - leave a shared workspace, which deletes your private notes and items
->   there;
-> - delete a workspace where you are the only member.
+> - leave a shared workspace. This deletes your private notes, items, and
+>   sources there. Shared items you added, and the workspace's history, stay
+>   with the workspace;
+> - delete a workspace where you are the only member, which removes everything
+>   in it.
 >
 > Backups, if enabled, may keep deleted data until they expire: [fill in from
 > section 1]. The pilot may be wiped when it ends.
 >
-> **Help.** Ask me if you want your account removed.
+> **Help.** Ask me if you want your account removed. I'll block your sign-in
+> and end your sessions. Leave each shared workspace first if you want your
+> private data there deleted. Your FlowPilot user ID, which is a random
+> identifier, stays attached to the shared items you added.
