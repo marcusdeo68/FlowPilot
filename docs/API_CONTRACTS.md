@@ -130,8 +130,9 @@ timeout. See [implementation 0008](implementation/0008-workspace-onboarding.md).
 | `GET /api/v2/workspaces/{id}/my-data` | Read scope, active member. Role, `membership_version`, `can_leave`, and `will_delete`/`will_keep` counts |
 | `GET /api/v2/workspaces/{id}/export` | Read scope. A cookie request needs `X-CSRF-Token` (401 otherwise). JSON attachment, `no-store`; 413 over the row caps; 409 if the snapshot conflicts |
 | `POST /api/v2/workspaces/{id}/leave` | Write scope plus Origin and CSRF for cookies. Body `{expected_version}`. 409 if stale or last owner; 403 if not an active member. Returns deleted counts |
+| `POST /api/v2/workspaces/{id}/delete` (0062b) | Write scope plus Origin and CSRF for cookies; active owner, no other active member. 422 for an invalid body. Body `{expected_version, confirm_name}`. 204 on success; 409 if stale, the name does not match, or others are active; 403 if not an active owner |
 
-Owners cannot reactivate a member who left (409). See [0062a](implementation/0062a-export-and-leave.md).
+`my-data` also returns `can_delete`. Owners cannot reactivate a member who left (409). See [0062a](implementation/0062a-export-and-leave.md).
 
 ## Optional browser session contract (increment 0012)
 

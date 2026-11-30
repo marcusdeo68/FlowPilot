@@ -1,5 +1,12 @@
 # Architecture decisions
 
+## 0027 - Delete a sole-member workspace and keep a minimal record
+
+Only an active owner who is the workspace's only active member can delete it,
+after typing its exact name. Everything is purged under a workspace-scoped
+erasure grant that the database itself checks. A record of the workspace ID,
+who deleted it, and when remains. See [0062b](implementation/0062b-delete-workspace.md).
+
 ## 0026 - Self-service export and permanent leave with transaction-scoped erasure grants
 
 Members can download a per-workspace export and leave permanently. Leaving

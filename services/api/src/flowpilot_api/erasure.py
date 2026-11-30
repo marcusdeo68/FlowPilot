@@ -113,3 +113,48 @@ def purge_member(connection: Connection, workspace_id: UUID, user_id: UUID) -> d
         "evidence_links": links,
         "invitations_revoked": len(revoked),
     }
+
+
+# Delete order respects every foreign key; a catalog test checks completeness.
+_WORKSPACE_TABLES = (
+    "evidence_links",
+    "proposal_events",
+    "task_proposals",
+    "audit_events",
+    "source_items",
+    "note_events",
+    "notes",
+    "work_items",
+    "workspace_projects",
+    "workspace_events",
+)
+
+
+def purge_workspace(connection: Connection, workspace_id: UUID, user_id: UUID) -> None:
+    """Delete every row of one workspace and leave a minimal tombstone."""
+    params = {"ws": workspace_id, "user": user_id}
+    connection.execute(
+        text(
+            "INSERT INTO erasure_grants (scope, workspace_id, user_id) "
+            "VALUES ('workspace', :ws, :user)"
+        ),
+        params,
+    )
+    connection.execute(
+        text("""DELETE FROM invitation_events e USING workspace_invitations i
+        WHERE e.invitation_id = i.id AND i.workspace_id = :ws"""),
+        params,
+    )
+    connection.execute(text("DELETE FROM workspace_invitations WHERE workspace_id=:ws"), params)
+    for table in _WORKSPACE_TABLES:
+        connection.execute(text(f"DELETE FROM {table} WHERE workspace_id=:ws"), params)  # noqa: S608
+    connection.execute(text("DELETE FROM memberships WHERE workspace_id=:ws"), params)
+    connection.execute(text("DELETE FROM workspaces WHERE id=:ws"), params)
+    connection.execute(
+        text("""INSERT INTO workspace_erasures (id, workspace_id, erased_by)
+        VALUES (gen_random_uuid(), :ws, :user)"""),
+        params,
+    )
+    connection.execute(
+        text("DELETE FROM erasure_grants WHERE transaction_id = pg_current_xact_id()")
+    )

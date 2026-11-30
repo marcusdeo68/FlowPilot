@@ -135,3 +135,42 @@ def test_your_data_fits_phones_and_passes_axe(login_browser, login_browser_conte
     page.get_by_role("button", name="Leave workspace…", exact=True).click()
     page.locator("#leave-confirm-heading").wait_for()
     mobile.check(page, "leave confirm", 360)
+
+
+def test_sole_owner_deletes_workspace_after_typing_its_name(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Disposable workspace")
+    page.get_by_role("button", name="Your data", exact=True).click()
+    delete = page.get_by_role("button", name="Delete workspace permanently")
+    confirm = page.get_by_label("Type Disposable workspace to confirm")
+    expect(delete).to_be_disabled()
+    confirm.fill("Disposable")
+    expect(delete).to_be_disabled()
+    confirm.fill("Disposable workspace")
+    expect(delete).to_be_enabled()
+    mobile.run_axe(page, "delete confirmation")
+    with page.expect_response(lambda r: r.url.endswith("/delete")) as deleted:
+        delete.click()
+    assert deleted.value.status == 204
+    expect(page.locator("#workspace-status")).to_contain_text("The workspace was deleted.")
+    expect(page.locator("#first-run")).to_be_visible()
+    with pg[0].connect() as connection:
+        assert (
+            connection.execute(
+                text("SELECT count(*) FROM workspaces WHERE id=:w"), {"w": workspace}
+            ).scalar_one()
+            == 0
+        )
+
+
+def test_member_cannot_delete_shared_workspace(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    join_team(page, origin, provider, pg)
+    page.get_by_role("button", name="Your data", exact=True).click()
+    expect(page.locator("#delete-summary")).to_contain_text("Only an owner can delete")
+    expect(page.get_by_role("button", name="Delete workspace permanently")).to_be_hidden()

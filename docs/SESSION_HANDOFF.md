@@ -1,5 +1,8 @@
 # Session handoff
 
+[0062b](implementation/0062b-delete-workspace.md) adds deleting a sole-member workspace (migration
+`0015_workspace_erasure`). Next: retention.
+
 [0062a](implementation/0062a-export-and-leave.md) adds **Your data** (export and permanent leave)
 and migration `0014_member_erasure`. Next: delete a sole-member workspace
 (0062b), then retention.

@@ -40,7 +40,8 @@ Under **Your data**, choose **Download my data** for a copy of what you can
 see in the selected workspace. **Leave workspace…** is permanent: your
 private notes, items, and sources there are deleted, and shared items you
 added stay with the workspace. You cannot rejoin. The only owner of a
-workspace cannot leave it.
+workspace cannot leave it. If you are the only member left, you can instead
+delete the workspace by typing its name. This cannot be undone.
 
 The owner runs the database and can technically read it. Deleted data may
 remain in backups until they expire.
@@ -81,6 +82,16 @@ Use the channel the owner invited you through.
    Expect `Revoked N session(s).`
 3. **Each shared workspace:** go to **Workspace access**, then **Members**,
    then **Remove access**.
+
+To delete a person's account data:
+
+1. The person downloads their data, leaves each shared workspace, and deletes
+   any workspace where they are the only member. The only owner of a shared
+   workspace must make someone else an owner before leaving.
+2. Block or delete them in Auth0.
+3. Run the `revoke_sessions` command above.
+
+Their FlowPilot user ID remains, because shared items still point to it.
 
 Removing someone keeps their private data. Ask them to use **Leave
 workspace…** first if they want it deleted.

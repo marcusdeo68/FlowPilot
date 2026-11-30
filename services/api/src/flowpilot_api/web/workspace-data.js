@@ -12,6 +12,11 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
   const confirmLeave = document.querySelector("#confirm-leave");
   const cancelLeave = document.querySelector("#cancel-leave");
   const feedback = document.querySelector("#data-feedback");
+  const deleteSummary = document.querySelector("#delete-summary");
+  const deleteArea = document.querySelector("#delete-area");
+  const deleteName = document.querySelector("#delete-name");
+  const deleteInput = document.querySelector("#delete-confirm-name");
+  const deleteButton = document.querySelector("#delete-workspace");
   let workspace;
   let csrf;
   let summary;
@@ -26,7 +31,13 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
   function setSaving(value) {
     saving = value;
     download.disabled = leave.disabled = confirmLeave.disabled = cancelLeave.disabled = value;
+    deleteInput.disabled = value;
+    syncDelete();
     lockNavigation(value);
+  }
+
+  function syncDelete() {
+    deleteButton.disabled = saving || !summary || deleteInput.value.trim() !== summary.name;
   }
 
   function closeConfirm() {
@@ -37,8 +48,10 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
   function clear() {
     generation += 1;
     workspace = csrf = summary = undefined;
-    actions.hidden = confirmBox.hidden = leave.hidden = true;
+    actions.hidden = confirmBox.hidden = leave.hidden = deleteArea.hidden = true;
     status.textContent = feedback.textContent = leaveSummary.textContent = details.textContent = "";
+    deleteSummary.textContent = deleteName.textContent = deleteInput.value = "";
+    deleteButton.disabled = true;
     if (saving) setSaving(false);
   }
 
@@ -58,6 +71,13 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
       + `${plural(remove.private_work, "private item")}, and ${plural(remove.sources, "private source")}. `
       + `${plural(keep.shared_work, "shared item")} and ${plural(keep.shared_sources, "shared source")} `
       + "you added stay with the workspace.";
+    deleteName.textContent = summary.name;
+    deleteArea.hidden = !(summary.can_delete && canWrite);
+    deleteSummary.textContent = summary.can_delete
+      ? (canWrite ? "Deleting removes this workspace and everything in it for good. Download your data first."
+        : "A write-enabled session is required to delete.")
+      : "Only an owner can delete a workspace, and only when no one else is still a member.";
+    syncDelete();
     closeConfirm();
   }
 
@@ -107,6 +127,44 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
           : "Could not download your data. Try again.";
     } finally {
       if (version === generation) setSaving(false);
+    }
+  });
+
+  deleteInput.addEventListener("input", syncDelete);
+
+  deleteButton.addEventListener("click", async () => {
+    if (!summary?.can_delete || saving || deleteInput.value.trim() !== summary.name) return;
+    const version = generation;
+    const target = workspace;
+    setSaving(true);
+    feedback.textContent = "Deleting the workspace…";
+    try {
+      await request(
+        `workspaces/${encodeURIComponent(target)}/delete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            expected_version: summary.membership_version,
+            confirm_name: deleteInput.value,
+          }),
+        },
+      );
+      if (version !== generation) return;
+      setSaving(false);
+      workspaceRemoved(target, "The workspace was deleted.");
+    } catch (failure) {
+      if (version !== generation || expired(failure)) return;
+      setSaving(false);
+      if (failure === 409) {
+        feedback.textContent = "The workspace or its members changed, or the name did not match. "
+          + "Review the details and try again.";
+        void load();
+      } else if (failure === 403) {
+        workspaceRemoved(target, "You no longer have access to that workspace.");
+      } else {
+        feedback.textContent = "Could not confirm the deletion. Refresh workspaces to check.";
+      }
     }
   });
 

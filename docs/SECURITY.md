@@ -35,7 +35,9 @@ Leaving erases their private notes, items, and sources. History stays
 append-only except under a transaction-scoped erasure grant that only a
 departed member's own private rows can use, and that must be released
 before commit. This keeps history tables append-only against application
-mistakes, not against someone holding the database role. Deleted data may remain in backups
+mistakes, not against someone holding the database role. A sole active owner
+can also delete a workspace after typing its name, leaving only an ID, actor,
+and time ([0062b](implementation/0062b-delete-workspace.md)). Deleted data may remain in backups
 until they expire. See [0062a](implementation/0062a-export-and-leave.md).
 
 ## Required before multi-user or real provider data

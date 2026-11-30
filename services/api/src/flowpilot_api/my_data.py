@@ -65,17 +65,18 @@ class MyDataService:
     def summary(self, principal: Principal, workspace_id: UUID) -> dict:
         with self.engine.begin() as connection:
             member, row = self._member_row(connection, principal, workspace_id)
-            owners = connection.execute(
-                text("""SELECT count(*) FROM memberships
-                WHERE workspace_id=:ws AND active AND role='owner'"""),
+            owners, active = connection.execute(
+                text("""SELECT count(*) FILTER (WHERE role='owner'), count(*) FROM memberships
+                WHERE workspace_id=:ws AND active"""),
                 {"ws": workspace_id},
-            ).scalar_one()
+            ).one()
             return {
                 "workspace_id": workspace_id,
                 "name": row["name"],
                 "role": member.role,
                 "membership_version": row["version"],
                 "can_leave": member.role != "owner" or owners > 1,
+                "can_delete": member.role == "owner" and active == 1,
                 **preview_member(connection, workspace_id, member.user_id),
             }
 
