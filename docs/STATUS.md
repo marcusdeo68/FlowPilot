@@ -11,7 +11,11 @@ verification for each revision. Update this file when an item's state changes.
   `0013_login_start_index`; the Railway pre-deploy step does this.
   Builder run on the working tree based on `9b63672`: 392 tests passed with
   zero failures or skips (PostgreSQL and Chromium), plus Ruff, formatting,
-  Pyright, package build, JavaScript, and Worker checks.
+  Pyright, package build, JavaScript, and Worker checks. The independent audit
+  of `00466d1` repeated every check (392 passed, zero skips) and the Linux image
+  rehearsal through `0013_login_start_index`, with no blocking findings. Low:
+  `Retry-After: 300` can understate a full-hour lockout, and the start lock
+  wait has no `lock_timeout`.
 - Railway synthetic staging is deployed in a dedicated FlowPilot project
   (one web service and private PostgreSQL, no public TCP proxy) from `main`
   at `2384ada`. On 2026-11-29 the deployment passed its `/readyz` health check
