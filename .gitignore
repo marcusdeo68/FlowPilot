@@ -17,3 +17,8 @@ coverage.xml
 dist/
 build/
 *.egg-info/
+
+# Local agent and test artifacts
+.playwright-mcp/
+.test-tmp-*/
+.claude/settings.local.json
