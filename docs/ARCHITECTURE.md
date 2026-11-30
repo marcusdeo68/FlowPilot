@@ -32,8 +32,8 @@ Every tenant-owned record needs a workspace key and server-enforced
 authorization. Workspace projects group tasks through a workspace-qualified
 foreign key. [0038](implementation/0038-workspace-projects.md) describes
 assignment and sharing. The signed-in workspace has an opt-in HTTPS mode and
-deployable Linux image for synthetic staging. Live authentication provider
-configuration remains pending. See [0031](implementation/0031-hosted-workspace.md).
+deployable Linux image. The Railway pilot signs in through Auth0
+([0057](implementation/0057-auth0-pilot-identity.md)). See [0031](implementation/0031-hosted-workspace.md).
 
 ## Module boundaries
 
@@ -85,7 +85,7 @@ future work.
 Increment 0007 adds a separate `workspace_api:create_workspace_app` factory with
 signed access-token verification and API scopes before invoking the PostgreSQL
 service. Its request identities are verified issuer/subject pairs. It does not
-mount legacy routes or the dashboard. A real identity provider remains unconfigured.
+mount legacy routes or the dashboard. The Railway pilot uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)).
 API onboarding is in 0008. See implementation 0007 for token-profile
 requirements and the explicit separation from the local demo.
 

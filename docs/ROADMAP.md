@@ -41,7 +41,7 @@ records, and authenticated dashboard wiring still need implementation and review
 - [x] Browser workspace selection, creation, and authorized work browsing (0017).
 - [x] Create private tasks and edit owned task details in the signed-in workspace (0018).
 - [x] Track a task through its status changes and find the earliest unfinished deadlines (0019).
-- [ ] Live identity-provider setup, invitation delivery, remaining Stage 1 records,
+- [ ] Invitation delivery (pilot identity is done in [0057](implementation/0057-auth0-pilot-identity.md)), remaining Stage 1 records,
   and dashboard persistence migration.
 - Users, workspaces, memberships, roles, and server-side authorization boundaries.
 - Provider connections with owner, provider, granted scopes, and connection/revocation status.
@@ -156,7 +156,9 @@ See [Railway's free plan](https://docs.railway.com/pricing/free-plan).
 - [x] Implement and test the Railway-only ingress and a public HTTPS smoke check locally. See [0035](implementation/0035-railway-direct-pilot.md).
 - [x] Rehearse packaged startup, migrations, and Railway-mode responses with disposable PostgreSQL (0046).
 - [x] Publish a [synthetic workspace demo with screenshots](implementation/0049-workspace-demo.md) for visitors to try while the hosted pilot is unavailable.
-- Verify the actual edge and private network, callback log privacy, sign-in compatibility, account isolation, and teardown. Use the smallest deployment that passes these checks.
+- [x] Configure Auth0 as the pilot identity provider. Verify live sign-in, callback log privacy, and two-account isolation. See [0057](implementation/0057-auth0-pilot-identity.md).
+- [ ] End the provider session on sign-out (FP-056) and show the signed-in account (FP-057).
+- Verify the private network and teardown. Use the smallest deployment that passes these checks.
 - Invite friends to use the manual task, notes, events, and reminders workflow with sample content. Collect feedback, then prioritize the next product increment. Keep a short demo and screenshots available if the free app sleeps or reaches its allowance.
 - Review one external integration at a time before introducing real accounts or provider data. See [SECURITY](SECURITY.md).
 

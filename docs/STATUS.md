@@ -6,6 +6,22 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0057](implementation/0057-auth0-pilot-identity.md) configures Auth0 as the
+  pilot identity provider (decision 0021). There are no code changes. On
+  2026-11-29, with Railway serving `main` at `ff87550`, two synthetic Auth0
+  users signed in, one in a private window. Each created a uniquely titled
+  task, and neither could see the other's task. Railway application and HTTP
+  logs were searched for `code=`, `state=`, `eyJ`, `access_token`, and
+  `code_verifier`, with no match. HTTP logs record only method, path, status,
+  and duration. The smoke check passed all 5 public HTTPS checks. The first
+  attempt returned `invalid_request` ("client not authorized to access resource
+  server") and showed **Sign-in cancelled** without a session. Authorizing the
+  app for user access on the Auth0 API fixed it. The owner performed the
+  sign-in and isolation checks; the builder ran the log search and smoke check.
+  Independent audits of this docs change passed Ruff, formatting, Pyright,
+  build, JavaScript, and Worker checks, and CI passed on `f1c0179` and `bcaef2d`. Open: FP-056 (sign-out keeps the Auth0 session) and
+  FP-057 (no signed-in account indicator).
+
 - [0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous
   sign-in starts at 60 per hour per deployment (FP-055). Apply migration
   `0013_login_start_index`; the Railway pre-deploy step does this.
@@ -22,9 +38,8 @@ verification for each revision. Update this file when an item's state changes.
   after the `alembic upgrade head` pre-deploy step, and
   `python -m flowpilot_api.check_railway` passed all 5 public HTTPS checks.
   `/readyz`, `/livez`, and `/healthz` return 404 publicly, and HTTP redirects
-  to HTTPS. Sign-in uses placeholder identity settings. Sleep, cold-start,
-  usage, callback log privacy, and two-account isolation remain open (FP-043,
-  FP-044).
+  to HTTPS. Sleep, cold-start, and usage remain open (FP-044). Live sign-in,
+  callback log privacy, and two-account isolation passed later in 0057.
 - [0055](implementation/0055-review-private-note-as-task.md) lets an author
   review an active private note version as a task suggestion in Private inbox.
   Apply migration `0012_note_task_proposals` before starting the workspace.
@@ -380,8 +395,10 @@ verification for each revision. Update this file when an item's state changes.
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / planned | Chromium covers the local workflow; Firefox/WebKit, mobile navigation, visual comparison, and full accessibility auditing are not yet covered. | Add these checks alongside the upcoming authenticated frontend. No unverified accessibility claim. |
-| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity. Live identity configuration, invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Keep staging synthetic and verify transport, sign-in, and workspace isolation through the actual load balancer before using real accounts. |
-| FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. | Verify actual public ingress, private reachability, and callback log privacy with synthetic staging before hosted sign-in. |
+| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Fix FP-056 and FP-057 before inviting friends. Keep provider data synthetic. |
+| FP-056 | Defect / open | Reproduce: sign in, choose **Sign out**, then choose **Sign in** in the same browser. Auth0 reuses its own session and signs the previous user back in without a password ([0057](implementation/0057-auth0-pilot-identity.md)). On a shared computer, the next person gets the previous person's workspace. | Sign-out also ends the provider session (Auth0 `end_session_endpoint`). Close with a test that a later sign-in prompts for credentials. |
+| FP-057 | Usability gap / open | The workspace does not show which account is signed in. During the 0057 isolation check, the owner could not tell from the page which test user was active. | Show the signed-in account, then verify it in Chromium. |
+| FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). | Verify private reachability and teardown. |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
@@ -453,13 +470,13 @@ These are planned capabilities, not reported bugs. Stage 1 is incomplete.
    [implementation 0005](implementation/0005-postgres-work-storage.md), merged and
    CI verified. Includes seven tables, workspace-qualified relationships,
    stored-membership authorization, private sources, evidence sharing, and audit
-   transactions. Remaining Stage 1 tables and live identity-provider setup are still planned.
+   transactions. Remaining Stage 1 tables are still planned. Pilot identity uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)).
 2. Increment 0007's signed-access-token API and PostgreSQL HTTP checks are verified.
    Workspace creation/discovery and member administration are verified in 0008.
    Increment 0012 adds optional browser sessions and 0016 adds opt-in browser
    login with synthetic provider coverage. The signed-in workspace and invitation
-   acceptance are implemented with synthetic coverage. Next verify compatible
-   identity, the HTTPS edge, and workspace isolation in synthetic staging.
+   acceptance are implemented with synthetic coverage. Live Auth0 sign-in and
+   workspace isolation passed on Railway in 0057. Next fix FP-056 and FP-057.
 3. Private task review (0009) and manual source discovery (0010) now have API
    implementations. Increment 0020 added interactive inbox review and
    authenticated Chromium coverage for capturing a source and accepting a task.

@@ -6,8 +6,9 @@ The default dashboard/legacy API is a local development scaffold without identit
 or workspace authorization. Run it on `127.0.0.1` with synthetic data. The separate
 workspace API verifies access tokens and stored membership. Its opt-in hosted
 mode requires the configured HTTPS hostname for application routes. Use synthetic
-data to verify staging. Live sign-in and provider data require the remaining
-deployment controls below. See [0031](implementation/0031-hosted-workspace.md).
+data to verify staging. The Railway pilot signs in through Auth0
+([0057](implementation/0057-auth0-pilot-identity.md)). Live provider data requires the
+remaining deployment controls below. See [0031](implementation/0031-hosted-workspace.md).
 
 ## Implemented in the local scaffold
 
@@ -33,8 +34,9 @@ Increment 0016 optionally exposes generic authorization-code login, requiring
 explicit same-issuer HTTPS endpoints, PKCE, issuer response binding, bounded code
 exchange and existing strict token verification plus exact client/API scopes.
 Callback GET never issues a session; same-origin completion POST checks existing
-Strict cookies before issuance. Disable callback query access logging. No provider
-is configured and no live data is permitted. See [0016](implementation/0016-browser-login.md).
+Strict cookies before issuance. Disable callback query access logging. The Railway
+pilot uses Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). No live
+provider data is permitted. See [0016](implementation/0016-browser-login.md).
 
 Increment 0015 adds digest-only, five-minute, single-use pending login records
 bound to issuer/audience/client/callback configuration. Consumption is audited
@@ -50,10 +52,10 @@ Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention, request limits beyond the sign-in start cap in
 [0056](implementation/0056-bounded-sign-in-starts.md), provider revocation, and
-real sign-in remain deployment gaps. See [the session design](implementation/0012-browser-sessions.md).
+ending the provider session on sign-out (FP-056) remain deployment gaps. See [the session design](implementation/0012-browser-sessions.md).
 
 Increment 0007's separate API verifies configured RS256 access tokens and resolves
-stored memberships. Configuration of a live identity provider remains open.
+stored memberships. The Railway pilot uses Auth0; see [0057](implementation/0057-auth0-pilot-identity.md).
 The legacy dashboard remains unauthenticated. Signing-key refresh is throttled;
 request limits, live invitation delivery, retention, and operational
 controls remain open. See implementation

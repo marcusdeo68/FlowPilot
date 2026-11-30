@@ -1,5 +1,14 @@
 # Architecture decisions
 
+## 0021 - Use Auth0 as the pilot identity provider
+
+Sign pilot users in through an owner-controlled Auth0 tenant. Accounts are
+created by the owner, and public sign-up and social connections are off. Auth0
+returns the RFC 9207 `iss` callback parameter and issues RFC 9068 access
+tokens. The existing public-client PKCE login therefore works without code
+changes. FlowPilot requests only its own API scopes and stores no passwords or
+profile data. See [0057](implementation/0057-auth0-pilot-identity.md).
+
 ## 0020 - Target a free Railway portfolio pilot
 
 Ship the signed-in workspace as one Railway application service with private
