@@ -145,6 +145,13 @@
               <button id="cancel-leave" type="button">Cancel</button>
             </div>
           </div>
+          <h3>Delete this workspace</h3>
+          <p id="delete-summary"></p>
+          <div id="delete-area" hidden>
+            <label for="delete-confirm-name">Type <bdi id="delete-name"></bdi> to confirm</label>
+            <input id="delete-confirm-name" autocomplete="off" spellcheck="false" maxlength="200">
+            <button id="delete-workspace" type="button" disabled>Delete workspace permanently</button>
+          </div>
         </div>
         <p id="data-feedback" role="status"></p>
       </section>

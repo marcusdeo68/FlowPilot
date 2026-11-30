@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Connection, Engine, text
 
 from flowpilot_api.access import AccessDenied, Membership, Role
-from flowpilot_api.erasure import purge_member
+from flowpilot_api.erasure import purge_member, purge_workspace
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.work_service import Principal
 
@@ -32,6 +32,14 @@ class LastOwnerConflict(Exception):
 
 class MemberLeftConflict(Exception):
     """The member left the workspace; leaving is permanent."""
+
+
+class WorkspaceNameMismatch(Exception):
+    pass
+
+
+class OtherMembersActive(Exception):
+    pass
 
 
 class InvitationNotFound(Exception):
@@ -411,6 +419,52 @@ class MembershipService:
                 "left_at": updated["left_at"],
                 "deleted": deleted,
             }
+
+    def delete_workspace(
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        *,
+        expected_version: int,
+        confirm_name: str,
+    ) -> None:
+        """Erase a workspace whose only active member is the calling owner."""
+        if type(expected_version) is not int or expected_version < 1:
+            raise ValueError("Invalid membership version")
+        with self.engine.begin() as connection:
+            name = self._lock_workspace(connection, workspace_id)
+            row = (
+                connection.execute(
+                    text("""SELECT m.user_id,m.role,m.active,m.version FROM memberships m
+                    JOIN users u ON u.id=m.user_id
+                    WHERE m.workspace_id=:workspace AND u.issuer=:issuer AND u.subject=:subject
+                    FOR UPDATE OF m"""),
+                    {
+                        "workspace": workspace_id,
+                        "issuer": principal.issuer,
+                        "subject": principal.subject,
+                    },
+                )
+                .mappings()
+                .first()
+            )
+            if row is None or not row["active"] or row["role"] != Role.OWNER:
+                raise AccessDenied
+            if row["version"] != expected_version:
+                raise MembershipConflict
+            if confirm_name.strip() != name:
+                raise WorkspaceNameMismatch
+            # Lock every membership: waits out writers holding FOR SHARE and
+            # blocks concurrent invitation acceptance until this commits.
+            others = connection.execute(
+                text("""SELECT count(*) FILTER (WHERE active AND user_id <> :user) FROM (
+                    SELECT user_id, active FROM memberships WHERE workspace_id=:workspace
+                    FOR UPDATE) locked"""),
+                {"workspace": workspace_id, "user": row["user_id"]},
+            ).scalar_one()
+            if others:
+                raise OtherMembersActive
+            purge_workspace(connection, workspace_id, row["user_id"])
 
     def history(self, principal: Principal, workspace_id: UUID, *, limit: int = 50) -> list[dict]:
         if not 1 <= limit <= 100:

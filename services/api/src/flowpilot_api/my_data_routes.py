@@ -26,6 +26,10 @@ class LeaveRequest(BaseModel):
     expected_version: StrictInt = Field(ge=1)
 
 
+class DeleteRequest(LeaveRequest):
+    confirm_name: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00]*$")
+
+
 def my_data_routes(
     service: MyDataService, memberships: MembershipService, read_identity, write_identity
 ) -> APIRouter:
@@ -65,5 +69,19 @@ def my_data_routes(
         return memberships.leave_workspace(
             user.principal, workspace_id, expected_version=payload.expected_version
         )
+
+    @router.post("/delete", status_code=204)
+    def delete(
+        workspace_id: UUID,
+        payload: DeleteRequest,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ) -> Response:
+        memberships.delete_workspace(
+            user.principal,
+            workspace_id,
+            expected_version=payload.expected_version,
+            confirm_name=payload.confirm_name,
+        )
+        return Response(status_code=204)
 
     return router

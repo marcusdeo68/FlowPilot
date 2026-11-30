@@ -8,6 +8,7 @@ import pytest
 from alembic import command
 from fastapi.testclient import TestClient
 from flowpilot_api import my_data
+from flowpilot_api.access import Role
 from flowpilot_api.membership_service import LastOwnerConflict, MembershipService
 from flowpilot_api.work_service import Principal
 from flowpilot_api.workspace_api import create_workspace_app
@@ -465,3 +466,179 @@ def test_member_erasure_migration_roundtrip(pg):
         )
         command.upgrade(config, "head")
         assert connection.execute(text("SELECT count(*) FROM erasure_grants")).scalar_one() == 0
+
+
+def _workspace_rows(engine, workspace):
+    """Row counts for every table that stores this workspace's data."""
+    with engine.connect() as connection:
+        tables = (
+            connection.execute(
+                text("""SELECT table_name FROM information_schema.columns
+                WHERE column_name='workspace_id' AND table_schema=current_schema()
+                AND table_name NOT IN ('workspace_erasures', 'erasure_grants')""")
+            )
+            .scalars()
+            .all()
+        )
+        counts = {
+            table: connection.execute(
+                text(f"SELECT count(*) FROM {table} WHERE workspace_id=:w"),  # noqa: S608
+                {"w": workspace},
+            ).scalar_one()
+            for table in tables
+        }
+        counts["workspaces"] = connection.execute(
+            text("SELECT count(*) FROM workspaces WHERE id=:w"), {"w": workspace}
+        ).scalar_one()
+        counts["invitation_events"] = connection.execute(
+            text("""SELECT count(*) FROM invitation_events e JOIN workspace_invitations i
+            ON i.id=e.invitation_id WHERE i.workspace_id=:w"""),
+            {"w": workspace},
+        ).scalar_one()
+    return counts
+
+
+def test_only_owner_deletes_workspace_and_everything_in_it(workspace_client, setup):
+    client, workspace, other, users, sign = workspace_client
+    engine = setup[0].engine
+    scenario(client, workspace, sign)
+    base = f"/api/v2/workspaces/{workspace}"
+    post(client, sign, "owner", f"{base}/notes", {"body": "Owner note"})
+    newcomer = uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            text("INSERT INTO users (id, issuer, subject) VALUES (:id, :iss, 'newcomer')"),
+            {"id": newcomer, "iss": scalar(engine, "SELECT issuer FROM users LIMIT 1")},
+        )
+    post(client, sign, "owner", f"{base}/invitations", {"user_id": str(newcomer), "role": "member"})
+    other_before = _workspace_rows(engine, other)
+
+    def delete(subject, name="Synthetic A", version=1):
+        return client.post(
+            f"{base}/delete",
+            json={"expected_version": version, "confirm_name": name},
+            headers=auth(sign, subject),
+        )
+
+    assert delete("member").status_code == 403
+    busy = delete("owner")
+    assert busy.status_code == 409 and "other members" in busy.json()["detail"]
+    summary = client.get(f"{base}/my-data", headers=auth(sign, "owner")).json()
+    assert summary["can_delete"] is False
+    # The owner removes the observer; the member leaves on their own.
+    removed = client.patch(
+        f"{base}/members/{users['observer']}",
+        json={"role": "observer", "active": False, "expected_version": 1},
+        headers=auth(sign, "owner"),
+    )
+    assert removed.status_code == 200
+    left = client.post(f"{base}/leave", json={"expected_version": 1}, headers=auth(sign, "member"))
+    assert left.status_code == 200
+    summary = client.get(f"{base}/my-data", headers=auth(sign, "owner")).json()
+    assert summary["can_delete"] is True
+    assert delete("owner", name="Wrong name").status_code == 409
+    assert delete("owner", version=7).status_code == 409
+    assert delete("owner", name="  Synthetic A  ").status_code == 204
+    assert set(_workspace_rows(engine, workspace).values()) == {0}
+    assert _workspace_rows(engine, other) == other_before
+    assert scalar(engine, "SELECT count(*) FROM erasure_grants") == 0
+    erased_by = scalar(
+        engine, "SELECT erased_by FROM workspace_erasures WHERE workspace_id=:w", w=workspace
+    )
+    assert erased_by == users["owner"]
+    assert client.get(base, headers=auth(sign, "owner")).status_code == 403
+    assert delete("owner").status_code == 403
+
+
+def test_workspace_grant_and_tombstone_are_guarded(setup):
+    service, workspace, other, users = setup
+    engine = service.engine
+    grant = "INSERT INTO erasure_grants (scope, workspace_id, user_id) VALUES ('workspace', :w, :u)"
+    # Other members are still active in workspace A, so no grant is possible there.
+    with pytest.raises(DBAPIError, match="only active owner"), engine.begin() as connection:
+        connection.execute(text(grant), {"w": workspace, "u": users["owner"]})
+    with pytest.raises(DBAPIError, match="only active owner"), engine.begin() as connection:
+        connection.execute(text(grant), {"w": other, "u": users["owner"]})
+    with pytest.raises(DBAPIError, match="requires a workspace grant"), engine.begin() as c:
+        c.execute(
+            text("""INSERT INTO workspace_erasures (id, workspace_id, erased_by)
+            VALUES (gen_random_uuid(), :w, :u)"""),
+            {"w": workspace, "u": users["owner"]},
+        )
+    _note(engine, workspace, users["member"])
+    _note(engine, other, users["outsider"])
+    # A valid grant for workspace B cannot touch workspace A or update history.
+    with pytest.raises(DBAPIError, match="append-only"), engine.begin() as connection:
+        connection.execute(text(grant), {"w": other, "u": users["outsider"]})
+        connection.execute(text("DELETE FROM note_events WHERE workspace_id=:w"), {"w": workspace})
+    with pytest.raises(DBAPIError, match="append-only"), engine.begin() as connection:
+        connection.execute(text(grant), {"w": other, "u": users["outsider"]})
+        connection.execute(text("UPDATE note_events SET operation='edited'"))
+    with pytest.raises(DBAPIError, match="append-only"), engine.begin() as connection:
+        connection.execute(text(grant), {"w": other, "u": users["outsider"]})
+        connection.execute(text("TRUNCATE workspace_events CASCADE"))
+    assert scalar(engine, "SELECT count(*) FROM note_events") == 2
+
+
+def test_delete_and_invitation_acceptance_serialize(setup):
+    service, _, other, users = setup
+    engine = service.engine
+    memberships = MembershipService(engine)
+    owner = Principal("test", "outsider")
+    invited = memberships.invite(owner, other, users["member"], role=Role.MEMBER)
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def accept():
+        barrier.wait()
+        try:
+            memberships.decide_invitation(
+                Principal("test", "member"), invited.id, decision="accept", expected_version=1
+            )
+            results["accept"] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            results["accept"] = type(exc).__name__
+
+    def delete():
+        barrier.wait()
+        try:
+            memberships.delete_workspace(
+                owner, other, expected_version=1, confirm_name="Synthetic B"
+            )
+            results["delete"] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            results["delete"] = type(exc).__name__
+
+    threads = [threading.Thread(target=accept), threading.Thread(target=delete)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    assert list(results.values()).count("ok") == 1, results
+    if results["delete"] == "ok":
+        assert set(_workspace_rows(engine, other).values()) == {0}
+    else:
+        assert results["delete"] == "OtherMembersActive", results
+        active = scalar(
+            engine,
+            "SELECT active FROM memberships WHERE workspace_id=:w AND user_id=:u",
+            w=other,
+            u=users["member"],
+        )
+        assert active is True
+
+
+def test_workspace_erasure_migration_roundtrip(pg):
+    engine, config = pg
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0014_member_erasure")
+        assert connection.execute(text("SELECT to_regclass('workspace_erasures')")).scalar() is None
+        function = connection.execute(
+            text("""SELECT p.proname FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+            WHERE t.tgname='workspace_events_no_edit'
+            AND t.tgrelid='workspace_events'::regclass""")
+        ).scalar_one()
+        assert function == "reject_audit_edit"
+        command.upgrade(config, "head")
+        assert connection.execute(text("SELECT count(*) FROM workspace_erasures")).scalar_one() == 0

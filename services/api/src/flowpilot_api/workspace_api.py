@@ -52,10 +52,12 @@ from flowpilot_api.membership_service import (
     MemberNotFound,
     MembershipConflict,
     MembershipService,
+    OtherMembersActive,
     OwnProfile,
     ProfileNotFound,
     WorkspaceCreate,
     WorkspaceInfo,
+    WorkspaceNameMismatch,
 )
 from flowpilot_api.my_data import ExportConflict, ExportTooLarge, MyDataService
 from flowpilot_api.my_data_routes import my_data_routes
@@ -328,6 +330,8 @@ def create_workspace_app(
         (LastOwnerConflict, 409, "Workspace must keep at least one active owner"),
         (MemberLeftConflict, 409, "This person left the workspace and cannot be reactivated"),
         (ExportConflict, 409, "Workspace changed during export; try again"),
+        (WorkspaceNameMismatch, 409, "Type the workspace name exactly to delete it"),
+        (OtherMembersActive, 409, "Remove other members or wait for them to leave first"),
         (ExportTooLarge, 413, "Export is too large; ask the workspace owner for help"),
         (InvitationNotFound, 404, "Invitation not found"),
         (InvitationConflict, 409, "Invitation changed, expired, or is unavailable"),

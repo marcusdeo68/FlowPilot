@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0062b](implementation/0062b-delete-workspace.md) lets the only active owner delete a workspace
+  after typing its name. Migration `0015_workspace_erasure` adds the workspace
+  grant scope and the erasure record. Builder: 16 PostgreSQL and 5 Chromium
+  tests in the Your data suites passed, with Ruff clean.
+
 - [0062a](implementation/0062a-export-and-leave.md) adds **Your data**: a per-workspace JSON
   export and a permanent leave that erases private notes, items, and sources
   while shared work stays. Migration `0014_member_erasure` adds the guarded
