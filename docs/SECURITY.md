@@ -34,8 +34,8 @@ Members can export what they can see in a workspace and leave permanently.
 Leaving erases their private notes, items, and sources. History stays
 append-only except under a transaction-scoped erasure grant that only a
 departed member's own private rows can use, and that must be released
-before commit. This protects against mistakes and SQL injection, not against
-someone holding the database role. Deleted data may remain in backups
+before commit. This keeps history tables append-only against application
+mistakes, not against someone holding the database role. Deleted data may remain in backups
 until they expire. See [0062a](implementation/0062a-export-and-leave.md).
 
 ## Required before multi-user or real provider data

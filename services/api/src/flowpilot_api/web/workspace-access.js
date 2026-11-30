@@ -200,6 +200,8 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
         ? "Keep at least one active owner. Grant ownership to another member before removing or demoting the last owner."
         : failure === 409 && path.startsWith("/invitations")
           ? "Invitation changed, already exists, or the recipient is already a member. Review the current access details."
+        : detail === "This person left the workspace and cannot be reactivated"
+          ? "This person left the workspace. People who leave cannot be reactivated."
         : failure === 409 ? "Membership changed or already exists. Review the current access details."
           : "Could not confirm the access change. Review the current access details before trying again.";
       if (own) refreshContext(notice);

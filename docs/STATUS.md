@@ -11,7 +11,12 @@ verification for each revision. Update this file when an item's state changes.
   while shared work stays. Migration `0014_member_erasure` adds the guarded
   erasure grant; apply it with `alembic upgrade head` (the Railway pre-deploy
   step does this). Needs PostgreSQL 13 or later. Builder: 12 PostgreSQL and
-  3 Chromium tests passed, with Ruff and Pyright clean. Planned gaps:
+  3 Chromium tests passed, with Ruff and Pyright clean. Independent audit of
+  `6223ea9`: 458 passed, zero skips, CI green, with no medium or high findings
+  plus 10 extra adversarial tests. Its lows were fixed: kept sources now get a
+  random label and lose unshared excerpts, a clear message when reactivating
+  someone who left, ISO timestamps, a later blob revoke, and narrower SECURITY
+  wording. Planned gaps:
   rejoining after leaving, purging removed members' private data, account
   deletion, and a fresh sign-in before destructive actions.
 

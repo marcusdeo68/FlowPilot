@@ -91,11 +91,15 @@ def purge_member(connection: Connection, workspace_id: UUID, user_id: UUID) -> d
                         WHERE e.workspace_id=s.workspace_id AND e.source_id=s.id)"""
     run(f"DELETE FROM audit_events WHERE workspace_id=:ws AND source_id IN ({unlinked})")
     sources = run(f"DELETE FROM source_items WHERE workspace_id=:ws AND id IN ({unlinked})")
-    # 5. Kept sources lose their private note link; the unique label avoids any
-    #    clash with manual references. Shared evidence never exposes the reference.
-    run("""UPDATE source_items SET note_id=NULL, note_version=NULL,
-            reference='deleted-note:' || id::text
-        WHERE workspace_id=:ws AND owner_id=:user AND note_id IS NOT NULL""")
+    # 5. Kept sources lose their private note link and every field nobody can
+    #    read any more: the reference (never shared) and, unless some link shares
+    #    the excerpt, the excerpt. A random label cannot clash with a manual one.
+    run("""UPDATE source_items s SET note_id=NULL, note_version=NULL,
+            reference='removed-source:' || gen_random_uuid()::text,
+            excerpt=CASE WHEN EXISTS (SELECT 1 FROM evidence_links e
+                    WHERE e.workspace_id=s.workspace_id AND e.source_id=s.id
+                      AND e.visibility='excerpt_shared') THEN s.excerpt ELSE '(removed)' END
+        WHERE s.workspace_id=:ws AND s.owner_id=:user""")
     # 6. Private notes and their history.
     run("DELETE FROM note_events WHERE workspace_id=:ws AND actor_id=:user")
     notes = run("DELETE FROM notes WHERE workspace_id=:ws AND owner_id=:user")

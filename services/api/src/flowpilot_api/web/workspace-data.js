@@ -97,7 +97,7 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
       document.body.append(link);
       link.click();
       link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 0);
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
       feedback.textContent = "Your data was downloaded.";
     } catch (failure) {
       if (version !== generation || expired(failure)) return;

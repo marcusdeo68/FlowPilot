@@ -52,8 +52,9 @@ leaving**:
     fields onto workspace-visible work.
   - It deletes their private work and its history.
   - It deletes sources no longer linked to anything.
-  - Kept sources lose their note link and get a unique `deleted-note:<id>`
-    reference. Shared evidence never shows the reference.
+  - Kept sources lose their note link. Their private reference is replaced with
+    a random `removed-source:` label, and their excerpt becomes `(removed)`
+    unless a link shares it.
   - It deletes their notes and note history.
 - **Reactivation is blocked.** The owner cannot reactivate someone who left
   (409). Invitations already refuse anyone with an existing membership row.
@@ -119,8 +120,6 @@ leaving**:
 
 - **No rejoining.** People who leave cannot rejoin. Members the owner removed
   (not left) keep their private data until a later increment.
-- **Shared sources keep their full text.** A source shared as a summary still
-  stores its full excerpt, which no one can read.
 - **No fresh sign-in.** Leaving needs no fresh sign-in, only the confirmation
   step.
 - **Backups.** Deleted data may persist in database backups until they expire.

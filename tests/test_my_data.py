@@ -222,13 +222,20 @@ def test_leave_erases_private_data_and_keeps_shared_work(workspace_client, setup
         )
         == 0
     )
-    kept = scalar(
-        engine,
-        """SELECT string_agg(reference, ',' ORDER BY reference) FROM source_items
-        WHERE owner_id=:u""",
-        u=user,
-    )
-    assert kept == f"deleted-note:{made['note_source']},shared-source"
+    with engine.connect() as connection:
+        kept = {
+            row.id: (row.reference, row.excerpt, row.note_id)
+            for row in connection.execute(
+                text("SELECT id, reference, excerpt, note_id FROM source_items WHERE owner_id=:u"),
+                {"u": user},
+            )
+        }
+    assert set(map(str, kept)) == {made["note_source"], made["shared_source"]}
+    assert all(ref.startswith("removed-source:") and note is None for ref, _, note in kept.values())
+    by_id = {str(key): value for key, value in kept.items()}
+    # The note source shares its excerpt; the summary-only source keeps no excerpt.
+    assert by_id[made["note_source"]][1] == "Shared idea"
+    assert by_id[made["shared_source"]][1] == "(removed)"
     assert scalar(engine, "SELECT count(*) FROM erasure_grants") == 0
     assert (
         scalar(

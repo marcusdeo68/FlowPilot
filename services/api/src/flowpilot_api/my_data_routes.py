@@ -1,6 +1,7 @@
 """Your data: summary, export download, and leaving a workspace."""
 
 import json
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -12,6 +13,12 @@ from flowpilot_api.identity import AccessIdentity
 from flowpilot_api.membership_service import MembershipService
 from flowpilot_api.my_data import MyDataService, export_filename
 from flowpilot_api.session_routes import session_cookie
+
+
+def _json_default(value):
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return str(value)
 
 
 class LeaveRequest(BaseModel):
@@ -40,7 +47,9 @@ def my_data_routes(
             raise InvalidSession
         document = service.export(user.principal, workspace_id)
         return Response(
-            json.dumps(document, default=str, ensure_ascii=False, indent=2).encode("utf-8"),
+            json.dumps(document, default=_json_default, ensure_ascii=False, indent=2).encode(
+                "utf-8"
+            ),
             media_type="application/json",
             headers={
                 "Content-Disposition": (f'attachment; filename="{export_filename(workspace_id)}"')
