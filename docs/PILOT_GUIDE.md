@@ -1,5 +1,7 @@
 # FlowPilot pilot guide
 
+Owner: complete the [launch checklist](PILOT_CHECKLIST.md) before inviting anyone.
+
 FlowPilot is a small, invite-only pilot. Use sample or low-stakes content only.
 Nothing sensitive. The owner operates the database. Sign-in is handled by
 Auth0, which holds your email address and password. FlowPilot never sees your
@@ -75,12 +77,14 @@ Use the channel the owner invited you through.
 ### Clean up old sign-in records
 
 Sign-in starts clean up old records automatically. To clean up everything
-now, run `python -m flowpilot_api.purge_expired` in the Railway service shell.
+now, run `python -m flowpilot_api.purge_expired` in a shell inside the running
+container (`railway ssh`).
 
 ### Remove a person
 
 1. **Auth0:** open the user, then choose **Block**.
-2. **Railway:** open the FlowPilot service shell and run:
+2. **Railway:** open a shell inside the running FlowPilot container
+   (`railway ssh`) and run:
    ```
    python -m flowpilot_api.revoke_sessions --subject 'auth0|<user id from Auth0>'
    ```

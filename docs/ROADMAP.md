@@ -164,7 +164,8 @@ See [Railway's free plan](https://docs.railway.com/pricing/free-plan).
 - [x] Let members download their data and leave a workspace. See [0062a](implementation/0062a-export-and-leave.md).
 - [x] Delete a workspace when you are its only member. See [0062b](implementation/0062b-delete-workspace.md).
 - [x] Apply retention to sign-in records and sessions. See [0063](implementation/0063-sign-in-retention.md).
-- Verify the private network and teardown. Use the smallest deployment that passes these checks.
+- [x] Publish the launch checklist and privacy notice. See [PILOT_CHECKLIST](PILOT_CHECKLIST.md).
+- Verify the private network and teardown (private network verified 2026-11-30; teardown pending). Use the smallest deployment that passes these checks.
 - Invite friends to use the manual task, notes, events, and reminders workflow with sample content. Collect feedback, then prioritize the next product increment. Keep a short demo and screenshots available if the free app sleeps or reaches its allowance.
 - Review one external integration at a time before introducing real accounts or provider data. See [SECURITY](SECURITY.md).
 
