@@ -112,3 +112,6 @@ foundation, not production session management. Next: review a compatible identit
 provider and implement complete sign-in/callback before wiring the workspace UI.
 
 Reference: [OWASP CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+
+Session length can now be configured separately from the token; see
+[0059](0059-all-day-sign-in.md).

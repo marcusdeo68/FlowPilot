@@ -1,5 +1,13 @@
 # Architecture decisions
 
+## 0023 - Give browser sessions a configured absolute lifetime
+
+When `FLOWPILOT_SESSION_HOURS` is set (1 to 12), a browser session lasts that
+long from issuance instead of ending with the access token. This replaces only
+0017's "bound expiry to the original token". Sessions are still never renewed,
+authorization is checked on every request, and an operator command revokes one
+person's sessions. See [0059](implementation/0059-all-day-sign-in.md).
+
 ## 0022 - End the provider session on sign-out and show the verified subject
 
 After FlowPilot revokes its session, the browser navigates to the provider's

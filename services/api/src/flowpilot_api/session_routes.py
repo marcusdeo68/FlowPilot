@@ -2,6 +2,7 @@
 
 import hmac
 import time
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -88,17 +89,17 @@ class BrowserAuth:
             self.check_origin(request, required=True)
             if "flowpilot:read" not in user.scopes:
                 raise HTTPException(403, "Missing API read scope")
-            credential = self.sessions.issue(user)
+            issued = self.sessions.start(user)
             response.set_cookie(
                 COOKIE_NAME,
-                credential,
-                max_age=max(0, user.expires_at - int(time.time())),
+                issued.credential,
+                max_age=max(0, issued.expires_at - int(time.time())),
                 httponly=True,
                 secure=self.sessions.browser.secure,
                 samesite="strict",
                 path=COOKIE_PATH,
             )
-            return _session_info(user, credential)
+            return _session_info(replace(user, expires_at=issued.expires_at), issued.credential)
 
         @router.get("/api/v2/session")
         def current(request: Request):

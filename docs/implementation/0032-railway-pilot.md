@@ -32,6 +32,7 @@ For the isolated staging web service, set the following values:
 | `FLOWPILOT_RAILWAY_EDGE` | `1` for the dedicated pilot. See [0035](0035-railway-direct-pilot.md). |
 | `FORWARDED_ALLOW_IPS` | Empty. |
 | `FLOWPILOT_PROBE_HOST` | `healthcheck.railway.app`. |
+| `FLOWPILOT_SESSION_HOURS` | `12` for the pilot. See [0059](0059-all-day-sign-in.md). |
 | `FLOWPILOT_DATABASE_URL` | `${{Postgres.DATABASE_URL}}` for a service named `Postgres`. Verify the referenced URI uses the private Railway hostname. |
 | `FLOWPILOT_DATABASE_POOL` | `disabled` for the low-traffic staging experiment. See [0033](0033-idle-database-connections.md). |
 | Identity variables | Use the placeholders below for the anonymous smoke check. Configure a compatible provider and register the exact callback for live sign-in. See [browser sign-in](0016-browser-login.md). |

@@ -139,7 +139,7 @@ origin must also be the API's origin. Existing bearer-only requests remain valid
 
 | Method and path | Contract |
 | --- | --- |
-| `POST /api/v2/session` | Verified read-scoped bearer, exact Origin, no session cookie; 201 with `expires_at` (Unix seconds), `csrf_token`, `can_write`, `subject` (verified token subject) and HttpOnly session cookie |
+| `POST /api/v2/session` | Verified read-scoped bearer, exact Origin, no session cookie; 201 with `expires_at` (Unix seconds; the session expiry, see [0059](implementation/0059-all-day-sign-in.md)), `csrf_token`, `can_write`, `subject` (verified token subject) and HttpOnly session cookie |
 | `GET /api/v2/session` | Active cookie, safe same-origin read; same fields, no renewal |
 | `DELETE /api/v2/session` | Exact Origin, active cookie's `X-CSRF-Token`; atomic revocation then cookie deletion, 204. Unchanged by 0058: with provider sign-out configured, the workspace then navigates to the fixed provider logout URL |
 
