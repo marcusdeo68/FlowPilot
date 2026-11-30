@@ -346,6 +346,14 @@ first request with `expected_version` 1 and again with 2. Why does one return
 why its evidence keeps the original text. Trace the row lock and the
 `(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
 
+## Why a long word breaks a phone layout
+
+In a scratch copy, remove `body { overflow-wrap: anywhere; }` from
+`workspace.css` and run `test_mobile_views_fit_and_pass_axe`. Read the
+offender list, then explain min-content sizing in a flex row. Why is axe
+injected with `evaluate` and not a `<script>` tag? See
+[0061](implementation/0061-mobile-layout-and-accessibility-baseline.md).
+
 ## A Strict cookie across a redirect
 
 Run `test_cross_site_login_continues_into_session_reload_write_logout`. Sign-in

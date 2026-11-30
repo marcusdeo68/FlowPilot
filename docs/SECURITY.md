@@ -52,7 +52,9 @@ Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention, request limits beyond the sign-in start cap in
 [0056](implementation/0056-bounded-sign-in-starts.md), and provider revocation
-remain deployment gaps. A user ID is not a credential: it only lets an owner
+remain deployment gaps. Tests use a vendored, hash-pinned axe-core file
+(MPL-2.0, unmodified, with its license) that is never served ([0061](implementation/0061-mobile-layout-and-accessibility-baseline.md)).
+A user ID is not a credential: it only lets an owner
 offer an invitation, which the recipient must accept. Sign-in completion
 redirects within the same origin ([0060](implementation/0060-first-run-onboarding-and-joining.md)). Sessions can last a configured 1 to 12 hours
 ([0059](implementation/0059-all-day-sign-in.md)). To remove a person, block them in Auth0, run

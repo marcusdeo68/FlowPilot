@@ -38,12 +38,19 @@ def login_browser_headless():
 
 
 @pytest.fixture
+def login_browser_context():
+    return {}
+
+
+@pytest.fixture
 def login_browser_provider_logout():
     return False
 
 
 @pytest.fixture
-def login_browser(pg, tmp_path, login_browser_headless, login_browser_provider_logout):
+def login_browser(
+    pg, tmp_path, login_browser_headless, login_browser_provider_logout, login_browser_context
+):
     if os.environ.get("FLOWPILOT_BROWSER_TESTS") != "1":
         pytest.skip("Enable FLOWPILOT_BROWSER_TESTS=1 and install Playwright Chromium")
     from playwright.sync_api import sync_playwright
@@ -198,7 +205,7 @@ def login_browser(pg, tmp_path, login_browser_headless, login_browser_provider_l
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=login_browser_headless)
             try:
-                context = browser.new_context(ignore_https_errors=True)
+                context = browser.new_context(ignore_https_errors=True, **login_browser_context)
                 page = context.new_page()
                 page.set_default_timeout(10000)
                 page.goto(origin + LOGIN_PATH)

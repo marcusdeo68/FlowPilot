@@ -1,5 +1,13 @@
 # Architecture decisions
 
+## 0025 - Vendor pinned axe-core for test-only accessibility scans
+
+Accessibility scans use an unmodified, hash-pinned axe-core file in
+`tests/vendor/`. Tests inject it with Playwright evaluation, so it is never
+served and the production CSP is unchanged. A Python wrapper package was
+rejected: it bundles an older axe-core and adds a locked dependency with a
+single maintainer. See [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md).
+
 ## 0024 - Private workspace first; join by user ID and consent; redirect after sign-in
 
 Each friend starts with a private workspace. Joining a shared one needs the

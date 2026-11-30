@@ -302,6 +302,7 @@ class LoginFlow:
             form_action += " https://" + urlsplit(self.config.authorization_url).netloc
         return HTMLResponse(
             "<!doctype html><html lang=en><meta charset=utf-8>"
+            "<meta name=viewport content=\"width=device-width, initial-scale=1\">"
             "<title>FlowPilot sign-in</title><main>" + content + "</main></html>",
             status_code=status,
             headers={

@@ -1,5 +1,8 @@
 # Session handoff
 
+[0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds the phone layout, 44 px tap targets,
+and a test-only axe-core baseline. Next: export, leave, and delete my data.
+
 [0060](implementation/0060-first-run-onboarding-and-joining.md) adds the post-sign-in redirect, first-run
 welcome, **Copy user ID**, and [PILOT_GUIDE](PILOT_GUIDE.md). Next: mobile
 layout and accessibility.

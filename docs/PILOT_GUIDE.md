@@ -17,7 +17,7 @@ password.
    sign-in** (or press Enter). You land in your workspace.
 4. If the first load is slow, the app was asleep. Wait a few seconds.
 
-A sign-in lasts up to 12 hours.
+A sign-in lasts up to 12 hours. FlowPilot works on phones as well as computers.
 
 ### Your private workspace
 
