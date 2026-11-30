@@ -51,7 +51,7 @@ CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. Cookies use
 Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention, request limits beyond the sign-in start cap in
-[0056](implementation/0056-bounded-sign-in-starts.md), provider revocation, and
+[0056](implementation/0056-bounded-sign-in-starts.md), and provider revocation
 remain deployment gaps. Sign-out also ends the provider session when
 `FLOWPILOT_LOGIN_END_SESSION_URL` is set ([0058](implementation/0058-provider-sign-out-and-account.md)). A session left without
 signing out depends on the provider's timeout. See [the session design](implementation/0012-browser-sessions.md).

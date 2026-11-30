@@ -3913,7 +3913,7 @@ def test_account_label_is_literal_and_cleared(login_browser):
     from playwright.sync_api import expect
 
     page, _, origin, _, sign, _ = login_browser
-    subject = "<b>synthetic</b>â€®"
+    subject = "<b>synthetic</b>\u202e"
     page.goto(origin + "/api/v2/test-login-browser")
     issued = fetch(
         page,
@@ -3926,6 +3926,7 @@ def test_account_label_is_literal_and_cleared(login_browser):
     label = page.locator("#account-subject")
     expect(label).to_have_text(subject)
     expect(page.locator("header b")).to_have_count(0)
+    assert label.evaluate("node => node.tagName") == "BDI"
     page.get_by_role("button", name="Sign out", exact=True).click()
     expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
     expect(page.locator("#signed-in-account")).to_be_hidden()
