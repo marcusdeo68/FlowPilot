@@ -6,11 +6,17 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
-- The [launch checklist](PILOT_CHECKLIST.md) lists the remaining owner steps
-  (Railway settings, PostgreSQL version, backups, sleep, Auth0 protections) and a
-  privacy notice for friends. On 2026-11-30 the Railway CLI showed private
-  database networking (FP-043, partial) and `FLOWPILOT_DATABASE_POOL=disabled`
-  (a precondition for FP-044). `FLOWPILOT_SESSION_HOURS` was not yet set.
+- Launch operations, 2026-11-30 ([checklist](PILOT_CHECKLIST.md)):
+  - `FLOWPILOT_SESSION_HOURS=12` is set and deployed. PostgreSQL is 13 or
+    later, because migrations 0014–0016 applied.
+  - There are no database backups. The privacy notice now says so.
+  - App Sleeping is on. Three cold checks took 4.8–5.5 s, against 2.4–2.9 s
+    warm (FP-044, partial).
+  - The teardown rehearsal passed. Deleting an environment leaves an empty
+    volume record, which must be deleted separately.
+  - Auth0 brute-force protection and suspicious IP throttling are on.
+    Sessions are 72 h idle and 168 h absolute. Password reset email works.
+  - Remaining: signed-in latency, a week of usage, and inviting friends.
 
 - [0063](implementation/0063-sign-in-retention.md) deletes sign-in records 7 days after expiry
   and sessions 30 days after they end, enforced by migration
@@ -477,7 +483,7 @@ verification for each revision. Update this file when an item's state changes.
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. Not covered: Firefox, WebKit, iOS Safari, real devices, visual comparison, a manual screen-reader pass, moderate and minor axe items, and sign-in page tap targets. | Add the remaining browsers and a manual screen-reader check. Make no unverified accessibility claim. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
-| FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
+| FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Cold public checks 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Still verify first signed-in request latency and a week of combined app and database usage. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
 New confirmed defects get a stable FP identifier, reproduction steps or a failing

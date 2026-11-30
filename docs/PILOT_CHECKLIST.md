@@ -6,31 +6,38 @@ secrets or personal details here.
 
 ## 1. Deployment settings (Railway)
 
-- [ ] **(owner)** FlowPilot service variables include:
-  - `FLOWPILOT_SESSION_HOURS=12` ([0059](implementation/0059-all-day-sign-in.md))
+- [x] FlowPilot service variables include (verified 2026-11-30):
+  - `FLOWPILOT_SESSION_HOURS=12` ([0059](implementation/0059-all-day-sign-in.md)),
+    set by the owner; the redeploy that followed succeeded
   - `FLOWPILOT_LOGIN_END_SESSION_URL`, already set
     ([0058](implementation/0058-provider-sign-out-and-account.md))
   - `FLOWPILOT_DATABASE_POOL=disabled`, already set (verified with the Railway
     CLI on 2026-11-30). Without it, held database connections can keep the
     app from sleeping ([0033](implementation/0033-idle-database-connections.md)).
     Confirm it before turning on Serverless.
-- [ ] **(owner)** Confirm Railway PostgreSQL is version 13 or later. Migrations
-  0014 and 0015 need it.
+- [x] Railway PostgreSQL is version 13 or later. Migrations 0014 and 0015 need
+  it, and the live readiness check passes only after they apply (2026-11-30).
+  To check directly:
   - In the Railway dashboard, open the Postgres service and run
     `SHOW server_version;` in its Data or Query tab.
   - Or open a shell inside the running FlowPilot container (`railway ssh`,
     not a local `railway shell`, where the private host does not resolve) and run
     `python -c "from sqlalchemy import text; from flowpilot_api.storage import create_database_engine as c; print(c().connect().execute(text('SHOW server_version')).scalar())"`.
-- [ ] **(owner)** Check whether your plan includes database backups, and how
-  long they are kept. Note the answer here, because the privacy notice
-  depends on it.
+- [x] Database backups: **none**. The Postgres service's Backups tab showed no
+  backups (owner, 2026-11-30). Deleted data is gone immediately, and a lost
+  volume cannot be restored. The privacy notice says so.
 - [x] The database is private. Verified 2026-11-30 with the Railway CLI:
   - the app's `FLOWPILOT_DATABASE_URL` uses `postgres.railway.internal`;
   - the Postgres service has no public TCP proxy.
 
   Recheck after any Railway networking change (FP-043).
-- [ ] **(owner)** Turn on Serverless (App Sleeping) for the FlowPilot service,
-  then measure cold starts (FP-044):
+- [x] Serverless (App Sleeping) is on for the FlowPilot service
+  (`deploy.sleepApplication: true` in the Railway environment config,
+  2026-11-30). The database service does not sleep.
+- [ ] Measure cold starts (FP-044). On 2026-11-30, three runs each after 15
+  idle minutes took 5.5 s, 4.8 s and 5.3 s for the whole check, against 2.4 s
+  and 2.9 s warm, so waking adds about 2.5 s. Signed-in latency and a week of
+  usage are still open. Steps:
   1. Leave the app idle for at least 10 minutes.
   2. Run `python -m flowpilot_api.check_railway https://flowpilot-production-c03bef64.up.railway.app`
      and note how long it takes.
@@ -40,23 +47,31 @@ secrets or personal details here.
      and note how long the workspace takes to show your workspaces.
   5. After a week, read the project **Usage** page and record the combined app
      and database usage.
-- [ ] **(owner)** Teardown rehearsal:
+- [x] Teardown rehearsal (2026-11-30, Railway CLI):
   1. Create a throwaway Railway environment that includes a Postgres service
      with a volume.
   2. Delete the environment.
-  3. Confirm its volume is gone.
+  3. Confirm its volume is gone. Deleting the environment removed the
+     volume's instance (its data) and the service, but left an empty volume
+     record in the project. Delete that record too, with the GraphQL
+     `volumeDelete` mutation or in the dashboard, then list the project's
+     volumes to confirm only production's remains.
 
 ## 2. Identity (Auth0)
 
-- [ ] **(owner)** The sign-in page shows **Forgot password?**, and the reset
-  email reaches a test address. Auth0's built-in email is rate-limited, which
+- [x] The sign-in page shows **Forgot password?**, and the reset email
+  reached the owner's test address (2026-11-30). Auth0's built-in email is rate-limited, which
   is fine for 10 or fewer friends.
-- [ ] **(owner)** In **Security → Attack Protection**, turn on brute-force
-  protection and suspicious IP throttling.
-- [ ] **(owner)** In **Settings → Advanced → Login Session Management**, set
-  an idle timeout of about 3 days and an absolute timeout of about 7 days.
-- [ ] **(owner)** Your own Auth0 dashboard login uses multi-factor
-  authentication.
+- [x] In **Security → Attack Protection**, brute-force protection (block
+  after 10 attempts, notify the user) and suspicious IP throttling are on.
+  Read with the Auth0 CLI on 2026-11-30; both were already enabled.
+- [x] In **Settings → Advanced → Login Session Management**, the idle timeout
+  is 72 hours and the absolute timeout is 168 hours (set and read back with the
+  Auth0 CLI on 2026-11-30; they were unset, so Auth0 defaults applied).
+- [x] Your own Auth0 dashboard login uses multi-factor
+  authentication. The owner signs in with a Google account that has 2-step
+  verification. If you ever add a password login to the dashboard, enroll MFA
+  for it.
 - [ ] **(owner)** Check the Free plan's monthly active user and email limits.
 
 ## 3. Live checks after each deploy
@@ -69,14 +84,15 @@ secrets or personal details here.
 - [ ] Test user 2 cannot see user 1's work.
 - [ ] **Your data:** the download works; a test member can leave a shared test
   workspace; a sole-member test workspace can be deleted.
-- [ ] On a phone: sign in, create a task, and sign out.
+- [ ] On a phone: sign in, create a task, and sign out. (Owner confirmed the
+  site works on a phone, 2026-11-30.)
 
 ## 4. Inviting friends
 
 - [ ] Start with two friends and follow the [pilot guide](PILOT_GUIDE.md)
   runbook.
-- [ ] Send each friend the privacy notice below, with the backup answer from
-  section 1, and the feedback channel you will use.
+- [ ] Send each friend the privacy notice below and the feedback channel you
+  will use.
 - [ ] Ask them to use sample or low-stakes content only.
 
 ## Privacy notice (send to each friend)
@@ -108,8 +124,9 @@ secrets or personal details here.
 > - delete a workspace where you are the only member. This removes everything
 >   in it except a small record of its ID, who deleted it, and when.
 >
-> Backups, if enabled, may keep deleted data until they expire: [fill in from
-> section 1]. The pilot may be wiped when it ends.
+> There are no database backups, so deleted data is not kept in any backup.
+> Data could also be lost if the database fails, so download anything you want to
+> keep. The pilot may be wiped when it ends.
 >
 > **Help.** Ask me if you want your account removed. Before you ask, download
 > anything you want to keep, leave each shared workspace, and delete each
