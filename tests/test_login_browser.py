@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
+from flowpilot_api import login_transactions
 from flowpilot_api.browser_sessions import COOKIE_NAME
 from flowpilot_api.identity import AccessTokenVerifier, IdentityConfig
 from flowpilot_api.login import LOGIN_PATH, PENDING_COOKIE, LoginConfig
@@ -3746,3 +3747,29 @@ def test_workspace_browser_ignores_late_work_from_previous_selection(login_brows
     expect(selector).to_have_value(second)
     expect(current_item).to_be_visible()
     expect(page.get_by_text(first_title, exact=True)).to_have_count(0)
+
+
+def test_busy_sign_in_shows_page_and_keeps_existing_login(login_browser, monkeypatch):
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, _, calls = login_browser
+    monkeypatch.setattr(login_transactions, "LOGIN_STARTS_PER_HOUR", 1)
+    go_to_provider(page, provider)
+    provider_url = page.url
+    # A second start without the pending cookie must hit the deployment-wide cap.
+    verifier = next(c for c in context.cookies() if c["name"] == PENDING_COOKIE)
+    context.clear_cookies(name=PENDING_COOKIE)
+    page.goto(origin + LOGIN_PATH)
+    with page.expect_response(origin + LOGIN_PATH) as busy:
+        page.get_by_role("button", name="Sign in", exact=True).click()
+    assert busy.value.status == 429 and busy.value.headers["retry-after"] == "300"
+    expect(page.get_by_role("heading", name="Sign-in is busy", exact=True)).to_be_visible()
+    assert page.url == origin + LOGIN_PATH
+    assert all(c["name"] != PENDING_COOKIE for c in context.cookies())
+    # The start that was already in progress still completes.
+    context.add_cookies([verifier])
+    page.goto(provider_url)
+    page.get_by_role("link", name="Return to FlowPilot").click()
+    page.get_by_role("button", name="Continue sign-in").click()
+    expect(page.get_by_text("Signed in", exact=False).first).to_be_visible()
+    assert len(calls) == 1

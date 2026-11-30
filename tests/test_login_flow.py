@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
-from flowpilot_api import login
+from flowpilot_api import login, login_transactions
 from flowpilot_api.browser_sessions import COOKIE_NAME
 from flowpilot_api.identity import IdentityUnavailable
 from flowpilot_api.login import LOGIN_PATH, PENDING_COOKIE, LoginConfig, TokenExchange
@@ -583,3 +583,28 @@ def test_completion_rejects_invalid_form_before_consumption(login_client, kind):
             ).scalar_one()
             == 0
         )
+
+
+@pytest.mark.postgres
+def test_login_start_limit_returns_busy_page_without_state(login_client, monkeypatch):
+    client, calls, _, _, engine = login_client
+    monkeypatch.setattr(login_transactions, "LOGIN_STARTS_PER_HOUR", 1)
+    state, verifier, _, _ = begin(client)
+    # A script can omit the pending cookie; the deployment-wide cap still applies.
+    client.cookies.delete(PENDING_COOKIE, path=LOGIN_PATH)
+    busy = client.post(LOGIN_PATH, headers={"Origin": ORIGIN}, follow_redirects=False)
+    assert busy.status_code == 429
+    assert busy.headers["content-type"].startswith("text/html")
+    assert busy.headers["retry-after"] == "300"
+    assert busy.headers["cache-control"] == "no-store"
+    assert "default-src 'none'" in busy.headers["content-security-policy"]
+    assert "Sign-in is busy" in busy.text and "<form" not in busy.text
+    assert "location" not in busy.headers and "set-cookie" not in busy.headers
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM login_transactions")).scalar_one() == 1
+    # The sign-in that already started can still finish.
+    client.cookies.set(PENDING_COOKIE, verifier, path=LOGIN_PATH)
+    issued = complete(client, state)
+    assert issued.status_code == 200 and "Signed in" in issued.text
+    assert calls == [("synthetic-code", verifier)]
+    assert client.get("/api/v2/session").status_code == 200

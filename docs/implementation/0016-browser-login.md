@@ -99,8 +99,9 @@ No live provider is configured. Provider errors or ambiguous exchange failures
 require a fresh attempt; consumed codes are never retried. Pending retention and
 audit limits remain as in [0015](0015-login-transactions.md). Requests already
 admitted can finish; browser-wide concurrent login serialization is not implemented.
-Cookie checks cover credentials on the current request. Rate limits, deployment,
-recovery, invitation consent and provider-wide logout remain future work.
+Cookie checks cover credentials on the current request. Anonymous sign-in starts
+are capped per deployment in [0056](0056-bounded-sign-in-starts.md). Other rate
+limits, recovery, invitation consent and provider-wide logout remain future work.
 OS DNS resolution is synchronous and cannot be interrupted by the socket budget;
 this is not a hard five-second wall-clock guarantee for all connection phases.
 

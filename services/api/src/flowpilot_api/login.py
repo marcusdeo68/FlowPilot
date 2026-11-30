@@ -26,6 +26,7 @@ from flowpilot_api.browser_sessions import (
 from flowpilot_api.identity import AccessTokenVerifier, IdentityUnavailable, InvalidAccessToken
 from flowpilot_api.login_transactions import (
     InvalidLoginTransaction,
+    LoginBusy,
     LoginStorageUnavailable,
     LoginTransactions,
 )
@@ -365,7 +366,12 @@ class LoginFlow:
             self._no_session(request)
             if PENDING_COOKIE in request.cookies:
                 raise HTTPException(409, "A login is already pending; retry after it expires")
-            pending = self.transactions.begin()
+            try:
+                pending = self.transactions.begin()
+            except LoginBusy:
+                busy = self._page("<h1>Sign-in is busy</h1><p>Try again in a few minutes.</p>", 429)
+                busy.headers["Retry-After"] = "300"
+                return busy
             url = (
                 self.config.authorization_url
                 + "?"

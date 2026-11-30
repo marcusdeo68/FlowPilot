@@ -345,3 +345,11 @@ first request with `expected_version` 1 and again with 2. Why does one return
 409 and the other a new suggestion? Accept the first suggestion and explain
 why its evidence keeps the original text. Trace the row lock and the
 `(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
+
+## Counting before inserting
+
+In `tests/test_login_transactions.py`, run the concurrent start test with the
+advisory lock line removed in a scratch copy. Why can more starts than the
+limit succeed? Explain why an advisory lock fits here when there is no row to
+lock, and why rejected starts are not audited. See
+[0056](implementation/0056-bounded-sign-in-starts.md).
