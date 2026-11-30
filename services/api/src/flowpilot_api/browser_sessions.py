@@ -218,6 +218,7 @@ def revoke_subject_sessions(engine: Engine, issuer: str, subject: str) -> int:
                     text("""
                 UPDATE browser_sessions SET revoked_at=clock_timestamp()
                 WHERE issuer=:issuer AND subject=:subject AND revoked_at IS NULL
+                AND expires_at > extract(epoch FROM clock_timestamp())
                 RETURNING id
             """),
                     {"issuer": issuer, "subject": subject},

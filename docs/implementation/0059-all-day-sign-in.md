@@ -29,14 +29,14 @@ out on their next action.
     issuer.
   - It sets the expiry to issue time plus the configured lifetime, or to the
     token's expiry when no lifetime is configured.
-  - The cookie `Max-Age` and the response `expires_at` come from the same
-    value.
+  - The response `expires_at` is the stored expiry. The cookie `Max-Age` is
+    derived from it, so the cookie can end up to a second earlier, never later.
 - **Fixed expiry.** The expiry is absolute: requests never renew a session. The
   browser's expiry timer already uses `expires_at`, so the page needed no change.
 - **Live authorization.** Every request still checks stored membership.
   Removing someone from a workspace takes effect at once, even inside a long
   session.
-- **Revoke command.** `revoke_subject_sessions` revokes all active sessions for
+- **Revoke command.** `revoke_subject_sessions` revokes all unexpired, unrevoked sessions for
   the configured issuer and one subject in one transaction, with one `revoked`
   audit row each. The command prints only the count. It never prints the
   subject or the database settings.
@@ -65,8 +65,8 @@ out on their next action.
   - Issuance still rejects expired or foreign tokens.
   - Subject revocation is scoped to one issuer and subject, audited, safe to
     run concurrently, idempotent, and rolled back if auditing fails.
-  - Over HTTP, `Max-Age` is set, writes keep working after the token's
-    lifetime, a deactivated membership gets 403, and revocation gives 401.
+  - Over HTTP, login completion and `POST /api/v2/session` set the configured
+    `Max-Age`, writes keep working after the token's lifetime, a deactivated membership gets 403, and revocation gives 401.
 - **Chromium:** a 3-second token signs the user out without the setting
   (FP-058 reproduction). With it, the page stays signed in, creates a
   workspace, survives a reload, and signs out.

@@ -762,3 +762,33 @@ def test_expired_session_can_still_be_cleared_before_provider_logout(logout_clie
     assert cleared.status_code == 204
     assert client.cookies.get(COOKIE_NAME) is None
     assert audit_count(engine, "revoked") == 0
+
+
+@pytest.mark.postgres
+def test_login_completion_uses_configured_session_lifetime(pg, token_tools):
+    _, verifier, sign = token_tools
+    app = create_workspace_app(
+        engine=pg[0],
+        verifier=verifier,
+        browser_origin=ORIGIN,
+        login_config=CONFIG,
+        login_exchange=lambda code, verifier: sign(
+            "login-user", overrides={"exp": int(time.time()) + 60}
+        ),
+        session_hours=12,
+    )
+    with TestClient(app, base_url=ORIGIN) as client:
+        state, _, _, _ = begin(client)
+        issued = complete(client, state)
+        assert issued.status_code == 200
+        cookie = next(
+            value for value in issued.headers.get_list("set-cookie") if COOKIE_NAME in value
+        )
+        max_age = int(cookie.split("Max-Age=")[1].split(";")[0])
+        assert 43198 <= max_age <= 43200
+        with pg[0].connect() as connection:
+            stored = connection.execute(
+                text("SELECT expires_at FROM browser_sessions")
+            ).scalar_one()
+        assert abs(stored - (int(time.time()) + 43200)) <= 2
+        assert client.get("/api/v2/session").json()["expires_at"] == stored

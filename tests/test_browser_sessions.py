@@ -494,6 +494,12 @@ def test_revoke_subject_sessions_is_scoped_audited_and_idempotent(sessions, toke
         """),
             {"h": "0" * 64, "origin": ORIGIN, "exp": int(time.time()) + 300},
         )
+    expired = sessions.issue(verifier.verify(sign("alice")))
+    with sessions.engine.begin() as connection:
+        connection.execute(
+            text("UPDATE browser_sessions SET expires_at=0 WHERE credential_hash=:h"),
+            {"h": credential_digest(expired)},
+        )
     assert _revoked(sessions.engine) == 1
     with ThreadPoolExecutor(max_workers=2) as pool:
         counts = list(
@@ -628,13 +634,20 @@ def test_long_session_http_outlives_token_with_live_authorization(long_session_c
     assert issued.status_code == 201
     expires_at = issued.json()["expires_at"]
     assert abs(expires_at - (int(time.time()) + 43200)) <= 2
-    assert "Max-Age=4320" in issued.headers["set-cookie"]
+    max_age = int(issued.headers["set-cookie"].split("Max-Age=")[1].split(";")[0])
+    assert 43198 <= max_age <= 43200
     assert client.get("/api/v2/session").json()["expires_at"] == expires_at
     later = time.time() + 3600
     monkeypatch.setattr(browser_sessions.time, "time", lambda: later)
     assert client.get("/api/v2/session").status_code == 200
     assert client.get(f"/api/v2/workspaces/{workspace}/work").status_code == 200
     csrf = client.get("/api/v2/session").json()["csrf_token"]
+    written = client.post(
+        f"/api/v2/workspaces/{workspace}/work",
+        json={"item": {"kind": "task", "title": "Written after token lifetime"}},
+        headers={"Origin": ORIGIN, "X-CSRF-Token": csrf},
+    )
+    assert written.status_code == 201
     assert client.delete("/api/v2/session", headers={"Origin": ORIGIN}).status_code == 403
     with engine.begin() as connection:
         connection.execute(
@@ -644,4 +657,3 @@ def test_long_session_http_outlives_token_with_live_authorization(long_session_c
     assert client.get(f"/api/v2/workspaces/{workspace}/work").status_code == 403
     assert revoke_subject_sessions(engine, "https://identity.example", "member") == 1
     assert client.get("/api/v2/session").status_code == 401
-    assert csrf

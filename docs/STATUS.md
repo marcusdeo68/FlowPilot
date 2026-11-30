@@ -10,7 +10,11 @@ verification for each revision. Update this file when an item's state changes.
   (pilot: 12) instead of the 15-minute token (FP-058). It adds
   `python -m flowpilot_api.revoke_sessions` to end one person's sessions. No
   migration. Builder: affected suites passed (session, login, and Chromium
-  session tests), with Ruff, formatting, and Pyright clean.
+  session tests), with Ruff, formatting, and Pyright clean. Independent audit
+  of `c9eba27`: 429 passed, zero skips, with every check clean and no medium or
+  high findings. Its four low findings were fixed: a login-completion lifetime
+  test, revoking only unexpired sessions, exact `Max-Age` and write
+  assertions, and documented one-second cookie rounding.
 
 - [0058](implementation/0058-provider-sign-out-and-account.md) makes **Sign out** also end the identity
   provider session when `FLOWPILOT_LOGIN_END_SESSION_URL` is set, and shows
