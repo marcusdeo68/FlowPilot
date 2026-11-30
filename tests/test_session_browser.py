@@ -15,7 +15,12 @@ pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
 
 @pytest.fixture
-def session_browser(pg, token_tools):
+def session_browser_hours():
+    return None
+
+
+@pytest.fixture
+def session_browser(pg, token_tools, session_browser_hours):
     if os.environ.get("FLOWPILOT_BROWSER_TESTS") != "1":
         pytest.skip("Enable FLOWPILOT_BROWSER_TESTS=1 and install Playwright Chromium")
     from playwright.sync_api import sync_playwright
@@ -25,7 +30,12 @@ def session_browser(pg, token_tools):
     for sock in sockets:
         sock.bind(("127.0.0.1", 0))
     origin, foreign = [f"http://127.0.0.1:{sock.getsockname()[1]}" for sock in sockets]
-    app = create_workspace_app(engine=pg[0], verifier=verifier, browser_origin=origin)
+    app = create_workspace_app(
+        engine=pg[0],
+        verifier=verifier,
+        browser_origin=origin,
+        session_hours=session_browser_hours,
+    )
 
     @app.get("/api/v2/test-browser", response_class=HTMLResponse)
     def harness():
@@ -157,3 +167,46 @@ def test_browser_same_site_other_port_cannot_use_cookie(session_browser):
     assert response.value.status == 403
     assert fetch(page, "/api/v2/session")["status"] == 200
     assert fetch(attacker, "/api/v2/session")["status"] == 403
+
+
+@pytest.mark.parametrize("session_browser_hours", [None, 1])
+def test_browser_session_lifetime_versus_short_token(session_browser, session_browser_hours):
+    from playwright.sync_api import expect
+
+    page, context, origin, _, sign = session_browser
+    token = sign("short-token-user", overrides={"exp": int(time.time()) + 3})
+    issued = fetch(
+        page,
+        "/api/v2/session",
+        method="POST",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert issued["status"] == 201
+    page.goto(origin + "/api/v2/workspace")
+    expect(page.get_by_text("Signed in as short-token-user")).to_be_visible()
+    page.wait_for_timeout(4500)
+    if session_browser_hours is None:
+        # FP-058: the session ends with the provider token.
+        expect(page.get_by_text("Your session expired.")).to_be_visible()
+        return
+    expect(page.get_by_text("Signed in as short-token-user")).to_be_visible()
+    expect(page.get_by_text("Your session expired.")).to_have_count(0)
+    page.get_by_role("textbox", name="Workspace name").fill("Long session workspace")
+    with page.expect_response(
+        lambda response: (
+            response.url == origin + "/api/v2/workspaces" and response.request.method == "POST"
+        )
+    ) as creation:
+        page.get_by_role("button", name="Create workspace").click()
+    assert creation.value.status == 201
+    expect(page.get_by_label("Workspace", exact=True)).to_have_value(creation.value.json()["id"])
+    page.reload()
+    expect(page.get_by_text("Signed in as short-token-user")).to_be_visible()
+    with page.expect_response(
+        lambda response: (
+            response.url == origin + "/api/v2/session" and response.request.method == "DELETE"
+        )
+    ) as logout:
+        page.get_by_role("button", name="Sign out", exact=True).click()
+    assert logout.value.status == 204
+    assert not any(cookie["name"] == COOKIE_NAME for cookie in context.cookies())

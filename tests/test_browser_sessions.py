@@ -9,6 +9,7 @@ import pytest
 from alembic import command
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
+from flowpilot_api import browser_sessions, revoke_sessions
 from flowpilot_api.browser_sessions import (
     COOKIE_NAME,
     BrowserConfig,
@@ -17,6 +18,8 @@ from flowpilot_api.browser_sessions import (
     SessionUnavailable,
     credential_digest,
     csrf_token,
+    revoke_subject_sessions,
+    session_seconds_from_environment,
 )
 from flowpilot_api.session_routes import session_cookie
 from flowpilot_api.workspace_api import create_workspace_app
@@ -398,3 +401,247 @@ def test_https_cookie_and_new_identity_onboarding(pg, token_tools):
             == 201
         )
         assert client.get("/api/v2/me").status_code == 200
+
+
+@pytest.mark.parametrize("value, seconds", [("1", 3600), ("8", 28800), ("12", 43200)])
+def test_session_hours_accepts_whole_hours(monkeypatch, value, seconds):
+    monkeypatch.setenv("FLOWPILOT_SESSION_HOURS", value)
+    assert session_seconds_from_environment() == seconds
+
+
+@pytest.mark.parametrize(
+    "value", ["", "0", "13", "08", " 8", "8 ", "1.5", "-1", "+1", "\u0661", "\uff18", "12\n"]
+)
+def test_session_hours_rejects_other_values(monkeypatch, value):
+    monkeypatch.setenv("FLOWPILOT_SESSION_HOURS", value)
+    with pytest.raises(ValueError):
+        session_seconds_from_environment()
+
+
+def test_session_lifetime_bounds_and_origin_requirement(token_tools, monkeypatch):
+    config, verifier, _ = token_tools
+    monkeypatch.delenv("FLOWPILOT_SESSION_HOURS", raising=False)
+    assert session_seconds_from_environment() is None
+    engine = create_engine("sqlite://")
+    try:
+        for seconds in (3599, 43201):
+            with pytest.raises(ValueError):
+                BrowserSessions(engine, config, BrowserConfig(ORIGIN), seconds)
+        monkeypatch.delenv("FLOWPILOT_BROWSER_ORIGIN", raising=False)
+        with pytest.raises(ValueError, match="browser origin"):
+            create_workspace_app(engine=engine, verifier=verifier, session_hours=12)
+        monkeypatch.setenv("FLOWPILOT_SESSION_HOURS", "12")
+        with pytest.raises(ValueError, match="browser origin"):
+            create_workspace_app(engine=engine, verifier=verifier)
+        monkeypatch.setenv("FLOWPILOT_SESSION_HOURS", "13")
+        with pytest.raises(ValueError):
+            create_workspace_app(engine=engine, verifier=verifier, browser_origin=ORIGIN)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.postgres
+def test_configured_lifetime_outlasts_token_but_stays_absolute(pg, token_tools, monkeypatch):
+    config, verifier, sign = token_tools
+    sessions = BrowserSessions(pg[0], config, BrowserConfig(ORIGIN), 3600)
+    user = verifier.verify(sign())
+    now = int(time.time())
+    issued = sessions.start(user)
+    assert now + 3600 <= issued.expires_at <= int(time.time()) + 3600
+    with pg[0].connect() as connection:
+        stored = connection.execute(
+            text("SELECT expires_at FROM browser_sessions WHERE credential_hash=:h"),
+            {"h": credential_digest(issued.credential)},
+        ).scalar_one()
+    assert stored == issued.expires_at
+    monkeypatch.setattr(browser_sessions.time, "time", lambda: user.expires_at + 1)
+    assert sessions.resolve(issued.credential).expires_at == issued.expires_at
+    monkeypatch.setattr(browser_sessions.time, "time", lambda: issued.expires_at)
+    with pytest.raises(InvalidSession):
+        sessions.resolve(issued.credential)
+    monkeypatch.undo()
+    with pytest.raises(InvalidSession):
+        sessions.start(replace(user, expires_at=int(time.time()) - 1))
+    other = replace(user, principal=replace(user.principal, issuer="https://other.example"))
+    with pytest.raises(InvalidSession):
+        sessions.start(other)
+    default = BrowserSessions(pg[0], config, BrowserConfig(ORIGIN))
+    assert default.start(user).expires_at == user.expires_at
+
+
+def _revoked(engine):
+    with engine.connect() as connection:
+        return connection.execute(
+            text("SELECT count(*) FROM browser_session_audit WHERE operation='revoked'")
+        ).scalar_one()
+
+
+@pytest.mark.postgres
+def test_revoke_subject_sessions_is_scoped_audited_and_idempotent(sessions, token_tools):
+    _, verifier, sign = token_tools
+    first = sessions.issue(verifier.verify(sign("alice")))
+    second = sessions.issue(verifier.verify(sign("alice")))
+    already = sessions.issue(verifier.verify(sign("alice")))
+    sessions.revoke(already)
+    bob = sessions.issue(verifier.verify(sign("bob")))
+    with sessions.engine.begin() as connection:
+        connection.execute(
+            text("""
+            INSERT INTO browser_sessions
+            (id, credential_hash, issuer, subject, audience, origin, scopes, expires_at)
+            VALUES (gen_random_uuid(), :h, 'https://other.example', 'alice', 'flowpilot-api',
+                    :origin, ARRAY['flowpilot:read'], :exp)
+        """),
+            {"h": "0" * 64, "origin": ORIGIN, "exp": int(time.time()) + 300},
+        )
+    assert _revoked(sessions.engine) == 1
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        counts = list(
+            pool.map(
+                lambda _: revoke_subject_sessions(
+                    sessions.engine, sessions.identity.issuer, "alice"
+                ),
+                range(2),
+            )
+        )
+    assert sorted(counts) == [0, 2]
+    assert _revoked(sessions.engine) == 3
+    for credential in (first, second):
+        with pytest.raises(InvalidSession):
+            sessions.resolve(credential)
+    assert sessions.resolve(bob).principal.subject == "bob"
+    with sessions.engine.connect() as connection:
+        assert (
+            connection.execute(
+                text(
+                    "SELECT revoked_at IS NULL FROM browser_sessions "
+                    "WHERE issuer='https://other.example'"
+                )
+            ).scalar_one()
+            is True
+        )
+    assert revoke_subject_sessions(sessions.engine, sessions.identity.issuer, "alice") == 0
+    assert _revoked(sessions.engine) == 3
+
+
+@pytest.mark.postgres
+def test_revoke_subject_rolls_back_when_audit_fails(sessions, token_tools):
+    _, verifier, sign = token_tools
+    credential = sessions.issue(verifier.verify(sign("alice")))
+    with sessions.engine.begin() as connection:
+        connection.execute(
+            text("""
+            CREATE FUNCTION fail_revoke_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$
+        """)
+        )
+        connection.execute(
+            text(
+                "CREATE TRIGGER fail_revoke_audit BEFORE INSERT ON browser_session_audit "
+                "FOR EACH ROW WHEN (NEW.operation = 'revoked') "
+                "EXECUTE FUNCTION fail_revoke_audit()"
+            )
+        )
+    with pytest.raises(SessionUnavailable):
+        revoke_subject_sessions(sessions.engine, sessions.identity.issuer, "alice")
+    assert sessions.resolve(credential).principal.subject == "alice"
+
+
+@pytest.mark.parametrize("subject", ["", "x" * 256, "bad\nsubject", "bad\x7f"])
+def test_revoke_command_rejects_invalid_subject_before_database(monkeypatch, subject, capsys):
+    def fail():
+        raise AssertionError("database must not be opened")
+
+    monkeypatch.setattr(revoke_sessions, "create_database_engine", fail)
+    assert revoke_sessions.main(["--subject", subject]) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_revoke_command_reports_missing_settings_without_values(monkeypatch, capsys):
+    for name in ("FLOWPILOT_OIDC_ISSUER", "FLOWPILOT_OIDC_AUDIENCE", "FLOWPILOT_OIDC_JWKS_URL"):
+        monkeypatch.delenv(name, raising=False)
+    assert revoke_sessions.main(["--subject", "auth0|secret-subject"]) == 2
+    captured = capsys.readouterr()
+    assert "secret-subject" not in captured.out + captured.err
+    monkeypatch.setenv("FLOWPILOT_OIDC_ISSUER", "https://identity.example")
+    monkeypatch.setenv("FLOWPILOT_OIDC_AUDIENCE", "flowpilot-api")
+    monkeypatch.setenv("FLOWPILOT_OIDC_JWKS_URL", "https://identity.example/jwks")
+    monkeypatch.setenv("FLOWPILOT_DATABASE_URL", "sqlite://")
+    assert revoke_sessions.main(["--subject", "auth0|secret-subject"]) == 2
+    captured = capsys.readouterr()
+    assert "secret-subject" not in captured.out + captured.err
+    assert "sqlite" not in captured.err
+
+
+@pytest.mark.postgres
+def test_revoke_command_revokes_and_prints_only_count(sessions, token_tools, monkeypatch, capsys):
+    config, verifier, sign = token_tools
+    credential = sessions.issue(verifier.verify(sign("auth0|cli-user")))
+    monkeypatch.setenv("FLOWPILOT_OIDC_ISSUER", config.issuer)
+    monkeypatch.setenv("FLOWPILOT_OIDC_AUDIENCE", config.audience)
+    monkeypatch.setenv("FLOWPILOT_OIDC_JWKS_URL", config.jwks_url)
+    disposed = []
+
+    class Engine:
+        def __getattr__(self, name):
+            return getattr(sessions.engine, name)
+
+        def dispose(self):
+            disposed.append(True)
+
+    monkeypatch.setattr(revoke_sessions, "create_database_engine", Engine)
+    assert revoke_sessions.main(["--subject", "auth0|cli-user"]) == 0
+    assert capsys.readouterr().out == "Revoked 1 session(s).\n"
+    assert disposed == [True]
+    with pytest.raises(InvalidSession):
+        sessions.resolve(credential)
+
+    def unavailable(*args):
+        raise SessionUnavailable
+
+    monkeypatch.setattr(revoke_sessions, "revoke_subject_sessions", unavailable)
+    assert revoke_sessions.main(["--subject", "auth0|cli-user"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "cli-user" not in captured.err
+
+
+@pytest.fixture
+def long_session_client(setup, token_tools):
+    service, workspace, other, users = setup
+    config, verifier, sign = token_tools
+    with service.engine.begin() as connection:
+        connection.execute(text("UPDATE users SET issuer=:issuer"), {"issuer": config.issuer})
+    app = create_workspace_app(
+        engine=service.engine, verifier=verifier, browser_origin=ORIGIN, session_hours=12
+    )
+    with TestClient(app, base_url=ORIGIN) as client:
+        yield client, workspace, users, sign, service.engine
+
+
+@pytest.mark.postgres
+def test_long_session_http_outlives_token_with_live_authorization(long_session_client, monkeypatch):
+    client, workspace, users, sign, engine = long_session_client
+    token = sign("member")
+    issued = client.post(
+        "/api/v2/session", headers={"Authorization": f"Bearer {token}", "Origin": ORIGIN}
+    )
+    assert issued.status_code == 201
+    expires_at = issued.json()["expires_at"]
+    assert abs(expires_at - (int(time.time()) + 43200)) <= 2
+    assert "Max-Age=4320" in issued.headers["set-cookie"]
+    assert client.get("/api/v2/session").json()["expires_at"] == expires_at
+    later = time.time() + 3600
+    monkeypatch.setattr(browser_sessions.time, "time", lambda: later)
+    assert client.get("/api/v2/session").status_code == 200
+    assert client.get(f"/api/v2/workspaces/{workspace}/work").status_code == 200
+    csrf = client.get("/api/v2/session").json()["csrf_token"]
+    assert client.delete("/api/v2/session", headers={"Origin": ORIGIN}).status_code == 403
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE memberships SET active=false WHERE user_id=:user"),
+            {"user": users["member"]},
+        )
+    assert client.get(f"/api/v2/workspaces/{workspace}/work").status_code == 403
+    assert revoke_subject_sessions(engine, "https://identity.example", "member") == 1
+    assert client.get("/api/v2/session").status_code == 401
+    assert csrf

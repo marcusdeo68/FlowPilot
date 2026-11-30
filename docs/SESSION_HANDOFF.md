@@ -1,5 +1,9 @@
 # Session handoff
 
+[0059](implementation/0059-all-day-sign-in.md) keeps one sign-in for `FLOWPILOT_SESSION_HOURS`
+(set `12` in Railway) and adds the `revoke_sessions` operator command. Next:
+first-run onboarding and joining.
+
 [0058](implementation/0058-provider-sign-out-and-account.md) ends the Auth0 session on
 **Sign out** and shows the signed-in subject. Live check: set the Auth0
 Allowed Logout URL and `FLOWPILOT_LOGIN_END_SESSION_URL` are set, and the

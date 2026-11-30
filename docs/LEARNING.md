@@ -346,6 +346,14 @@ first request with `expected_version` 1 and again with 2. Why does one return
 why its evidence keeps the original text. Trace the row lock and the
 `(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
 
+## Token lifetime versus session lifetime
+
+Run `test_browser_session_lifetime_versus_short_token` in
+`tests/test_session_browser.py` for both parameters. Why can the session safely
+outlive the 3-second token? What still stops a removed member from reading
+a workspace inside a 12-hour session? See
+[0059](implementation/0059-all-day-sign-in.md).
+
 ## Two sessions, one sign-out
 
 In `tests/test_login_browser.py`, run

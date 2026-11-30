@@ -6,6 +6,12 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0059](implementation/0059-all-day-sign-in.md) lets one sign-in last `FLOWPILOT_SESSION_HOURS`
+  (pilot: 12) instead of the 15-minute token (FP-058). It adds
+  `python -m flowpilot_api.revoke_sessions` to end one person's sessions. No
+  migration. Builder: affected suites passed (session, login, and Chromium
+  session tests), with Ruff, formatting, and Pyright clean.
+
 - [0058](implementation/0058-provider-sign-out-and-account.md) makes **Sign out** also end the identity
   provider session when `FLOWPILOT_LOGIN_END_SESSION_URL` is set, and shows
   the verified subject in the workspace header (FP-056, FP-057). No
@@ -421,6 +427,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-058 | Sessions last a configured 1 to 12 hours instead of ending with the 15-minute access token. Previously every friend was signed out every 15 minutes and lost open drafts. | [0059](implementation/0059-all-day-sign-in.md): Chromium reproduces the expiry with a 3-second token and shows that a configured session outlives it. HTTP and PostgreSQL tests cover the fixed expiry, live authorization, and revocation. |
 | FP-057 | Show the verified subject as "Signed in as …" in the workspace header. Previously the owner could not tell which test user was active. | [0058](implementation/0058-provider-sign-out-and-account.md): HTTP and Chromium tests, including a hostile subject rendered literally; live check with two Auth0 users. |
 | FP-056 | Sign-out also ends the Auth0 session through `client_id` RP-initiated logout. Previously the next sign-in on the same browser silently reused the previous user's Auth0 session. | [0058](implementation/0058-provider-sign-out-and-account.md): Chromium reproduces the silent sign-in and verifies that credentials are required after sign-out; confirmed live on Railway. |
 | FP-055 | Cap anonymous sign-in starts per deployment; at the hourly limit `POST /api/v2/login` returns 429 without writing a transaction, audit row, or cookie. Previously each anonymous start wrote rows with no limit, so a script could exhaust the free Railway database once live sign-in was enabled. | [0056](implementation/0056-bounded-sign-in-starts.md): PostgreSQL, HTTP, and Chromium regression tests cover the cap, concurrent starts, and an earlier start completing. |

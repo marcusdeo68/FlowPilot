@@ -23,6 +23,7 @@ from flowpilot_api.browser_sessions import (
     BrowserSessions,
     InvalidSession,
     SessionUnavailable,
+    session_seconds_from_environment,
 )
 from flowpilot_api.identity import (
     AccessIdentity,
@@ -186,6 +187,7 @@ def create_workspace_app(
     hosted: bool | None = None,
     login_config: LoginConfig | None = None,
     login_exchange: Exchange | None = None,
+    session_hours: int | None = None,
 ) -> FastAPI:
     if hosted is None:
         mode = os.environ.get("FLOWPILOT_HOSTED", "0")
@@ -209,6 +211,11 @@ def create_workspace_app(
             raise ValueError("FLOWPILOT_PROBE_HOST must differ from the public hostname")
     proxy = ProxyIngress.from_environment(browser_config, probe_host)
     railway_edge = railway_edge_enabled(browser_config, probe_host, proxy)
+    session_seconds = (
+        session_seconds_from_environment() if session_hours is None else session_hours * 3600
+    )
+    if session_seconds is not None and browser_config is None:
+        raise ValueError("FLOWPILOT_SESSION_HOURS requires an explicit browser origin")
     login_config = login_config or LoginConfig.from_environment()
     if login_config is not None and browser_config is None:
         raise ValueError("Login requires an explicit browser origin")
@@ -219,7 +226,7 @@ def create_workspace_app(
     memberships = MembershipService(engine)
     inbox = InboxService(engine)
     browser = (
-        BrowserAuth(BrowserSessions(engine, verifier.config, browser_config))
+        BrowserAuth(BrowserSessions(engine, verifier.config, browser_config, session_seconds))
         if browser_config is not None
         else None
     )

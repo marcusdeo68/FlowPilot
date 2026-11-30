@@ -340,7 +340,7 @@ class LoginFlow:
             )
             if not {"flowpilot:read", "flowpilot:write"} <= identity.scopes:
                 raise InvalidAccessToken
-            credential = self.browser.sessions.issue(identity)
+            issued = self.browser.sessions.start(identity)
             response = self._page(
                 '<h1>Signed in to FlowPilot</h1><p><a href="'
                 + WORKSPACE_URL
@@ -348,12 +348,12 @@ class LoginFlow:
             )
             response.set_cookie(
                 COOKIE_NAME,
-                credential,
+                issued.credential,
                 path=COOKIE_PATH,
                 httponly=True,
                 secure=self.browser.sessions.browser.secure,
                 samesite="strict",
-                max_age=max(0, identity.expires_at - int(time.time())),
+                max_age=max(0, issued.expires_at - int(time.time())),
             )
             return self._clear(response)
         except HTTPException as exc:

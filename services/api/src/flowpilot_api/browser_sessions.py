@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import time
@@ -16,6 +17,18 @@ from flowpilot_api.work_service import Principal
 
 COOKIE_NAME = "flowpilot_session"
 COOKIE_PATH = "/api/v2"
+MIN_SESSION_SECONDS = 3600
+MAX_SESSION_SECONDS = 12 * 3600
+
+
+def session_seconds_from_environment() -> int | None:
+    value = os.environ.get("FLOWPILOT_SESSION_HOURS")
+    if value is None:
+        return None
+    # ASCII digits only: str.isdigit and \d would accept other numeral systems.
+    if not re.fullmatch(r"[1-9]|1[0-2]", value):
+        raise ValueError("FLOWPILOT_SESSION_HOURS must be a whole number from 1 to 12")
+    return int(value) * 3600
 
 
 class InvalidSession(Exception):
@@ -73,11 +86,28 @@ def csrf_token(credential: str) -> str:
     return hmac.new(credential.encode("ascii"), b"flowpilot session csrf v1", "sha256").hexdigest()
 
 
+@dataclass(frozen=True)
+class IssuedSession:
+    credential: str
+    expires_at: int
+
+
 class BrowserSessions:
-    def __init__(self, engine: Engine, identity: IdentityConfig, browser: BrowserConfig):
+    def __init__(
+        self,
+        engine: Engine,
+        identity: IdentityConfig,
+        browser: BrowserConfig,
+        lifetime_seconds: int | None = None,
+    ):
+        if lifetime_seconds is not None and not (
+            MIN_SESSION_SECONDS <= lifetime_seconds <= MAX_SESSION_SECONDS
+        ):
+            raise ValueError("Session lifetime must be between 1 and 12 hours")
         self.engine = engine
         self.identity = identity
         self.browser = browser
+        self.lifetime_seconds = lifetime_seconds
 
     def _binding(self, credential: str) -> dict:
         return {
@@ -88,15 +118,25 @@ class BrowserSessions:
         }
 
     def issue(self, identity: AccessIdentity) -> str:
-        # JWT verification permits clock skew; session issuance never extends expiry.
+        return self.start(identity).credential
+
+    def start(self, identity: AccessIdentity) -> IssuedSession:
+        # Issuance needs a currently valid token. Without a configured lifetime the
+        # session ends with the token; with one it lasts a fixed time from issuance.
+        # Expiry is absolute either way: sessions are never renewed.
         if identity.expires_at <= time.time() or identity.principal.issuer != self.identity.issuer:
             raise InvalidSession
+        expires_at = (
+            identity.expires_at
+            if self.lifetime_seconds is None
+            else int(time.time()) + self.lifetime_seconds
+        )
         credential = secrets.token_urlsafe(32)
         params = self._binding(credential) | {
             "id": uuid4(),
             "subject": identity.principal.subject,
             "scopes": sorted(identity.scopes),
-            "expiry": identity.expires_at,
+            "expiry": expires_at,
             "audit": uuid4(),
         }
         try:
@@ -118,7 +158,7 @@ class BrowserSessions:
                 )
         except SQLAlchemyError as exc:
             raise SessionUnavailable from exc
-        return credential
+        return IssuedSession(credential, expires_at)
 
     def resolve(self, credential: str) -> AccessIdentity:
         params = self._binding(credential)
@@ -167,3 +207,32 @@ class BrowserSessions:
                     )
         except SQLAlchemyError as exc:
             raise SessionUnavailable from exc
+
+
+def revoke_subject_sessions(engine: Engine, issuer: str, subject: str) -> int:
+    """Revoke every active session for one identity, with one audit row each."""
+    try:
+        with engine.begin() as connection:
+            ids = (
+                connection.execute(
+                    text("""
+                UPDATE browser_sessions SET revoked_at=clock_timestamp()
+                WHERE issuer=:issuer AND subject=:subject AND revoked_at IS NULL
+                RETURNING id
+            """),
+                    {"issuer": issuer, "subject": subject},
+                )
+                .scalars()
+                .all()
+            )
+            for session_id in ids:
+                connection.execute(
+                    text("""
+                    INSERT INTO browser_session_audit (id, session_id, operation)
+                    VALUES (:audit, :id, 'revoked')
+                """),
+                    {"audit": uuid4(), "id": session_id},
+                )
+    except SQLAlchemyError as exc:
+        raise SessionUnavailable from exc
+    return len(ids)
