@@ -642,3 +642,38 @@ def test_workspace_erasure_migration_roundtrip(pg):
         assert function == "reject_audit_edit"
         command.upgrade(config, "head")
         assert connection.execute(text("SELECT count(*) FROM workspace_erasures")).scalar_one() == 0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"expected_version": 1},
+        {"confirm_name": "Synthetic A"},
+        {"expected_version": True, "confirm_name": "Synthetic A"},
+        {"expected_version": 1, "confirm_name": ""},
+        {"expected_version": 1, "confirm_name": "x" * 201},
+        {"expected_version": 1, "confirm_name": "a\x00b"},
+        {"expected_version": 1, "confirm_name": "Synthetic A", "extra": 1},
+    ],
+)
+def test_delete_rejects_invalid_bodies(workspace_client, body):
+    client, workspace, _, _, sign = workspace_client
+    response = client.post(
+        f"/api/v2/workspaces/{workspace}/delete", json=body, headers=auth(sign, "owner")
+    )
+    assert response.status_code == 422
+
+
+def test_observer_and_removed_owner_cannot_delete(workspace_client, setup):
+    client, workspace, _, users, sign = workspace_client
+    base = f"/api/v2/workspaces/{workspace}"
+    body = {"expected_version": 1, "confirm_name": "Synthetic A"}
+    assert (
+        client.post(f"{base}/delete", json=body, headers=auth(sign, "observer")).status_code == 403
+    )
+    with setup[0].engine.begin() as connection:
+        connection.execute(
+            text("UPDATE memberships SET active=false WHERE user_id=:u"), {"u": users["owner"]}
+        )
+    assert client.post(f"{base}/delete", json=body, headers=auth(sign, "owner")).status_code == 403

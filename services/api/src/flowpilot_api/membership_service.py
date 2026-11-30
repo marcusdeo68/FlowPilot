@@ -454,8 +454,9 @@ class MembershipService:
                 raise MembershipConflict
             if confirm_name.strip() != name:
                 raise WorkspaceNameMismatch
-            # Lock every membership: waits out writers holding FOR SHARE and
-            # blocks concurrent invitation acceptance until this commits.
+            # Lock every membership to wait out writers holding FOR SHARE.
+            # Invitation acceptance and member adds are serialized by the
+            # workspace row lock taken above, which they also take.
             others = connection.execute(
                 text("""SELECT count(*) FILTER (WHERE active AND user_id <> :user) FROM (
                     SELECT user_id, active FROM memberships WHERE workspace_id=:workspace

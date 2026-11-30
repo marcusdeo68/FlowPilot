@@ -20,9 +20,10 @@ runs in one transaction:
    membership. The caller must be an active owner, and the version must match.
 2. **Check the name.** The trimmed `confirm_name` must equal the workspace
    name.
-3. **Wait for writers.** It locks every membership row of the workspace. This
-   waits for in-flight writers and blocks a concurrent invitation acceptance.
-   If anyone else is active, the request fails with 409.
+3. **Wait for writers.** It locks every membership row of the workspace, which
+   waits for in-flight writers. Invitation acceptance and member adds take the
+   same workspace lock first, so they are serialized with deletion. If anyone
+   else is active, the request fails with 409.
 4. **Purge.** `erasure.purge_workspace` takes a `workspace` erasure grant and
    deletes in foreign-key order: invitation events, invitations, evidence,
    suggestions, history, sources, notes, work, projects, workspace events,

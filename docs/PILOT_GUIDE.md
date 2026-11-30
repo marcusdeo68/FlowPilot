@@ -86,10 +86,12 @@ Use the channel the owner invited you through.
 To delete a person's account data:
 
 1. The person downloads their data, leaves each shared workspace, and deletes
-   any workspace where they are the only member.
+   any workspace where they are the only member. The only owner of a shared
+   workspace must make someone else an owner before leaving.
 2. Block or delete them in Auth0.
 3. Run the `revoke_sessions` command above.
 
 Their FlowPilot user ID remains, because shared items still point to it.
+
 Removing someone keeps their private data. Ask them to use **Leave
 workspace…** first if they want it deleted.

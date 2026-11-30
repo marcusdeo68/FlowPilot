@@ -157,7 +157,8 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
       if (version !== generation || expired(failure)) return;
       setSaving(false);
       if (failure === 409) {
-        feedback.textContent = "The workspace changed. Review the updated details and try again.";
+        feedback.textContent = "The workspace or its members changed, or the name did not match. "
+          + "Review the details and try again.";
         void load();
       } else if (failure === 403) {
         workspaceRemoved(target, "You no longer have access to that workspace.");
