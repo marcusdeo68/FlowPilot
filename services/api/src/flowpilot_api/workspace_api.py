@@ -829,8 +829,9 @@ def create_workspace_app(
     ):
         return service.history(user.principal, workspace_id, work_id)
 
-    app.include_router(proposal_routes(ProposalService(engine), read_identity, write_identity))
-    app.include_router(notes_routes(NotesService(engine), read_identity, write_identity))
+    proposals = ProposalService(engine)
+    app.include_router(proposal_routes(proposals, read_identity, write_identity))
+    app.include_router(notes_routes(NotesService(engine), proposals, read_identity, write_identity))
     if browser is not None:
         app.include_router(browser.routes(bearer_identity))
         app.include_router(workspace_ui(browser, login_enabled=login_config is not None))

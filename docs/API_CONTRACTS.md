@@ -282,6 +282,7 @@ an active owner or member role. Reads require read scope and active membership.
 | `POST /` | `{"body":"Plain text"}`. Returns 201 with note version 1. |
 | `PATCH /{id}` | `{"body":"New text","expected_version":1}`. Edits an active note. |
 | `POST /{id}/state` | `{"archived":true,"expected_version":2}`. Use false to restore. |
+| `PUT /{id}/task-proposal` | `{"expected_version":1}`. Copies that active note version into a private source and returns its task proposal. Repeating the current version returns the same proposal in its current state. See [increment 0055](implementation/0055-review-private-note-as-task.md). |
 
 Notes return `id`, `body`, `archived`, `version`, `created_at`, and `updated_at`.
 The body supports 1–2,000 characters with meaningful text. A foreign or missing

@@ -131,6 +131,7 @@ const inbox = createWorkspaceInbox({
 const notes = createWorkspaceNotes({
   request,
   expired,
+  openReview(proposal) { switchWorkspaceView("inbox", proposal); },
   lockNavigation(locked) {
     notesBusy = locked;
     syncWorkControls();

@@ -1,6 +1,6 @@
 "use strict";
 
-function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites }) {
+function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, openReview }) {
   const view = document.querySelector("#notes-view");
   const newNote = document.querySelector("#new-note");
   const refresh = document.querySelector("#refresh-notes");
@@ -90,7 +90,11 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites }) 
         edit.type = "button";
         edit.textContent = "Edit note";
         edit.addEventListener("click", () => openEditor(note));
-        actions.append(edit);
+        const review = document.createElement("button");
+        review.type = "button";
+        review.textContent = "Review as task";
+        review.addEventListener("click", () => reviewAsTask(note));
+        actions.append(edit, review);
       }
       const move = document.createElement("button");
       move.type = "button";
@@ -142,6 +146,36 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites }) 
     } finally {
       if (context === active && pageRequest === token) {
         pageRequest = undefined;
+        syncControls();
+      }
+    }
+  }
+
+  async function reviewAsTask(note) {
+    const active = context;
+    if (!active?.canWrite || saving || !editor.hidden || pageRequest || needsRefresh) return;
+    saving = true;
+    syncControls();
+    feedback.textContent = "Opening task suggestion…";
+    try {
+      const proposal = await request(active.path + "/" + encodeURIComponent(note.id) + "/task-proposal", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": active.csrf },
+        body: JSON.stringify({ expected_version: note.version }),
+      });
+      if (context === active) openReview(proposal);
+    } catch (error) {
+      if (context !== active || expired(error)) return;
+      if (error === 403 || error === 404) unavailable(active, error === 403);
+      else if (error === 409) {
+        needsRefresh = true;
+        feedback.textContent = "This note changed. Refresh your notes before reviewing it.";
+      } else {
+        feedback.textContent = "Could not open the suggestion. Choose Review as task to try again.";
+      }
+    } finally {
+      if (context === active) {
+        saving = false;
         syncControls();
       }
     }
