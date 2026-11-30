@@ -68,7 +68,7 @@ secrets or personal details here.
 - [x] In **Settings → Advanced → Login Session Management**, the idle timeout
   is 72 hours and the absolute timeout is 168 hours (set and read back with the
   Auth0 CLI on 2026-11-30; they were unset, so Auth0 defaults applied).
-- [x] **(owner)** Your own Auth0 dashboard login uses multi-factor
+- [x] Your own Auth0 dashboard login uses multi-factor
   authentication. The owner signs in with a Google account that has 2-step
   verification. If you ever add a password login to the dashboard, enroll MFA
   for it.
@@ -124,8 +124,8 @@ secrets or personal details here.
 > - delete a workspace where you are the only member. This removes everything
 >   in it except a small record of its ID, who deleted it, and when.
 >
-> There are no database backups. Deleted data is gone right away, but data
-> could also be lost if the database fails, so download anything you want to
+> There are no database backups, so deleted data is not kept in any backup.
+> Data could also be lost if the database fails, so download anything you want to
 > keep. The pilot may be wiped when it ends.
 >
 > **Help.** Ask me if you want your account removed. Before you ask, download
