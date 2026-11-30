@@ -8,8 +8,9 @@ verification for each revision. Update this file when an item's state changes.
 
 - The [launch checklist](PILOT_CHECKLIST.md) lists the remaining owner steps
   (Railway settings, PostgreSQL version, backups, sleep, Auth0 protections) and a
-  privacy notice for friends. On 2026-11-30, private database networking was
-  verified with the Railway CLI (FP-043, partial).
+  privacy notice for friends. On 2026-11-30 the Railway CLI showed private
+  database networking (FP-043, partial) and `FLOWPILOT_DATABASE_POOL=disabled`
+  (a precondition for FP-044). `FLOWPILOT_SESSION_HOURS` was not yet set.
 
 - [0063](implementation/0063-sign-in-retention.md) deletes sign-in records 7 days after expiry
   and sessions 30 days after they end, enforced by migration

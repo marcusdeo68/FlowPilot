@@ -36,7 +36,9 @@ secrets or personal details here.
      and note how long it takes.
   3. Repeat steps 1 and 2 three times. Each run must follow an idle period,
      because a back-to-back run measures a warm app.
-  4. After a week, read the project **Usage** page and record the combined app
+  4. For signed-in latency, after another idle period, sign in as a test user
+     and note how long the workspace takes to show your workspaces.
+  5. After a week, read the project **Usage** page and record the combined app
      and database usage.
 - [ ] **(owner)** Teardown rehearsal:
   1. Create a throwaway Railway environment that includes a Postgres service
@@ -86,8 +88,11 @@ secrets or personal details here.
 > address and device. FlowPilot never sees your password.
 >
 > **What FlowPilot stores.** FlowPilot runs on Railway, which hosts the app and
-> its database. It stores what you enter (tasks, events, notes, and sources) and
-> each workspace's history, which is kept while the workspace exists. It also
+> its database. Railway's network may log request details such as IP address
+> and page path. FlowPilot stores what you enter (tasks, events, notes, and
+> sources) and each workspace's history, which is kept while the workspace
+> exists. It also keeps an account record that links a random FlowPilot user ID
+> to your Auth0 account, and your workspace memberships and invitations. It also
 > keeps sign-in records: sign-in attempts for at least 7 days after they expire,
 > and sessions for at least 30 days after they end. They are removed at the
 > next cleanup after that.
@@ -98,15 +103,17 @@ secrets or personal details here.
 > **Your controls.** In **Your data** you can:
 > - download a copy;
 > - leave a shared workspace. This deletes your private notes, items, and
->   sources there. Shared items you added, and the workspace's history, stay
->   with the workspace;
-> - delete a workspace where you are the only member, which removes everything
->   in it.
+>   sources there. Shared items you added, sources you shared as evidence on
+>   shared items, and the workspace's history stay with the workspace;
+> - delete a workspace where you are the only member. This removes everything
+>   in it except a small record of its ID, who deleted it, and when.
 >
 > Backups, if enabled, may keep deleted data until they expire: [fill in from
 > section 1]. The pilot may be wiped when it ends.
 >
-> **Help.** Ask me if you want your account removed. I'll block your sign-in
-> and end your sessions. Leave each shared workspace first if you want your
-> private data there deleted. Your FlowPilot user ID, which is a random
-> identifier, stays attached to the shared items you added.
+> **Help.** Ask me if you want your account removed. Before you ask, download
+> anything you want to keep, leave each shared workspace, and delete each
+> workspace where you are the only member, including your own private one.
+> Anything you skip stays in the database. I'll then block your sign-in and end
+> your sessions. Your account record and random user ID remain, attached to
+> the shared items you added.
