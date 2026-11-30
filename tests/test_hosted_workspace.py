@@ -239,8 +239,14 @@ def test_hosted_callback_and_session_use_configured_origin(pg, token_tools, monk
         assert query["redirect_uri"] == [origin + LOGIN_PATH + "/callback"]
         data = {"state": query["state"][0], "iss": "https://identity.example", "code": "synthetic"}
         assert client.get(LOGIN_PATH + "/callback", params=data).status_code == 200
-        issued = client.post(LOGIN_PATH + "/complete", data=data, headers={"Origin": origin})
-        assert issued.status_code == 200
+        issued = client.post(
+            LOGIN_PATH + "/complete",
+            data=data,
+            headers={"Origin": origin},
+            follow_redirects=False,
+        )
+        assert issued.status_code == 303
+        assert issued.headers["location"] == "/api/v2/workspace"
         cookie = next(
             c for c in issued.headers.get_list("set-cookie") if c.startswith("flowpilot_session=")
         )

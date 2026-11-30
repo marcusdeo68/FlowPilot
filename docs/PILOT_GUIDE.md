@@ -1,0 +1,75 @@
+# FlowPilot pilot guide
+
+FlowPilot is a small, invite-only pilot. Use sample or low-stakes content only.
+Nothing sensitive. The owner operates the database. Sign-in is handled by
+Auth0, which holds your email address and password. FlowPilot never sees your
+password.
+
+## For friends
+
+### First sign-in
+
+1. Set your password. Use the email the owner arranged, or choose **Forgot
+   password?** on the sign-in page.
+2. Open `https://flowpilot-production-c03bef64.up.railway.app` and choose
+   **Sign in**.
+3. Enter your email and password on the Auth0 page, then choose **Continue
+   sign-in** (or press Enter). You land in your workspace.
+4. If the first load is slow, the app was asleep. Wait a few seconds.
+
+A sign-in lasts up to 12 hours.
+
+### Your private workspace
+
+On your first visit, FlowPilot suggests a workspace called **My workspace**.
+Rename it if you like, then choose **Create workspace**. Only you can see it
+unless you invite someone.
+
+### Join a shared workspace
+
+1. Under **Invitations**, choose **Copy user ID** and send the ID to the
+   workspace owner. It is not a password. It only lets them offer you an
+   invitation.
+2. When they say it is sent, choose **Refresh invitations**, then **Accept
+   invitation**.
+3. Switch between workspaces with the **Workspace** selector.
+
+### On a shared computer
+
+Choose **Sign out**. It also signs you out of Auth0. Then close the browser.
+
+### Feedback
+
+Use the channel the owner invited you through.
+
+## Owner runbook
+
+### Add a friend
+
+1. Open the Auth0 Dashboard. Go to **User Management**, then **Users**, then
+   **Create User**.
+2. Choose the `Username-Password-Authentication` connection. Enter the friend's
+   email and a long random password that you never share.
+3. Ask the friend to use **Forgot password?** on the sign-in page to set their
+   own password.
+
+### Invite a friend to a shared workspace
+
+1. The friend sends you their user ID (see "Join a shared workspace" above).
+2. Open the workspace. Go to **Workspace access**, then **Invite user**.
+3. Paste the ID, choose **Member** or **Observer**, and send.
+4. The friend accepts.
+
+### Remove a person
+
+1. **Auth0:** open the user, then choose **Block**.
+2. **Railway:** open the FlowPilot service shell and run:
+   ```
+   python -m flowpilot_api.revoke_sessions --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Revoked N session(s).`
+3. **Each shared workspace:** go to **Workspace access**, then **Members**,
+   then **Remove access**.
+
+Their private workspace data stays in the database until data deletion is
+available.

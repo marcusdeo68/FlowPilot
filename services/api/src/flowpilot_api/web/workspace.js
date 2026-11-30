@@ -5,6 +5,7 @@ const signIn = document.querySelector("#sign-in");
 const signOut = document.querySelector("#sign-out");
 const resetSession = document.querySelector("#reset-session");
 const signedInAccount = document.querySelector("#signed-in-account");
+const firstRun = document.querySelector("#first-run");
 const accountSubject = document.querySelector("#account-subject");
 // Fixed provider sign-out URL from server configuration; absent when local-only.
 const providerLogout = document.body.dataset.providerLogout;
@@ -303,6 +304,7 @@ function clearSession() {
   retrySession.hidden = resetSession.hidden = true;
   signedInAccount.hidden = true;
   accountSubject.textContent = "";
+  firstRun.hidden = true;
 }
 
 function signedOut(message) {
@@ -1053,6 +1055,7 @@ async function loadWorkspaces(created, preferredId) {
   select.replaceChildren();
   syncWorkControls();
   workspaceStatus.textContent = "Loading workspaces…";
+  firstRun.hidden = true;
   try {
     const workspaces = await request("workspaces?limit=100");
     if (version !== sessionVersion) return;
@@ -1094,6 +1097,10 @@ async function loadWorkspaces(created, preferredId) {
     } else {
       workspaceStatus.textContent = options.length ? "" : "Create your first workspace to get started.";
     }
+    // First run: suggest a private workspace name without overwriting typing.
+    const firstWorkspace = !options.length && session.can_write;
+    firstRun.hidden = !firstWorkspace;
+    if (firstWorkspace && !nameInput.value) nameInput.value = "My workspace";
     if (options.length && !ownId) {
       workspaceStatus.textContent += " Could not load your profile. Refresh workspaces to edit tasks.";
     }

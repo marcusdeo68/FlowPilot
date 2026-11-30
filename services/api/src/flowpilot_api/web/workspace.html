@@ -36,6 +36,9 @@
         <h2 id="invitations-heading">Invitations</h2>
         <div id="invitation-profile" hidden>
           <span>Your registered user ID </span><code id="invitation-user-id"></code>
+          <p id="invitation-id-help">To join a shared workspace, send this ID to its owner. It only lets them offer you an invitation; you decide whether to accept.</p>
+          <button id="copy-user-id" type="button" aria-describedby="invitation-id-help">Copy user ID</button>
+          <p id="copy-status" role="status"></p>
         </div>
         <div class="actions">
           <button id="register-profile" type="button" hidden>Register profile</button>
@@ -47,6 +50,7 @@
       </section>
       <section aria-labelledby="choose-heading">
         <h2 id="choose-heading">Choose a workspace</h2>
+        <p id="first-run" hidden>Welcome to FlowPilot. Start with your own private workspace: only you can see it unless you invite someone. To join a friend's shared workspace, send them your user ID from Invitations.</p>
         <label for="workspace-select">Workspace</label>
         <select id="workspace-select" disabled></select>
         <p id="workspace-status" role="status"></p>
@@ -132,9 +136,9 @@
         <div id="access-admin" hidden>
           <form id="grant-access" aria-labelledby="grant-access-heading" hidden>
             <h3 id="grant-access-heading">Invite user</h3>
-            <p>Ask the registered user to share their FlowPilot user ID.</p>
+            <p id="grant-help">Ask the person to sign in to FlowPilot, open Invitations, choose Copy user ID, and send it to you. Paste it here. They must accept before they can see this workspace.</p>
             <label for="grant-user-id">Registered user ID</label>
-            <input id="grant-user-id" required maxlength="36" spellcheck="false" autocomplete="off">
+            <input id="grant-user-id" required maxlength="36" spellcheck="false" autocomplete="off" aria-describedby="grant-help">
             <label for="grant-role">Access role</label>
             <select id="grant-role">
               <option value="observer">Observer</option>

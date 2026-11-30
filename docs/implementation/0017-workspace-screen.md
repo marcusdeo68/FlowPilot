@@ -29,3 +29,6 @@ pagination, literal rendering, sign-out, server expiry and delayed responses fro
 an older selection. Ruff, Pyright, JavaScript syntax and the source and wheel
 builds passed locally. The wheel includes all three screen assets. See
 [STATUS](../STATUS.md) for tracked fixes and the pull request for full verification.
+
+Sign-in now redirects straight to this screen; see
+[0060](0060-first-run-onboarding-and-joining.md).

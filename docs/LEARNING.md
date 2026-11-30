@@ -346,6 +346,15 @@ first request with `expected_version` 1 and again with 2. Why does one return
 why its evidence keeps the original text. Trace the row lock and the
 `(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
 
+## A Strict cookie across a redirect
+
+Run `test_cross_site_login_continues_into_session_reload_write_logout`. Sign-in
+began on another site, so why is the redirected workspace request same-site,
+and why does it carry the Strict cookie? Why would the shell still work
+without it? Then run `test_copy_user_id_falls_back_to_selection` and explain
+why the Clipboard API can fail. See
+[0060](implementation/0060-first-run-onboarding-and-joining.md).
+
 ## Token lifetime versus session lifetime
 
 Run `test_browser_session_lifetime_versus_short_token` in

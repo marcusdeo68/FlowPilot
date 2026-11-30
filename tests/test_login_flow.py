@@ -326,7 +326,23 @@ def complete(client, state, **kwargs):
         LOGIN_PATH + "/complete",
         content=urlencode(data),
         headers={"Origin": ORIGIN, "Content-Type": "application/x-www-form-urlencoded"},
+        follow_redirects=False,
     )
+
+
+def signed_in(issued):
+    """A successful completion is a same-origin 303 to the workspace shell."""
+    assert issued.status_code == 303
+    assert issued.headers["location"] == "/api/v2/workspace"
+    assert issued.headers["cache-control"] == "no-store"
+    assert issued.headers["referrer-policy"] == "strict-origin"
+    assert "code" not in issued.headers["location"] and "state" not in issued.headers["location"]
+    session = next(
+        value for value in issued.headers.get_list("set-cookie") if value.startswith(COOKIE_NAME)
+    )
+    assert "HttpOnly" in session and "SameSite=strict" in session
+    assert "Path=/api/v2" in session and "Domain=" not in session
+    return True
 
 
 @pytest.mark.postgres
@@ -370,10 +386,13 @@ def test_login_http_signed_session_lifecycle(login_client):
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM browser_sessions")).scalar_one() == 0
         assert connection.execute(text("SELECT count(*) FROM users")).scalar_one() == 0
+    assert "autofocus" in callback.text
     issued = complete(client, state)
-    assert issued.status_code == 200 and "Signed in" in issued.text
+    assert signed_in(issued)
     assert calls == [("synthetic-code", verifier)]
     assert client.cookies.get(PENDING_COOKIE) is None
+    shell = client.get(issued.headers["location"])
+    assert shell.status_code == 200 and "text/html" in shell.headers["content-type"]
     assert any("SameSite=strict" in value for value in issued.headers.get_list("set-cookie"))
     session = client.get("/api/v2/session")
     assert session.status_code == 200
@@ -534,7 +553,7 @@ def test_completion_revalidates_origin_cookie_state_and_existing_session(login_c
     assert client.cookies.get(PENDING_COOKIE) == verifier
     assert complete(client, secrets.token_urlsafe(32)).status_code == 400
     client.cookies.set(PENDING_COOKIE, verifier, path=LOGIN_PATH)
-    assert complete(client, state).status_code == 200
+    assert signed_in(complete(client, state))
     credential = client.cookies.get(COOKIE_NAME)
     assert (
         client.post(LOGIN_PATH, headers={"Origin": ORIGIN}, follow_redirects=False).status_code
@@ -616,7 +635,7 @@ def test_login_start_limit_returns_busy_page_without_state(login_client, monkeyp
     # The sign-in that already started can still finish.
     client.cookies.set(PENDING_COOKIE, verifier, path=LOGIN_PATH)
     issued = complete(client, state)
-    assert issued.status_code == 200 and "Signed in" in issued.text
+    assert signed_in(issued)
     assert calls == [("synthetic-code", verifier)]
     assert client.get("/api/v2/session").status_code == 200
 
@@ -730,7 +749,7 @@ def audit_count(engine, operation):
 def test_logout_keeps_origin_and_csrf_with_provider_logout(logout_client):
     client, engine = logout_client
     state, _, _, _ = begin(client)
-    assert complete(client, state).status_code == 200
+    assert signed_in(complete(client, state))
     csrf = client.get("/api/v2/session").json()["csrf_token"]
     assert (
         client.delete(
@@ -754,7 +773,7 @@ def test_logout_keeps_origin_and_csrf_with_provider_logout(logout_client):
 def test_expired_session_can_still_be_cleared_before_provider_logout(logout_client):
     client, engine = logout_client
     state, _, _, _ = begin(client)
-    assert complete(client, state).status_code == 200
+    assert signed_in(complete(client, state))
     with engine.begin() as connection:
         connection.execute(text("UPDATE browser_sessions SET expires_at = 0"))
     assert client.get("/api/v2/session").status_code == 401
@@ -780,7 +799,7 @@ def test_login_completion_uses_configured_session_lifetime(pg, token_tools):
     with TestClient(app, base_url=ORIGIN) as client:
         state, _, _, _ = begin(client)
         issued = complete(client, state)
-        assert issued.status_code == 200
+        assert signed_in(issued)
         cookie = next(
             value for value in issued.headers.get_list("set-cookie") if COOKIE_NAME in value
         )

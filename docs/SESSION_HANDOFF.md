@@ -1,5 +1,9 @@
 # Session handoff
 
+[0060](implementation/0060-first-run-onboarding-and-joining.md) adds the post-sign-in redirect, first-run
+welcome, **Copy user ID**, and [PILOT_GUIDE](PILOT_GUIDE.md). Next: mobile
+layout and accessibility.
+
 [0059](implementation/0059-all-day-sign-in.md) keeps one sign-in for `FLOWPILOT_SESSION_HOURS`
 (set `12` in Railway) and adds the `revoke_sessions` operator command. Next:
 first-run onboarding and joining.
