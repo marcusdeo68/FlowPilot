@@ -23,6 +23,8 @@ const showWork = document.querySelector("#show-work");
 const showInbox = document.querySelector("#show-inbox");
 const showNotes = document.querySelector("#show-notes");
 const showAccess = document.querySelector("#show-access");
+const showData = document.querySelector("#show-data");
+const dataPanel = document.querySelector("#data-panel");
 const inboxPanel = document.querySelector("#inbox-panel");
 const notesPanel = document.querySelector("#notes-panel");
 const accessPanel = document.querySelector("#access-panel");
@@ -114,6 +116,7 @@ let inboxSaving = false;
 let notesBusy = false;
 let accessSaving = false;
 let invitationSaving = false;
+let dataSaving = false;
 let workspaceSelectionBusy = false;
 let projects = [];
 let projectsWorkspace = "";
@@ -205,6 +208,25 @@ const access = createWorkspaceAccess({
   },
 });
 
+const data = createWorkspaceData({
+  request,
+  expired,
+  lockNavigation(locked) {
+    dataSaving = locked;
+    syncWorkControls();
+  },
+  async workspaceRemoved(id, message) {
+    const version = sessionVersion;
+    for (const option of select.options) if (option.value === id) option.remove();
+    workspaceView = "work";
+    syncWorkspaceNavigation();
+    await loadWorkspaces();
+    if (version !== sessionVersion) return;
+    workspaceStatus.textContent = message;
+    select.focus();
+  },
+});
+
 const invitations = createWorkspaceInvitations({
   request,
   expired,
@@ -287,6 +309,7 @@ function clearSession() {
   inbox.clear();
   notes.clear();
   access.clear();
+  data.clear();
   invitations.clear();
   clearTodayLists();
   clearScheduleDeadlines();
@@ -334,6 +357,7 @@ function syncWorkspaceNavigation() {
   inboxPanel.hidden = workspaceView !== "inbox";
   notesPanel.hidden = workspaceView !== "notes";
   accessPanel.hidden = workspaceView !== "access";
+  dataPanel.hidden = workspaceView !== "data";
   workHeading.textContent = today ? "Today" : "Work items";
   todayReviews.hidden = !today;
   openBlockedTasks.hidden = !today;
@@ -344,6 +368,7 @@ function syncWorkspaceNavigation() {
   showInbox.setAttribute("aria-pressed", String(workspaceView === "inbox"));
   showNotes.setAttribute("aria-pressed", String(workspaceView === "notes"));
   showAccess.setAttribute("aria-pressed", String(workspaceView === "access"));
+  showData.setAttribute("aria-pressed", String(workspaceView === "data"));
 }
 
 function loadSelectedWorkspaceView(review) {
@@ -351,9 +376,13 @@ function loadSelectedWorkspaceView(review) {
   inbox.clear();
   notes.clear();
   access.clear();
+  data.clear();
   clearTodayLists();
   clearScheduleDeadlines();
-  if (workspaceView === "inbox") {
+  if (workspaceView === "data") {
+    clearWork();
+    if (session && select.value) data.show(select.value, session.csrf_token, session.can_write);
+  } else if (workspaceView === "inbox") {
     clearWork();
     if (session && select.value) inbox.show(select.value, session.csrf_token, canWriteWork(), review);
   } else if (workspaceView === "notes") {
@@ -391,11 +420,11 @@ function syncWorkControls() {
   const sharingLocked = sharing.locked();
   const editorOpen = !taskEditor.hidden || eventLocked || sharingLocked;
   const workspaceLocked = workspaceSelectionBusy || projectSaving || notesBusy || eventLocked || sharingLocked
-    || accessSaving || invitationSaving;
+    || accessSaving || invitationSaving || dataSaving;
   select.disabled = workspaceLocked || !select.options.length;
   createButton.disabled = refreshWorkspaces.disabled = workspaceLocked;
   nameInput.disabled = notesBusy || eventLocked || sharingLocked || accessSaving || invitationSaving;
-  notesPanel.inert = accessPanel.inert = workspaceSelectionBusy || invitationSaving;
+  notesPanel.inert = accessPanel.inert = dataPanel.inert = workspaceSelectionBusy || invitationSaving;
   inboxPanel.inert = workPanel.inert = invitationSaving;
   invitationsPanel.inert = workspaceSelectionBusy || accessSaving || notesBusy || editorOpen
     || inboxSaving || taskUpdate === "pending";
@@ -417,9 +446,10 @@ function syncWorkControls() {
     submitWorkSearch.disabled || !projectsWorkspace;
   taskProject.disabled = taskEditor.hidden || saveTask.disabled || !projectsWorkspace;
   taskPriority.disabled = taskEditor.hidden || saveTask.disabled;
-  const navigationLocked = workView.disabled || inboxSaving || notesBusy || accessSaving || invitationSaving;
+  const navigationLocked = workView.disabled || inboxSaving || notesBusy || accessSaving || invitationSaving
+    || dataSaving;
   showToday.disabled = showWork.disabled = showInbox.disabled = showNotes.disabled = navigationLocked;
-  showAccess.disabled = navigationLocked;
+  showAccess.disabled = showData.disabled = navigationLocked;
   reviewInInbox.disabled = showInbox.disabled;
   for (const button of reviewItems.querySelectorAll("button")) button.disabled = navigationLocked;
   openEvents.disabled = openSchedule.disabled = navigationLocked;
@@ -1048,6 +1078,7 @@ async function loadWorkspaces(created, preferredId) {
   inbox.clear();
   notes.clear();
   access.clear();
+  data.clear();
   invitations.clear();
   clearTodayLists();
   clearScheduleDeadlines();
@@ -1278,6 +1309,7 @@ showWork.addEventListener("click", () => switchWorkspaceView("work"));
 showInbox.addEventListener("click", () => switchWorkspaceView("inbox"));
 showNotes.addEventListener("click", () => switchWorkspaceView("notes"));
 showAccess.addEventListener("click", () => switchWorkspaceView("access"));
+showData.addEventListener("click", () => switchWorkspaceView("data"));
 reviewInInbox.addEventListener("click", () => {
   switchWorkspaceView("inbox");
   showInbox.focus();

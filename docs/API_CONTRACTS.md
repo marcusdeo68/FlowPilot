@@ -123,6 +123,16 @@ granting, not a delivered email invitation or an invitation acceptance workflow.
 Workspace creation is not idempotent: do not retry automatically after an ambiguous
 timeout. See [implementation 0008](implementation/0008-workspace-onboarding.md).
 
+## Your data (increment 0062a)
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/v2/workspaces/{id}/my-data` | Read scope, active member. Role, `membership_version`, `can_leave`, and `will_delete`/`will_keep` counts |
+| `GET /api/v2/workspaces/{id}/export` | Read scope. A cookie request needs `X-CSRF-Token` (401 otherwise). JSON attachment, `no-store`; 413 over the row caps; 409 if the snapshot conflicts |
+| `POST /api/v2/workspaces/{id}/leave` | Write scope plus Origin and CSRF for cookies. Body `{expected_version}`. 409 if stale or last owner; 403 if not an active member. Returns deleted counts |
+
+Owners cannot reactivate a member who left (409). See [0062a](implementation/0062a-export-and-leave.md).
+
 ## Optional browser session contract (increment 0012)
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET

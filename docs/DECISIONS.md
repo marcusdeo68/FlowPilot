@@ -1,5 +1,14 @@
 # Architecture decisions
 
+## 0026 - Self-service export and permanent leave with transaction-scoped erasure grants
+
+Members can download a per-workspace export and leave permanently. Leaving
+deletes their private notes, items, and sources. Shared work stays with the
+workspace (owner decision, 2026-11-30). Append-only history is erased only
+under a grant row keyed to the current transaction, valid only for a member
+who has left, and removed before commit. A session setting was rejected
+because it can outlive a pooled transaction. See [0062a](implementation/0062a-export-and-leave.md).
+
 ## 0025 - Vendor pinned axe-core for test-only accessibility scans
 
 Accessibility scans use an unmodified, hash-pinned axe-core file in
