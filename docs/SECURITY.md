@@ -28,6 +28,16 @@ readiness; see `docs/implementation/0004-verification-and-access-policies.md`.
 
 The first browser dashboard is also local-only. It uses same-origin calls to the unauthenticated manual API and includes sample-only inbox/schedule examples. Keep it bound to loopback. The dashboard does not connect external accounts and has no permission to send email or messages.
 
+## Your data: export and leave
+
+Members can export what they can see in a workspace and leave permanently.
+Leaving erases their private notes, items, and sources. History stays
+append-only except under a transaction-scoped erasure grant that only a
+departed member's own private rows can use, and that must be released
+before commit. This keeps history tables append-only against application
+mistakes, not against someone holding the database role. Deleted data may remain in backups
+until they expire. See [0062a](implementation/0062a-export-and-leave.md).
+
 ## Required before multi-user or real provider data
 
 Increment 0016 optionally exposes generic authorization-code login, requiring

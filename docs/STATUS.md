@@ -6,6 +6,20 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0062a](implementation/0062a-export-and-leave.md) adds **Your data**: a per-workspace JSON
+  export and a permanent leave that erases private notes, items, and sources
+  while shared work stays. Migration `0014_member_erasure` adds the guarded
+  erasure grant; apply it with `alembic upgrade head` (the Railway pre-deploy
+  step does this). Needs PostgreSQL 13 or later. Builder: 12 PostgreSQL and
+  3 Chromium tests passed, with Ruff and Pyright clean. Independent audit of
+  `6223ea9`: 458 passed, zero skips, CI green, with no medium or high findings
+  plus 10 extra adversarial tests. Its lows were fixed: kept sources now get a
+  random label and lose unshared excerpts, a clear message when reactivating
+  someone who left, ISO timestamps, a later blob revoke, and narrower SECURITY
+  wording. Planned gaps:
+  rejoining after leaving, purging removed members' private data, account
+  deletion, and a fresh sign-in before destructive actions.
+
 - [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) fits the workspace to 360–414 px phones,
   sizes tap targets to 44 px, makes the header focus outline visible, adds the
   viewport meta to sign-in pages, and adds a test-only axe-core scan. No server

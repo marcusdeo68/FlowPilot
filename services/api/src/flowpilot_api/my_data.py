@@ -1,0 +1,195 @@
+"""A member's own data: what leaving would change, and a bounded JSON export.
+
+The export applies the same visibility rules as the ordinary reads: workspace
+work plus the member's own private work, the member's own sources and notes,
+and evidence projected through ``visible_evidence``.
+"""
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from pydantic import TypeAdapter
+from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import OperationalError
+
+from flowpilot_api.access import EvidenceVisibility, visible_evidence
+from flowpilot_api.erasure import preview_member
+from flowpilot_api.member_context import resolve_member
+from flowpilot_api.work_service import Principal, StoredWork, _stored
+
+ROW_LIMIT = 1000
+EVIDENCE_LIMIT = 2000
+HISTORY_LIMIT = 10000
+_WORK = TypeAdapter(StoredWork)
+
+
+class ExportTooLarge(Exception):
+    pass
+
+
+class ExportConflict(Exception):
+    pass
+
+
+def _bounded(connection: Connection, sql: str, params: dict, limit: int) -> list[dict]:
+    rows = (
+        connection.execute(text(sql + " LIMIT :cap"), params | {"cap": limit + 1}).mappings().all()
+    )
+    if len(rows) > limit:
+        raise ExportTooLarge
+    return [dict(row) for row in rows]
+
+
+class MyDataService:
+    def __init__(self, engine: Engine):
+        self.engine = engine
+
+    def _member_row(self, connection: Connection, principal: Principal, workspace_id: UUID):
+        member = resolve_member(
+            connection,
+            issuer=principal.issuer,
+            subject=principal.subject,
+            workspace_id=workspace_id,
+        )
+        row = (
+            connection.execute(
+                text("""SELECT w.name, m.version FROM workspaces w JOIN memberships m
+                ON m.workspace_id=w.id WHERE w.id=:ws AND m.user_id=:user"""),
+                {"ws": workspace_id, "user": member.user_id},
+            )
+            .mappings()
+            .one()
+        )
+        return member, row
+
+    def summary(self, principal: Principal, workspace_id: UUID) -> dict:
+        with self.engine.begin() as connection:
+            member, row = self._member_row(connection, principal, workspace_id)
+            owners = connection.execute(
+                text("""SELECT count(*) FROM memberships
+                WHERE workspace_id=:ws AND active AND role='owner'"""),
+                {"ws": workspace_id},
+            ).scalar_one()
+            return {
+                "workspace_id": workspace_id,
+                "name": row["name"],
+                "role": member.role,
+                "membership_version": row["version"],
+                "can_leave": member.role != "owner" or owners > 1,
+                **preview_member(connection, workspace_id, member.user_id),
+            }
+
+    def export(self, principal: Principal, workspace_id: UUID) -> dict:
+        try:
+            # One consistent snapshot for the whole document.
+            with (
+                self.engine.connect().execution_options(
+                    isolation_level="REPEATABLE READ"
+                ) as connection,
+                connection.begin(),
+            ):
+                return self._export(connection, principal, workspace_id)
+        except OperationalError as exc:
+            if getattr(exc.orig, "sqlstate", None) == "40001":
+                raise ExportConflict from exc
+            raise
+
+    def _export(self, connection: Connection, principal: Principal, workspace_id: UUID) -> dict:
+        member, row = self._member_row(connection, principal, workspace_id)
+        params = {"ws": workspace_id, "user": member.user_id}
+        projects = _bounded(
+            connection,
+            """SELECT id, name, created_at FROM workspace_projects WHERE workspace_id=:ws
+            ORDER BY lower(name), id""",
+            params,
+            ROW_LIMIT,
+        )
+        work_rows = _bounded(
+            connection,
+            """SELECT * FROM work_items WHERE workspace_id=:ws
+            AND (visibility='workspace' OR creator_id=:user) ORDER BY created_at, id""",
+            params,
+            ROW_LIMIT,
+        )
+        visible_ids = [item["id"] for item in work_rows]
+        evidence_rows = _bounded(
+            connection,
+            """SELECT e.work_id, e.visibility, s.owner_id, s.summary, s.excerpt
+            FROM evidence_links e JOIN source_items s ON s.workspace_id=e.workspace_id
+                AND s.id=e.source_id AND s.owner_id=e.source_owner_id
+            WHERE e.workspace_id=:ws AND e.work_id = ANY(:ids) ORDER BY e.work_id, e.source_id""",
+            params | {"ids": visible_ids},
+            EVIDENCE_LIMIT,
+        )
+        history_rows = _bounded(
+            connection,
+            """SELECT work_id, operation, actor_id, from_status, to_status, version, created_at
+            FROM audit_events WHERE workspace_id=:ws AND work_id = ANY(:ids)
+            ORDER BY work_id, version, created_at, id""",
+            params | {"ids": visible_ids},
+            HISTORY_LIMIT,
+        )
+        evidence: dict[UUID, list[dict]] = {}
+        for item in evidence_rows:
+            projected = visible_evidence(
+                member,
+                workspace_id,
+                item["owner_id"],
+                EvidenceVisibility(item["visibility"]),
+                summary=item["summary"],
+                excerpt=item["excerpt"],
+            )
+            if projected:
+                evidence.setdefault(item["work_id"], []).append(projected)
+        history: dict[UUID, list[dict]] = {}
+        for item in history_rows:
+            work_id = item.pop("work_id")
+            history.setdefault(work_id, []).append(item)
+        work = []
+        for item in work_rows:
+            stored = _stored(item)
+            work.append(
+                _WORK.dump_python(stored, mode="json")
+                | {
+                    "evidence": evidence.get(stored.id, []),
+                    "history": history.get(stored.id, []),
+                }
+            )
+        sources = _bounded(
+            connection,
+            """SELECT s.id, s.reference, s.summary, s.excerpt, s.created_at,
+                p.title AS suggestion_title, p.state AS suggestion_state,
+                p.work_id AS suggestion_work_id
+            FROM source_items s LEFT JOIN task_proposals p
+                ON p.workspace_id=s.workspace_id AND p.source_id=s.id
+            WHERE s.workspace_id=:ws AND s.owner_id=:user ORDER BY s.created_at, s.id""",
+            params,
+            ROW_LIMIT,
+        )
+        notes = _bounded(
+            connection,
+            """SELECT id, body, archived, version, created_at, updated_at FROM notes
+            WHERE workspace_id=:ws AND owner_id=:user ORDER BY created_at, id""",
+            params,
+            ROW_LIMIT,
+        )
+        return {
+            "format_version": 1,
+            "exported_at": datetime.now(UTC).isoformat(),
+            "account": {"user_id": member.user_id, "subject": principal.subject},
+            "workspace": {
+                "id": workspace_id,
+                "name": row["name"],
+                "role": member.role,
+                "membership_version": row["version"],
+            },
+            "projects": projects,
+            "work": work,
+            "sources": sources,
+            "notes": notes,
+        }
+
+
+def export_filename(workspace_id: UUID, now: datetime | None = None) -> str:
+    stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
+    return f"flowpilot-export-{workspace_id}-{stamp}.json"

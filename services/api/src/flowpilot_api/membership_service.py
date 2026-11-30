@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Connection, Engine, text
 
 from flowpilot_api.access import AccessDenied, Membership, Role
+from flowpilot_api.erasure import purge_member
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.work_service import Principal
 
@@ -27,6 +28,10 @@ class MembershipConflict(Exception):
 
 class LastOwnerConflict(Exception):
     pass
+
+
+class MemberLeftConflict(Exception):
+    """The member left the workspace; leaving is permanent."""
 
 
 class InvitationNotFound(Exception):
@@ -303,7 +308,7 @@ class MembershipService:
             actor = self._owner(connection, principal, workspace_id, mutation=True)
             row = (
                 connection.execute(
-                    text("""SELECT user_id,role,active,version FROM memberships
+                    text("""SELECT user_id,role,active,version,left_at FROM memberships
                 WHERE workspace_id=:workspace AND user_id=:user FOR UPDATE"""),
                     {"workspace": workspace_id, "user": user_id},
                 )
@@ -312,6 +317,8 @@ class MembershipService:
             )
             if row is None:
                 raise MemberNotFound
+            if row["left_at"] is not None:
+                raise MemberLeftConflict
             before = _member_info(row)
             if before.version != expected_version or (
                 before.role == role and before.active == active
@@ -346,6 +353,64 @@ class MembershipService:
                 connection, workspace_id, actor.user_id, member, "membership_changed", before
             )
             return member
+
+    def leave_workspace(
+        self, principal: Principal, workspace_id: UUID, *, expected_version: int
+    ) -> dict:
+        """Leave permanently, erasing private data; shared work stays with the workspace."""
+        if type(expected_version) is not int or expected_version < 1:
+            raise ValueError("Invalid membership version")
+        with self.engine.begin() as connection:
+            # Same lock order as owner changes: workspace row, then membership rows.
+            self._lock_workspace(connection, workspace_id)
+            row = (
+                connection.execute(
+                    text("""SELECT m.user_id,m.role,m.active,m.version FROM memberships m
+                    JOIN users u ON u.id=m.user_id
+                    WHERE m.workspace_id=:workspace AND u.issuer=:issuer AND u.subject=:subject
+                    FOR UPDATE OF m"""),
+                    {
+                        "workspace": workspace_id,
+                        "issuer": principal.issuer,
+                        "subject": principal.subject,
+                    },
+                )
+                .mappings()
+                .first()
+            )
+            if row is None or not row["active"]:
+                raise AccessDenied
+            before = _member_info(row)
+            if before.version != expected_version:
+                raise MembershipConflict
+            if before.role == Role.OWNER:
+                owners = connection.execute(
+                    text("""SELECT count(*) FROM memberships
+                    WHERE workspace_id=:workspace AND active=true AND role='owner'"""),
+                    {"workspace": workspace_id},
+                ).scalar_one()
+                if owners <= 1:
+                    raise LastOwnerConflict
+            updated = (
+                connection.execute(
+                    text("""UPDATE memberships SET active=false,left_at=clock_timestamp(),
+                    version=version+1 WHERE workspace_id=:workspace AND user_id=:user
+                    RETURNING user_id,role,active,version,left_at"""),
+                    {"workspace": workspace_id, "user": before.user_id},
+                )
+                .mappings()
+                .one()
+            )
+            member = _member_info(updated)
+            self._audit(
+                connection, workspace_id, before.user_id, member, "membership_changed", before
+            )
+            deleted = purge_member(connection, workspace_id, before.user_id)
+            return {
+                "workspace_id": workspace_id,
+                "left_at": updated["left_at"],
+                "deleted": deleted,
+            }
 
     def history(self, principal: Principal, workspace_id: UUID, *, limit: int = 50) -> list[dict]:
         if not 1 <= limit <= 100:

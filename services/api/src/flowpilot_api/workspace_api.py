@@ -48,6 +48,7 @@ from flowpilot_api.membership_service import (
     InvitationNotFound,
     LastOwnerConflict,
     MemberInfo,
+    MemberLeftConflict,
     MemberNotFound,
     MembershipConflict,
     MembershipService,
@@ -56,6 +57,8 @@ from flowpilot_api.membership_service import (
     WorkspaceCreate,
     WorkspaceInfo,
 )
+from flowpilot_api.my_data import ExportConflict, ExportTooLarge, MyDataService
+from flowpilot_api.my_data_routes import my_data_routes
 from flowpilot_api.notes import NoteNotFound, NotesService
 from flowpilot_api.notes_routes import notes_routes
 from flowpilot_api.proposal_routes import proposal_routes
@@ -323,6 +326,9 @@ def create_workspace_app(
         (ProfileNotFound, 404, "Complete workspace onboarding first"),
         (MembershipConflict, 409, "Membership conflicts; reload its current state"),
         (LastOwnerConflict, 409, "Workspace must keep at least one active owner"),
+        (MemberLeftConflict, 409, "This person left the workspace and cannot be reactivated"),
+        (ExportConflict, 409, "Workspace changed during export; try again"),
+        (ExportTooLarge, 413, "Export is too large; ask the workspace owner for help"),
         (InvitationNotFound, 404, "Invitation not found"),
         (InvitationConflict, 409, "Invitation changed, expired, or is unavailable"),
     ):
@@ -839,6 +845,9 @@ def create_workspace_app(
     proposals = ProposalService(engine)
     app.include_router(proposal_routes(proposals, read_identity, write_identity))
     app.include_router(notes_routes(NotesService(engine), proposals, read_identity, write_identity))
+    app.include_router(
+        my_data_routes(MyDataService(engine), memberships, read_identity, write_identity)
+    )
     if browser is not None:
         app.include_router(browser.routes(bearer_identity))
         flow = (

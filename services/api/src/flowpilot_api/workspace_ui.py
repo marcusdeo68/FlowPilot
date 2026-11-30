@@ -73,6 +73,10 @@ def workspace_ui(
     def invitations_script():
         return FileResponse(ASSETS / "workspace-invitations.js", media_type="text/javascript")
 
+    @router.get(WORKSPACE_URL + "-data.js", include_in_schema=False)
+    def data_script():
+        return FileResponse(ASSETS / "workspace-data.js", media_type="text/javascript")
+
     @router.get(WORKSPACE_URL + "-sharing.js", include_in_schema=False)
     def sharing_script():
         return FileResponse(ASSETS / "workspace-sharing.js", media_type="text/javascript")

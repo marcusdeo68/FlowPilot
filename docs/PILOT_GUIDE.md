@@ -34,6 +34,17 @@ unless you invite someone.
    invitation**.
 3. Switch between workspaces with the **Workspace** selector.
 
+### Your data
+
+Under **Your data**, choose **Download my data** for a copy of what you can
+see in the selected workspace. **Leave workspace…** is permanent: your
+private notes, items, and sources there are deleted, and shared items you
+added stay with the workspace. You cannot rejoin. The only owner of a
+workspace cannot leave it.
+
+The owner runs the database and can technically read it. Deleted data may
+remain in backups until they expire.
+
 ### On a shared computer
 
 Choose **Sign out**. It also signs you out of Auth0. Then close the browser.
@@ -71,5 +82,5 @@ Use the channel the owner invited you through.
 3. **Each shared workspace:** go to **Workspace access**, then **Members**,
    then **Remove access**.
 
-Their private workspace data stays in the database until data deletion is
-available.
+Removing someone keeps their private data. Ask them to use **Leave
+workspace…** first if they want it deleted.

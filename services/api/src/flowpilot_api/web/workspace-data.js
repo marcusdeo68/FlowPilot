@@ -1,0 +1,168 @@
+"use strict";
+
+function createWorkspaceData({ request, expired, lockNavigation, workspaceRemoved }) {
+  const status = document.querySelector("#data-status");
+  const actions = document.querySelector("#data-actions");
+  const download = document.querySelector("#download-data");
+  const leaveSummary = document.querySelector("#leave-summary");
+  const leave = document.querySelector("#leave-workspace");
+  const confirmBox = document.querySelector("#leave-confirm");
+  const confirmHeading = document.querySelector("#leave-confirm-heading");
+  const details = document.querySelector("#leave-details");
+  const confirmLeave = document.querySelector("#confirm-leave");
+  const cancelLeave = document.querySelector("#cancel-leave");
+  const feedback = document.querySelector("#data-feedback");
+  let workspace;
+  let csrf;
+  let summary;
+  let canWrite = false;
+  let saving = false;
+  let generation = 0;
+
+  function plural(count, word) {
+    return `${count} ${word}${count === 1 ? "" : "s"}`;
+  }
+
+  function setSaving(value) {
+    saving = value;
+    download.disabled = leave.disabled = confirmLeave.disabled = cancelLeave.disabled = value;
+    lockNavigation(value);
+  }
+
+  function closeConfirm() {
+    confirmBox.hidden = true;
+    leave.hidden = !(summary?.can_leave && canWrite);
+  }
+
+  function clear() {
+    generation += 1;
+    workspace = csrf = summary = undefined;
+    actions.hidden = confirmBox.hidden = leave.hidden = true;
+    status.textContent = feedback.textContent = leaveSummary.textContent = details.textContent = "";
+    if (saving) setSaving(false);
+  }
+
+  function render() {
+    const remove = summary.will_delete;
+    const keep = summary.will_keep;
+    actions.hidden = false;
+    if (!summary.can_leave) {
+      leaveSummary.textContent = "You are the only owner. Make another member an owner before you leave.";
+    } else if (!canWrite) {
+      leaveSummary.textContent = "A write-enabled session is required to leave.";
+    } else {
+      leaveSummary.textContent = "Leaving is permanent: you cannot rejoin this workspace. "
+        + "Download your data first if you want a copy.";
+    }
+    details.textContent = `This deletes ${plural(remove.notes, "private note")}, `
+      + `${plural(remove.private_work, "private item")}, and ${plural(remove.sources, "private source")}. `
+      + `${plural(keep.shared_work, "shared item")} and ${plural(keep.shared_sources, "shared source")} `
+      + "you added stay with the workspace.";
+    closeConfirm();
+  }
+
+  async function load() {
+    const version = ++generation;
+    status.textContent = "Loading your data…";
+    try {
+      const loaded = await request(`workspaces/${encodeURIComponent(workspace)}/my-data`);
+      if (version !== generation) return;
+      summary = loaded;
+      status.textContent = "";
+      render();
+    } catch (failure) {
+      if (version !== generation || expired(failure)) return;
+      status.textContent = "Could not load your data summary. Choose Your data again to retry.";
+    }
+  }
+
+  download.addEventListener("click", async () => {
+    if (!workspace || saving) return;
+    const version = generation;
+    setSaving(true);
+    feedback.textContent = "Preparing your download…";
+    try {
+      const response = await fetch(`/api/v2/workspaces/${encodeURIComponent(workspace)}/export`, {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "X-CSRF-Token": csrf },
+      });
+      if (!response.ok) throw response.status;
+      const blob = await response.blob();
+      if (version !== generation) return;
+      const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = name ? name[1] : "flowpilot-export.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      feedback.textContent = "Your data was downloaded.";
+    } catch (failure) {
+      if (version !== generation || expired(failure)) return;
+      feedback.textContent = failure === 413
+        ? "This workspace is too large to export here. Ask the workspace owner for help."
+        : failure === 409 ? "The workspace changed while exporting. Try again."
+          : "Could not download your data. Try again.";
+    } finally {
+      if (version === generation) setSaving(false);
+    }
+  });
+
+  leave.addEventListener("click", () => {
+    if (!summary?.can_leave || saving) return;
+    leave.hidden = true;
+    confirmBox.hidden = false;
+    confirmHeading.focus();
+  });
+
+  cancelLeave.addEventListener("click", () => {
+    closeConfirm();
+    leave.focus();
+  });
+
+  confirmLeave.addEventListener("click", async () => {
+    if (!summary?.can_leave || saving) return;
+    const version = generation;
+    const target = workspace;
+    setSaving(true);
+    feedback.textContent = "Leaving the workspace…";
+    try {
+      await request(
+        `workspaces/${encodeURIComponent(target)}/leave`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ expected_version: summary.membership_version }),
+        },
+      );
+      if (version !== generation) return;
+      setSaving(false);
+      workspaceRemoved(target, "You left the workspace. Your private notes and items there were deleted.");
+    } catch (failure) {
+      if (version !== generation || expired(failure)) return;
+      setSaving(false);
+      if (failure === 409) {
+        feedback.textContent = "Your membership changed. Review the updated details and try again.";
+        void load();
+      } else if (failure === 403) {
+        workspaceRemoved(target, "You no longer have access to that workspace.");
+      } else {
+        feedback.textContent = "Could not confirm whether you left. Refresh workspaces to check.";
+      }
+    }
+  });
+
+  return {
+    clear,
+    locked: () => saving,
+    show(id, token, write) {
+      clear();
+      workspace = id;
+      csrf = token;
+      canWrite = write;
+      void load();
+    },
+  };
+}

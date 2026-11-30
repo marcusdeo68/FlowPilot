@@ -1,5 +1,9 @@
 # Session handoff
 
+[0062a](implementation/0062a-export-and-leave.md) adds **Your data** (export and permanent leave)
+and migration `0014_member_erasure`. Next: delete a sole-member workspace
+(0062b), then retention.
+
 [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds the phone layout, 44 px tap targets,
 and a test-only axe-core baseline. Next: export, leave, and delete my data.
 

@@ -12,6 +12,7 @@
   <script src="/api/v2/workspace-access.js" defer></script>
   <script src="/api/v2/workspace-invitations.js" defer></script>
   <script src="/api/v2/workspace-sharing.js" defer></script>
+  <script src="/api/v2/workspace-data.js" defer></script>
   <script src="/api/v2/workspace.js" defer></script>
 </head>
 <body>
@@ -70,6 +71,7 @@
         <button id="show-inbox" type="button" aria-pressed="false" disabled>Private inbox</button>
         <button id="show-notes" type="button" aria-pressed="false" disabled>Notes</button>
         <button id="show-access" type="button" aria-pressed="false" disabled>Workspace access</button>
+        <button id="show-data" type="button" aria-pressed="false" disabled>Your data</button>
       </nav>
       <p id="access-feedback" role="status"></p>
       <div class="actions">
@@ -125,6 +127,27 @@
           </div>
         </fieldset>
       </aside>
+      <section id="data-panel" aria-labelledby="data-heading" hidden>
+        <h2 id="data-heading">Your data</h2>
+        <p id="data-status" role="status"></p>
+        <div id="data-actions" hidden>
+          <h3>Download</h3>
+          <p>Download what you can see in this workspace, plus your own notes and sources, as a JSON file.</p>
+          <button id="download-data" type="button">Download my data</button>
+          <h3>Leave this workspace</h3>
+          <p id="leave-summary"></p>
+          <button id="leave-workspace" type="button" hidden>Leave workspace…</button>
+          <div id="leave-confirm" hidden>
+            <h4 id="leave-confirm-heading" tabindex="-1">Leave this workspace permanently?</h4>
+            <p id="leave-details"></p>
+            <div class="actions">
+              <button id="confirm-leave" type="button">Confirm leaving</button>
+              <button id="cancel-leave" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+        <p id="data-feedback" role="status"></p>
+      </section>
       <section id="access-panel" aria-labelledby="access-heading" hidden>
         <h2 id="access-heading">Workspace access</h2>
         <dl id="access-profile" hidden>

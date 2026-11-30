@@ -346,6 +346,13 @@ first request with `expected_version` 1 and again with 2. Why does one return
 why its evidence keeps the original text. Trace the row lock and the
 `(note_id, note_version)` index in [0055](implementation/0055-review-private-note-as-task.md).
 
+## Breaking an append-only rule safely
+
+Run `tests/test_my_data.py`. Why is the erasure grant keyed to
+`pg_current_xact_id()` rather than a session setting? What stops a grant
+from deleting another member's notes or surviving past commit? See
+[0062a](implementation/0062a-export-and-leave.md).
+
 ## Why a long word breaks a phone layout
 
 In a scratch copy, remove `body { overflow-wrap: anywhere; }` from
