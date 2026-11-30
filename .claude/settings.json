@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)",
+      "Bash(git fetch:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh run list:*)",
+      "Bash(.venv/Scripts/python.exe -m pytest:*)",
+      "Bash(.venv/Scripts/python.exe -m ruff:*)",
+      "Bash(.venv/Scripts/python.exe -m build:*)",
+      "Bash(npx --yes --package pyright@1.1.407 pyright:*)",
+      "Bash(node --check:*)",
+      "Bash(node --test:*)",
+      "PowerShell(git status:*)",
+      "PowerShell(git diff:*)",
+      "PowerShell(git log:*)",
+      "PowerShell(git show:*)",
+      "PowerShell(gh pr view:*)",
+      "PowerShell(gh pr checks:*)",
+      "PowerShell(gh run view:*)",
+      "PowerShell(gh run list:*)",
+      "PowerShell(.venv\\Scripts\\python.exe -m pytest:*)",
+      "PowerShell(.venv\\Scripts\\python.exe -m ruff:*)",
+      "PowerShell(.venv\\Scripts\\python.exe -m build:*)",
+      "PowerShell(npx.cmd --yes --package pyright@1.1.407 pyright:*)",
+      "PowerShell(node --check:*)",
+      "PowerShell(node --test:*)",
+      "mcp__playwright__browser_snapshot",
+      "mcp__playwright__browser_take_screenshot",
+      "mcp__playwright__browser_console_messages",
+      "mcp__playwright__browser_network_requests"
+    ],
+    "deny": [
+      "Read(./.env)"
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Development resources and agent handoffs
 
-Updated: 2026-11-16. This is a reference and proposed work sequence, not a claim
+Updated: 2026-11-29. This is a reference and proposed work sequence, not a claim
 that the proposed changes are installed or implemented. The
 [engineering guardrails](ENGINEERING_GUARDRAILS.md) remain authoritative.
 
@@ -24,10 +24,10 @@ that the proposed changes are installed or implemented. The
 
 | Resource | State at this checkpoint | Intended benefit |
 | --- | --- | --- |
-| GitHub plugin | Authenticated as the repository owner in this chat | Repository, PR and CI access |
-| GitHub remote MCP | User confirmed connected in a separate PowerShell Codex session | GitHub tools in that client; distinct from this chat's plugin |
-| Playwright MCP | Saved and enabled; initialization listed 25 tools; synthetic browser navigation verified after restart | Interactive browser inspection and reproduction |
-| OpenAI Developers | Plugin directory confirms installed | Official OpenAI development guidance when the AI pipeline is implemented |
+| GitHub CLI (`gh`) | Authenticated as the repository owner; used by Claude Code for PRs and CI evidence | Repository, PR and CI access without a separate GitHub MCP token |
+| GitHub remote MCP | Configured only in the earlier Codex client; not needed by Claude Code | Superseded by `gh` |
+| Playwright MCP | Configured for Claude Code at user scope (`cmd /c npx @playwright/mcp@latest`) and connected on 2026-11-29 | Interactive browser inspection and reproduction |
+| OpenAI Developers | Codex plugin only; no AI provider has been selected | Revisit when the AI pipeline's provider is chosen and documented |
 | Context7 | Available; suggested, installation/connection not confirmed | Version-specific library documentation and examples |
 | Playwright CLI + Skills | Recommendation; installation not verified | Concise browser commands for coding workflows |
 | Serena | Optional future trial; installation not verified | Symbol/reference navigation and focused code retrieval |
@@ -44,6 +44,16 @@ Serena's symbol tools may reduce broad source reads, but their value should be
 measured on this repository. No particular token saving is guaranteed. Microsoft's
 Playwright guidance recommends evaluating CLI + Skills for coding-agent efficiency;
 MCP is useful when rich, continuing browser inspection helps the task.
+
+## Coding agent configuration
+
+Development moved from Codex to Claude Code on 2026-11-29. `CLAUDE.md` imports
+`AGENTS.md` and the guardrails so both clients follow one rule set.
+`.claude/agents/` defines the read-only `planner` and fresh-context
+`independent-auditor` roles. `.claude/settings.json` pre-approves read-only git
+and CI queries and the local verification commands only; pushes, merges,
+database changes and external actions still require approval. Personal
+overrides belong in the ignored `.claude/settings.local.json`.
 
 ## Agent roles and handoffs
 
