@@ -227,6 +227,12 @@ def fetch(page, path, *, method="GET", headers=None, body=None):
     )
 
 
+def expect_continue_focused(page):
+    from playwright.sync_api import expect
+
+    expect(page.get_by_role("button", name="Continue sign-in")).to_be_focused()
+
+
 def go_to_provider(page, provider):
     page.get_by_role("button", name="Sign in", exact=True).click()
     page.wait_for_url(provider + "/authorize?**")
@@ -250,9 +256,21 @@ def test_cross_site_login_continues_into_session_reload_write_logout(login_brows
     assert PENDING_COOKIE + "=" in callback_headers.get("cookie", "")
     assert COOKIE_NAME + "=" not in callback_headers.get("cookie", "")
     assert calls == []
+    expect_continue_focused(page)
     with page.expect_request(origin + LOGIN_PATH + "/complete") as completion:
-        page.get_by_role("button", name="Continue sign-in").click()
-    page.get_by_role("heading", name="Signed in to FlowPilot").wait_for()
+        with page.expect_request(origin + "/api/v2/workspace") as landing:
+            page.get_by_role("button", name="Continue sign-in").click()
+    page.wait_for_url(origin + "/api/v2/workspace")
+    landed = landing.value
+    assert landed.redirected_from is not None
+    assert landed.redirected_from.url == origin + LOGIN_PATH + "/complete"
+    redirect = landed.redirected_from.response()
+    assert redirect is not None and redirect.status == 303
+    landing_headers = landed.all_headers()
+    assert COOKIE_NAME + "=" in landing_headers.get("cookie", "")
+    assert landing_headers["sec-fetch-site"] == "same-origin"
+    page.get_by_text("Signed in as new-browser-user").wait_for()
+    assert page.get_by_role("link", name="Sign in", exact=True).is_hidden()
     assert completion.value.all_headers()["origin"] == origin
     assert completion.value.all_headers()["sec-fetch-site"] == "same-origin"
     assert completion.value.all_headers()["referer"] == origin + "/"
@@ -340,7 +358,6 @@ def open_workspace(page, origin, provider):
     go_to_provider(page, provider)
     page.get_by_role("link", name="Return to FlowPilot").click()
     page.get_by_role("button", name="Continue sign-in").click()
-    page.get_by_role("link", name="Open workspace").click()
     page.wait_for_url(origin + "/api/v2/workspace")
     page.get_by_role("heading", name="Workspaces", exact=True).wait_for()
 
@@ -3803,7 +3820,8 @@ def test_busy_sign_in_shows_page_and_keeps_existing_login(login_browser, monkeyp
     page.goto(provider_url)
     page.get_by_role("link", name="Return to FlowPilot").click()
     page.get_by_role("button", name="Continue sign-in").click()
-    expect(page.get_by_text("Signed in", exact=False).first).to_be_visible()
+    page.wait_for_url(origin + "/api/v2/workspace")
+    expect(page.get_by_text("Signed in as new-browser-user")).to_be_visible()
     assert len(calls) == 1
 
 
@@ -3813,7 +3831,6 @@ def sign_in_with_credentials(page, origin, provider):
     page.get_by_role("link", name="Submit synthetic password").click()
     page.get_by_role("link", name="Return to FlowPilot").click()
     page.get_by_role("button", name="Continue sign-in").click()
-    page.get_by_role("link", name="Open workspace").click()
     page.wait_for_url(origin + "/api/v2/workspace")
     page.get_by_role("heading", name="Workspaces", exact=True).wait_for()
 
@@ -3941,3 +3958,147 @@ def test_account_label_is_literal_and_cleared(login_browser):
     assert replaced["status"] == 201
     page.goto(origin + "/api/v2/workspace")
     expect(label).to_have_text("second-synthetic-user")
+
+
+def test_first_run_creates_private_workspace_in_one_step(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    welcome = page.locator("#first-run")
+    expect(welcome).to_be_visible()
+    expect(welcome).to_contain_text("private workspace")
+    name = page.get_by_role("textbox", name="Workspace name")
+    expect(name).to_have_value("My workspace")
+    with page.expect_response(
+        lambda response: (
+            response.url == origin + "/api/v2/workspaces" and response.request.method == "POST"
+        )
+    ) as creation:
+        page.get_by_role("button", name="Create workspace").click()
+    assert creation.value.status == 201
+    created = creation.value.json()
+    assert created["name"] == "My workspace"
+    selector = page.get_by_label("Workspace", exact=True)
+    expect(selector).to_have_value(created["id"])
+    expect(welcome).to_be_hidden()
+    expect(page.get_by_text("No work items yet.", exact=True)).to_be_visible()
+    expect(page.locator("#invitation-user-id")).not_to_have_text("")
+    page.reload()
+    expect(selector).to_have_value(created["id"])
+    expect(welcome).to_be_hidden()
+    expect(name).to_have_value("")
+
+
+def test_single_workspace_is_selected_on_load(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    csrf = json.loads(fetch(page, "/api/v2/session")["text"])["csrf_token"]
+    headers = {"Content-Type": "application/json", "X-CSRF-Token": csrf}
+    made = fetch(
+        page,
+        "/api/v2/workspaces",
+        method="POST",
+        headers=headers,
+        body=json.dumps({"name": "Only workspace"}),
+    )
+    assert made["status"] == 201
+    workspace_id = json.loads(made["text"])["id"]
+    seed_browser_work(page, workspace_id, ["Seeded single workspace task"])
+    page.reload()
+    expect(page.get_by_label("Workspace", exact=True)).to_have_value(workspace_id)
+    expect(page.get_by_text("Seeded single workspace task", exact=True)).to_be_visible()
+    expect(page.locator("#first-run")).to_be_hidden()
+
+
+@pytest.mark.parametrize("case", ["failure", "typing", "read-only"])
+def test_first_run_prefill_respects_failures_typing_and_read_only(login_browser, case):
+    from playwright.sync_api import Route, expect
+
+    page, _, origin, provider, sign, _ = login_browser
+    name = page.get_by_role("textbox", name="Workspace name")
+    if case == "read-only":
+        page.goto(origin + "/api/v2/test-login-browser")
+        issued = fetch(
+            page,
+            "/api/v2/session",
+            method="POST",
+            headers={"Authorization": "Bearer " + sign("reader", scope="flowpilot:read")},
+        )
+        assert issued["status"] == 201
+        page.goto(origin + "/api/v2/workspace")
+        expect(page.get_by_text("Create your first workspace to get started.")).to_be_visible()
+        expect(page.locator("#first-run")).to_be_hidden()
+        expect(name).to_have_value("")
+        return
+    held = []
+
+    def hold(route: Route) -> None:
+        if case == "failure":
+            route.fulfill(status=503, body="")
+        else:
+            held.append(route)
+
+    page.route(origin + "/api/v2/workspaces?limit=100", hold)
+    open_workspace(page, origin, provider)
+    if case == "failure":
+        expect(page.get_by_text("Could not load workspaces.")).to_be_visible()
+        expect(page.locator("#first-run")).to_be_hidden()
+        expect(name).to_have_value("")
+        return
+    page.wait_for_function("() => true")
+    name.fill("Trip planning")
+    while not held:
+        page.wait_for_timeout(50)
+    held[0].fulfill(status=200, content_type="application/json", body="[]")
+    expect(page.locator("#first-run")).to_be_visible()
+    expect(name).to_have_value("Trip planning")
+
+
+def test_copy_user_id_and_owner_invites_by_pasted_id(login_browser):
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, _, _ = login_browser
+    context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
+    open_workspace(page, origin, provider)
+    page.get_by_role("button", name="Create workspace").click()
+    user_id = page.locator("#invitation-user-id")
+    expect(user_id).not_to_have_text("")
+    expect(page.locator("#invitation-id-help")).to_contain_text("send this ID to its owner")
+    page.get_by_role("button", name="Copy user ID").click()
+    expect(page.locator("#copy-status")).to_have_text(
+        "User ID copied. Send it to the workspace owner."
+    )
+    assert page.evaluate("navigator.clipboard.readText()") == user_id.text_content()
+    grant = page.locator("#grant-user-id")
+    assert grant.get_attribute("aria-describedby") == "grant-help"
+    expect(page.locator("#grant-help")).to_contain_text("Copy user ID")
+
+
+@pytest.mark.parametrize("mode", ["rejected", "missing"])
+def test_copy_user_id_falls_back_to_selection(login_browser, mode):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    page.get_by_role("button", name="Create workspace").click()
+    user_id = page.locator("#invitation-user-id")
+    expect(user_id).not_to_have_text("")
+    if mode == "rejected":
+        page.evaluate(
+            """() => {
+                navigator.clipboard.writeText = () =>
+                    Promise.reject(new DOMException("Denied", "NotAllowedError"));
+            }"""
+        )
+    else:
+        page.evaluate(
+            """() => Object.defineProperty(Navigator.prototype, "clipboard", {
+                get: () => undefined, configurable: true,
+            })"""
+        )
+    page.get_by_role("button", name="Copy user ID").click()
+    expect(page.locator("#copy-status")).to_contain_text("Copying was blocked")
+    assert page.evaluate("getSelection().toString()") == user_id.text_content()

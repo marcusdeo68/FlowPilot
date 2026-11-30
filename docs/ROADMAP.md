@@ -159,6 +159,7 @@ See [Railway's free plan](https://docs.railway.com/pricing/free-plan).
 - [x] Configure Auth0 as the pilot identity provider. Verify live sign-in, callback log privacy, and two-account isolation. See [0057](implementation/0057-auth0-pilot-identity.md).
 - [x] End the provider session on sign-out (FP-056) and show the signed-in account (FP-057). See [0058](implementation/0058-provider-sign-out-and-account.md).
 - [x] Keep one sign-in for a working day, with operator revocation. See [0059](implementation/0059-all-day-sign-in.md).
+- [x] Guide first run, copy the user ID for joining, and publish the pilot guide. See [0060](implementation/0060-first-run-onboarding-and-joining.md).
 - Verify the private network and teardown. Use the smallest deployment that passes these checks.
 - Invite friends to use the manual task, notes, events, and reminders workflow with sample content. Collect feedback, then prioritize the next product increment. Keep a short demo and screenshots available if the free app sleeps or reaches its allowance.
 - Review one external integration at a time before introducing real accounts or provider data. See [SECURITY](SECURITY.md).

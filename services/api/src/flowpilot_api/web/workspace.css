@@ -16,6 +16,8 @@ button:disabled { opacity: .67; cursor: default; }
 header button { border-color: #bcd3c8; }
 .account { display: flex; gap: .75rem; align-items: center; min-width: 0; }
 #account-subject { overflow-wrap: anywhere; }
+#invitation-user-id { user-select: all; overflow-wrap: anywhere; }
+#copy-user-id { margin-top: .25rem; }
 form { margin-top: 1.25rem; }
 a { color: #1c5840; }
 :focus-visible { outline: 3px solid #007b60; outline-offset: 3px; }

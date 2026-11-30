@@ -341,10 +341,13 @@ class LoginFlow:
             if not {"flowpilot:read", "flowpilot:write"} <= identity.scopes:
                 raise InvalidAccessToken
             issued = self.browser.sessions.start(identity)
-            response = self._page(
-                '<h1>Signed in to FlowPilot</h1><p><a href="'
-                + WORKSPACE_URL
-                + '">Open workspace</a></p>'
+            # Same-origin redirect chain: the Strict session cookie set here is
+            # stored before the redirect, and the workspace shell itself holds no
+            # user data, so it works even if a browser withholds the cookie.
+            response = RedirectResponse(
+                WORKSPACE_URL,
+                status_code=303,
+                headers={"Cache-Control": "no-store", "Referrer-Policy": "strict-origin"},
             )
             response.set_cookie(
                 COOKIE_NAME,
@@ -456,7 +459,7 @@ class LoginFlow:
                 return self._page(
                     '<h1>Complete sign-in</h1><form method=post action="/api/v2/login/complete">'
                     + hidden
-                    + "<button type=submit>Continue sign-in</button></form>"
+                    + "<button type=submit autofocus>Continue sign-in</button></form>"
                 )
             except (InvalidLoginTransaction, UnicodeError):
                 return self._page("<h1>Invalid sign-in callback</h1>", 400)

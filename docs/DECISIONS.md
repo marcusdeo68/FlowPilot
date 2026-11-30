@@ -1,5 +1,12 @@
 # Architecture decisions
 
+## 0024 - Private workspace first; join by user ID and consent; redirect after sign-in
+
+Each friend starts with a private workspace. Joining a shared one needs the
+owner to enter the person's user ID and the person to accept. There are no
+bearer invite links. A successful sign-in completion returns a same-origin
+303 to the workspace instead of a link page. See [0060](implementation/0060-first-run-onboarding-and-joining.md).
+
 ## 0023 - Give browser sessions a configured absolute lifetime
 
 When `FLOWPILOT_SESSION_HOURS` is set (1 to 12), a browser session lasts that

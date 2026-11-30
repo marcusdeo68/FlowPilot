@@ -52,7 +52,9 @@ Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention, request limits beyond the sign-in start cap in
 [0056](implementation/0056-bounded-sign-in-starts.md), and provider revocation
-remain deployment gaps. Sessions can last a configured 1 to 12 hours
+remain deployment gaps. A user ID is not a credential: it only lets an owner
+offer an invitation, which the recipient must accept. Sign-in completion
+redirects within the same origin ([0060](implementation/0060-first-run-onboarding-and-joining.md)). Sessions can last a configured 1 to 12 hours
 ([0059](implementation/0059-all-day-sign-in.md)). To remove a person, block them in Auth0, run
 `python -m flowpilot_api.revoke_sessions --subject <id>`, and deactivate their
 memberships. Sign-out also ends the provider session when

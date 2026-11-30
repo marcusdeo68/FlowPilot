@@ -8,6 +8,9 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   const incoming = document.querySelector("#incoming-invitations");
   const status = document.querySelector("#invitation-status");
   const feedback = document.querySelector("#invitation-feedback");
+  const copy = document.querySelector("#copy-user-id");
+  const copyStatus = document.querySelector("#copy-status");
+  let copyVersion = 0;
   const labels = { owner: "Owner", member: "Member", observer: "Observer" };
   let canWrite = false;
   let saving = false;
@@ -21,6 +24,8 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
 
   function clear() {
     generation += 1;
+    copyVersion += 1;
+    copyStatus.textContent = "";
     canWrite = false;
     profile.hidden = register.hidden = refresh.hidden = incoming.hidden = true;
     userId.textContent = status.textContent = feedback.textContent = "";
@@ -118,6 +123,23 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     }
   });
 
+  copy.addEventListener("click", async () => {
+    const id = userId.textContent;
+    if (profile.hidden || !id) return;
+    const version = ++copyVersion;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(id);
+      if (version !== copyVersion) return;
+      copyStatus.textContent = "User ID copied. Send it to the workspace owner.";
+    } catch {
+      if (version !== copyVersion) return;
+      getSelection()?.selectAllChildren(userId);
+      copyStatus.textContent = "Copying was blocked. Your user ID is selected: press Ctrl+C "
+        + "(Command+C on Mac) to copy it, then send it to the workspace owner.";
+    }
+  });
+
   refresh.addEventListener("click", () => void load());
   return {
     clear,
@@ -131,7 +153,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
       } else {
         register.hidden = !unregistered || !canWrite;
         status.textContent = !unregistered ? "Refresh workspaces to check your profile."
-          : canWrite ? "Register and share your user ID to receive invitations."
+          : canWrite ? "To join a shared workspace, register to get your user ID, then send it to the workspace owner."
             : "A write-enabled session is required to register.";
       }
     },
