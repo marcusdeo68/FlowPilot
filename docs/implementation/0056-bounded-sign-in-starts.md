@@ -64,8 +64,8 @@ Migration `0013_login_start_index` adds an index on
   up to an hour. Sessions last at most 15 minutes, so that can affect everyone.
   This trade-off suits an invited-friends pilot. It bounds storage growth to
   about 1,440 transactions and 2,880 audit rows a day.
-- Retention for expired login transactions, sessions, and their audit is still
-  open and needs a decision about the append-only audit policy.
+- Retention, the lock timeout, and the busy page's `Retry-After` were
+  addressed in [0063](0063-sign-in-retention.md).
 
 Apply `alembic upgrade head` to reach `0013_login_start_index`. The Railway
 pre-deploy command does this automatically.

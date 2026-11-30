@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from flowpilot_api.browser_sessions import BrowserConfig
 from flowpilot_api.identity import IdentityConfig
+from flowpilot_api.retention import purge_expired
 
 
 class InvalidLoginTransaction(Exception):
@@ -25,6 +26,10 @@ class LoginStorageUnavailable(Exception):
 
 class LoginBusy(Exception):
     """The deployment reached its hourly limit for anonymous sign-in starts."""
+
+    def __init__(self, retry_after: int = 300):
+        super().__init__("Sign-in is busy")
+        self.retry_after = retry_after
 
 
 # Anonymous starts each write a transaction and an append-only audit row. Bound
@@ -80,13 +85,27 @@ class LoginTransactions:
         }
         try:
             with self.engine.begin() as c:
+                # A stuck lock holder must not hang sign-in; time out as unavailable.
+                c.execute(text("SET LOCAL lock_timeout = '5s'"))
                 c.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _START_LOCK})
-                recent = c.execute(
-                    text("""SELECT count(*) FROM login_transactions
-                    WHERE created_at > statement_timestamp() - interval '1 hour'""")
-                ).scalar_one()
+                recent, wait = c.execute(
+                    text("""SELECT count(*), CEIL(EXTRACT(EPOCH FROM (
+                        min(created_at) + interval '1 hour' - statement_timestamp())))
+                    FROM (SELECT created_at FROM login_transactions
+                          WHERE created_at > statement_timestamp() - interval '1 hour'
+                          ORDER BY created_at DESC LIMIT :limit) window_starts"""),
+                    {"limit": LOGIN_STARTS_PER_HOUR},
+                ).one()
                 if recent >= LOGIN_STARTS_PER_HOUR:
-                    raise LoginBusy
+                    # Seconds until the oldest counted start leaves the window.
+                    raise LoginBusy(max(1, min(3600, int(wait or 1))))
+                # Delete a small batch of records past retention. A failure here
+                # must never block signing in, so it runs in a savepoint.
+                try:
+                    with c.begin_nested():
+                        purge_expired(c, batch=25)
+                except SQLAlchemyError:
+                    pass
                 expiry = c.execute(
                     text("""
                     INSERT INTO login_transactions

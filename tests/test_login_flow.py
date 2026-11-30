@@ -625,7 +625,7 @@ def test_login_start_limit_returns_busy_page_without_state(login_client, monkeyp
     busy = client.post(LOGIN_PATH, headers={"Origin": ORIGIN}, follow_redirects=False)
     assert busy.status_code == 429
     assert busy.headers["content-type"].startswith("text/html")
-    assert busy.headers["retry-after"] == "300"
+    assert 3500 <= int(busy.headers["retry-after"]) <= 3600
     assert busy.headers["cache-control"] == "no-store"
     assert "default-src 'none'" in busy.headers["content-security-policy"]
     assert "Sign-in is busy" in busy.text and "<form" not in busy.text

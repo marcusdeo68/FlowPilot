@@ -409,9 +409,9 @@ class LoginFlow:
                 raise HTTPException(409, "A login is already pending; retry after it expires")
             try:
                 pending = self.transactions.begin()
-            except LoginBusy:
+            except LoginBusy as exc:
                 busy = self._page("<h1>Sign-in is busy</h1><p>Try again in a few minutes.</p>", 429)
-                busy.headers["Retry-After"] = "300"
+                busy.headers["Retry-After"] = str(exc.retry_after)
                 return busy
             url = (
                 self.config.authorization_url

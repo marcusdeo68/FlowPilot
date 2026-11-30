@@ -1,5 +1,9 @@
 # Session handoff
 
+[0063](implementation/0063-sign-in-retention.md) adds retention for sign-in and session records
+(migration `0016_auth_retention`). Next: Railway operations checks and the
+launch checklist.
+
 [0062b](implementation/0062b-delete-workspace.md) adds deleting a sole-member workspace (migration
 `0015_workspace_erasure`). Next: retention.
 

@@ -6,6 +6,14 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0063](implementation/0063-sign-in-retention.md) deletes sign-in records 7 days after expiry
+  and sessions 30 days after they end, enforced by migration
+  `0016_auth_retention`. Cleanup runs in 25-row batches during sign-in starts,
+  and with `python -m flowpilot_api.purge_expired`. It also fixes the 0056 lows:
+  `lock_timeout` and an accurate `Retry-After`. Builder: 88 retention, login,
+  and transaction tests plus the busy-page Chromium test passed, with Ruff
+  clean.
+
 - [0062b](implementation/0062b-delete-workspace.md) lets the only active owner delete a workspace
   after typing its name. Migration `0015_workspace_erasure` adds the workspace
   grant scope and the erasure record. Builder: 16 PostgreSQL and 5 Chromium
@@ -458,7 +466,7 @@ verification for each revision. Update this file when an item's state changes.
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. Not covered: Firefox, WebKit, iOS Safari, real devices, visual comparison, a manual screen-reader pass, moderate and minor axe items, and sign-in page tap targets. | Add the remaining browsers and a manual screen-reader check. Make no unverified accessibility claim. |
-| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
+| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). | Verify private reachability and teardown. |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
 
