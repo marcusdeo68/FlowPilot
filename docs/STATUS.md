@@ -6,6 +6,16 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0057](implementation/0057-auth0-pilot-identity.md) configures Auth0 as the
+  pilot identity provider (decision 0021). There are no code changes. On
+  2026-11-29, with Railway serving `main` at `ff87550`, two synthetic Auth0
+  users signed in, one in a private window. Each created a uniquely titled
+  task, and neither could see the other's task. Railway application and HTTP
+  logs contained no codes, state values, tokens, or verifiers. HTTP logs
+  record only method, path, status, and duration. The smoke check passed all
+  5 public HTTPS checks. Open: FP-056 (sign-out keeps the Auth0 session) and
+  FP-057 (no signed-in account indicator).
+
 - [0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous
   sign-in starts at 60 per hour per deployment (FP-055). Apply migration
   `0013_login_start_index`; the Railway pre-deploy step does this.
@@ -381,7 +391,9 @@ verification for each revision. Update this file when an item's state changes.
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / planned | Chromium covers the local workflow; Firefox/WebKit, mobile navigation, visual comparison, and full accessibility auditing are not yet covered. | Add these checks alongside the upcoming authenticated frontend. No unverified accessibility claim. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity. Live identity configuration, invitation delivery, request limits beyond the sign-in start cap (0056), session retention, and production database roles and operations remain incomplete. | Keep staging synthetic and verify transport, sign-in, and workspace isolation through the actual load balancer before using real accounts. |
-| FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. | Verify actual public ingress, private reachability, and callback log privacy with synthetic staging before hosted sign-in. |
+| FP-056 | Defect / open | Reproduce: sign in, choose **Sign out**, then choose **Sign in** in the same browser. Auth0 reuses its own session and signs the previous user back in without a password ([0057](implementation/0057-auth0-pilot-identity.md)). On a shared computer, the next person gets the previous person's workspace. | Sign-out also ends the provider session (Auth0 `end_session_endpoint`). Close with a test that a later sign-in prompts for credentials. |
+| FP-057 | Usability gap / open | The workspace does not show which account is signed in. During the 0057 isolation check, the owner could not tell from the page which test user was active. | Show the signed-in account, then verify it in Chromium. |
+| FP-043 | Railway staging verification gap | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). | Verify private reachability and teardown. |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | Verify sleep, first authenticated request latency, and combined app and database usage in Railway staging. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.

@@ -1,8 +1,13 @@
 # Session handoff
 
+[0057](implementation/0057-auth0-pilot-identity.md) connects the Railway pilot
+to the `flowpilot-pilot` Auth0 tenant. Live sign-in, two-account isolation, and
+callback log privacy are verified. Next: FP-056 (sign-out keeps the Auth0
+session) and FP-057 (show the signed-in account).
+
 [0056](implementation/0056-bounded-sign-in-starts.md) caps anonymous sign-in
 starts per deployment before live identity is enabled. Railway synthetic
-staging is deployed; the Auth0 compatibility check is pending with the owner.
+staging is deployed.
 
 [0055](implementation/0055-review-private-note-as-task.md) lets an author
 review a private note version as a task suggestion in Private inbox. Apply
