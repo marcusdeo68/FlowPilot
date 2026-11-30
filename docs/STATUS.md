@@ -14,7 +14,12 @@ verification for each revision. Update this file when an item's state changes.
   formatting, Pyright, package build, JavaScript checks, and Worker tests
   passed. During building, one new Chromium assertion matched both the
   evidence summary and excerpt of a short note; it now checks each field and
-  the exact evidence response. Independent audit and exact-revision CI follow.
+  the exact evidence response. The independent audit of `f4db338` repeated
+  every check (387 passed, zero skips) and the Linux image rehearsal before
+  and after migration, with no blocking findings. Low-severity notes: a
+  concurrent note edit during a suggestion relies on the shared row lock
+  without its own test, and a manual source may reuse a `note:` reference
+  label privately. Exact-revision CI is recorded in the PR.
 - [0054](implementation/0054-open-saved-task.md) connects an accepted inbox
   suggestion to its current task by ID. The workspace preview follows this
   shortcut from acceptance through reading the task's source evidence. Five
