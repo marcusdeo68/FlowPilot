@@ -834,3 +834,20 @@ def test_sign_in_pages_set_mobile_viewport_and_keep_csp(token_tools):
                 )
     finally:
         engine.dispose()
+
+
+@pytest.mark.postgres
+def test_unavailable_sign_in_storage_shows_the_unavailable_page(login_client, monkeypatch):
+    client, calls, _, _, engine = login_client
+    from flowpilot_api.login_transactions import LoginStorageUnavailable, LoginTransactions
+
+    def unavailable(self):
+        raise LoginStorageUnavailable
+
+    monkeypatch.setattr(LoginTransactions, "begin", unavailable)
+    page = client.post(LOGIN_PATH, headers={"Origin": ORIGIN}, follow_redirects=False)
+    assert page.status_code == 503
+    assert "Sign-in unavailable" in page.text and "location" not in page.headers
+    assert page.headers["cache-control"] == "no-store"
+    assert "default-src 'none'" in page.headers["content-security-policy"]
+    assert client.cookies.get(PENDING_COOKIE) is None and calls == []

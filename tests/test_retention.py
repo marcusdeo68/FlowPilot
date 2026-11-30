@@ -218,3 +218,23 @@ def test_auth_retention_migration_roundtrip(pg):
             ).scalar()
             is not None
         )
+
+
+def test_sql_failure_inside_purge_savepoint_keeps_sign_in_working(pg, token_tools, monkeypatch):
+    engine, _ = pg
+    logins = service(engine, token_tools, client_id="synthetic-client")
+
+    def failing(connection, **kwargs):
+        connection.execute(text("SELECT 1/0"))
+
+    monkeypatch.setattr(login_transactions, "purge_expired", failing)
+    logins.begin()
+    logins.begin()
+    assert len(_ids(engine, "login_transactions")) == 2
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("SELECT pg_try_advisory_lock(:key)"), {"key": login_transactions._START_LOCK}
+        ).scalar_one()
+        connection.execute(
+            text("SELECT pg_advisory_unlock(:key)"), {"key": login_transactions._START_LOCK}
+        )

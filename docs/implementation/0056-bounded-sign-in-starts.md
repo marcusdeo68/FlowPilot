@@ -8,8 +8,9 @@ shows “Sign-in is busy. Try again in a few minutes.” instead of redirecting.
 
 ## Example
 
-With the default limit of 60, the 61st start within an hour returns HTTP 429
-with `Retry-After: 300`. No transaction, audit row, or pending cookie is
+With the default limit of 60, the 61st start within an hour returns HTTP 429.
+Its `Retry-After` was a fixed 300 here; [0063](0063-sign-in-retention.md) now gives
+the seconds until the window reopens. No transaction, audit row, or pending cookie is
 created, and the browser stays on FlowPilot. A friend who already reached the
 provider can still return and finish signing in, and existing sessions keep
 working.

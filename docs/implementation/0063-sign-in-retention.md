@@ -28,8 +28,9 @@ passed.
    - The database checks retention itself, so even a buggy query cannot remove
      recent records.
 2. **The purge.** `retention.purge_expired` selects a bounded batch of records
-   past retention, deletes their audit rows, then deletes the records. Two new
-   indexes on `expires_at` keep this cheap.
+   past retention, deletes their audit rows, then deletes the records. An index
+   on login `expires_at` bounds the login scan. Retention keeps the session table
+   small, so its scan stays cheap.
 3. **Automatic runs.** Every **Sign in** start runs a 25-row batch inside a
    savepoint, under the existing start lock. A purge failure never blocks
    signing in.
@@ -37,8 +38,8 @@ passed.
    `python -m flowpilot_api.purge_expired` purges everything past retention in
    batches. It prints only counts.
 5. **The 0056 fixes.**
-   - The start lock wait has `lock_timeout = 5s`. A stuck holder now gives
-     "Sign-in unavailable" instead of hanging.
+   - The start lock wait has `lock_timeout = 5s`. A stuck holder now shows the
+     "Sign-in unavailable" page (503) instead of hanging.
    - The busy page's `Retry-After` is now the number of seconds until the
      oldest counted start leaves the one-hour window, instead of a fixed 300.
 

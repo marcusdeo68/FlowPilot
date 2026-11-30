@@ -25,7 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         totals = purge_all(engine)
     except SQLAlchemyError:
-        print("Could not purge: the database is unavailable.", file=sys.stderr)
+        print(
+            "Could not purge. Check that the database is reachable and migrated, then retry.",
+            file=sys.stderr,
+        )
         return 1
     finally:
         engine.dispose()

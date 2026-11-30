@@ -9,12 +9,14 @@ from sqlalchemy import Connection, Engine, text
 
 BATCH = 100
 
+# statement_timestamp() is stable, so the index bounds the scan. The trigger
+# uses the later clock_timestamp(), so every selected row also passes it.
 _OLD_LOGINS = """SELECT id FROM login_transactions
-    WHERE expires_at < clock_timestamp() - interval '7 days'
+    WHERE expires_at < statement_timestamp() - interval '7 days'
     ORDER BY expires_at LIMIT :batch"""
 _OLD_SESSIONS = """SELECT id FROM browser_sessions
     WHERE LEAST(COALESCE(revoked_at, 'infinity'::timestamptz), to_timestamp(expires_at))
-          < clock_timestamp() - interval '30 days'
+          < statement_timestamp() - interval '30 days'
     ORDER BY expires_at LIMIT :batch"""
 
 
@@ -22,25 +24,26 @@ def purge_expired(connection: Connection, *, batch: int = BATCH) -> dict[str, in
     """Delete up to ``batch`` old login transactions and sessions, with their audit."""
     if not 1 <= batch <= 10_000:
         raise ValueError("Batch must be between 1 and 10000")
+    deleted_logins = deleted_sessions = 0
     logins = connection.execute(text(_OLD_LOGINS), {"batch": batch}).scalars().all()
     if logins:
         connection.execute(
             text("DELETE FROM login_transaction_audit WHERE transaction_id = ANY(:ids)"),
             {"ids": logins},
         )
-        connection.execute(
+        deleted_logins = connection.execute(
             text("DELETE FROM login_transactions WHERE id = ANY(:ids)"), {"ids": logins}
-        )
+        ).rowcount
     sessions = connection.execute(text(_OLD_SESSIONS), {"batch": batch}).scalars().all()
     if sessions:
         connection.execute(
             text("DELETE FROM browser_session_audit WHERE session_id = ANY(:ids)"),
             {"ids": sessions},
         )
-        connection.execute(
+        deleted_sessions = connection.execute(
             text("DELETE FROM browser_sessions WHERE id = ANY(:ids)"), {"ids": sessions}
-        )
-    return {"login_transactions": len(logins), "browser_sessions": len(sessions)}
+        ).rowcount
+    return {"login_transactions": deleted_logins, "browser_sessions": deleted_sessions}
 
 
 def purge_all(engine: Engine, *, batch: int = 1000) -> dict[str, int]:
