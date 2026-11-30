@@ -6,11 +6,14 @@ The database trigger from migration 0016 refuses to delete anything younger.
 """
 
 from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import IntegrityError
 
 BATCH = 100
 
-# statement_timestamp() is stable, so the index bounds the scan. The trigger
-# uses the later clock_timestamp(), so every selected row also passes it.
+# statement_timestamp() is stable, so the expires_at index bounds the login
+# scan. The session filter cannot use an index; retention keeps that table
+# small. The trigger uses the later clock_timestamp(), so every selected row
+# also passes it.
 _OLD_LOGINS = """SELECT id FROM login_transactions
     WHERE expires_at < statement_timestamp() - interval '7 days'
     ORDER BY expires_at LIMIT :batch"""
@@ -50,8 +53,14 @@ def purge_all(engine: Engine, *, batch: int = 1000) -> dict[str, int]:
     """Operator helper: purge in batches until nothing past retention remains."""
     totals = {"login_transactions": 0, "browser_sessions": 0}
     while True:
-        with engine.begin() as connection:
-            deleted = purge_expired(connection, batch=batch)
+        try:
+            with engine.begin() as connection:
+                deleted = purge_expired(connection, batch=batch)
+        except IntegrityError:
+            # A sign-out raced this batch and added audit to an old session;
+            # the batch rolled back, so retry once with fresh rows.
+            with engine.begin() as connection:
+                deleted = purge_expired(connection, batch=batch)
         for key, value in deleted.items():
             totals[key] += value
         if not any(deleted.values()):

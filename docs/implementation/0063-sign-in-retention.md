@@ -82,6 +82,12 @@ The existing busy-page HTTP and Chromium tests now check the computed
 - **Cleanup needs activity.** Cleanup only happens when someone starts a
   sign-in or the operator runs the command.
 - **Backups.** Backups may keep deleted records until they expire.
+- **The guard trusts parent timestamps.** Code that can update a login's
+  `expires_at` or a session's `revoked_at` could backdate it and then delete its
+  audit. The app never does this. Like the other guards, this one protects
+  against mistakes, not against someone holding the database role.
+- **Sign-out race.** A sign-out that races a purge rolls that batch back. Sign-in
+  ignores it, and the operator command retries once.
 
 ## Next increment
 

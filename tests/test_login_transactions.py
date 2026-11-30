@@ -178,7 +178,8 @@ def test_expiry_is_rechecked_after_waiting_for_row_lock(pg, token_tools):
         with engine.begin() as blocker:
             blocker.execute(text("SELECT id FROM login_transactions FOR UPDATE")).all()
             future = pool.submit(logins.consume, pending.state, pending.verifier)
-            deadline = time.monotonic() + 5
+            # Below the row's 2-second expiry, so the waiter is seen while it is valid.
+            deadline = time.monotonic() + 1.5
             with engine.connect() as observer:
                 while True:
                     waiting = observer.execute(

@@ -12,7 +12,10 @@ verification for each revision. Update this file when an item's state changes.
   and with `python -m flowpilot_api.purge_expired`. It also fixes the 0056 lows:
   `lock_timeout` and an accurate `Retry-After`. Builder: 88 retention, login,
   and transaction tests plus the busy-page Chromium test passed, with Ruff
-  clean.
+  clean. The first audit found the unavailable page missing on a lock
+  timeout, and a flaky CI test (FP-059); both were fixed. Re-audit of `54c6c44`:
+  483 passed, zero skips, all 7 CI jobs green, the flaky test green in 15 of 15
+  repeats, and no medium or high findings. Its lows were fixed or documented.
 
 - [0062b](implementation/0062b-delete-workspace.md) lets the only active owner delete a workspace
   after typing its name. Migration `0015_workspace_erasure` adds the workspace
