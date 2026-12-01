@@ -454,3 +454,19 @@ Which assertion fails, and what would a pilot user see? Explain why a named
 table built for another. Then read `WorkService.change_status`: why does
 reopening a task whose next occurrence exists clear its repeat rule instead of
 keeping it? See [0066](implementation/0066-reopen-finished-tasks.md).
+
+## Half-open windows across daylight saving
+
+A local week is not always 7 × 24 hours. In New York the week of Sunday
+2030-11-03 lasts 7 days and 1 hour, because clocks fall back that night. In a
+browser console with the time zone set to `America/New_York`, compare
+`new Date(2030, 10, 3 + 7)` with
+`new Date(new Date(2030, 10, 3).getTime() + 7 * 24 * 3600 * 1000)`. Which is
+local midnight, and which is 23:00 on Saturday? Then evaluate
+`new Date("2026-11-30").getDate()` with the zone set to `America/Los_Angeles`:
+why is it 29? Read `workspace-week.js` (`addDays`, `fromKey`) and explain why it
+builds days from date parts and compares due dates as strings. Finally run
+`tests/test_work_week.py::test_week_events_overlap_the_half_open_window`: why
+does `starts_at < window_end AND ends_at > window_start` include an ongoing
+event but exclude one that ends exactly at `window_start`? See
+[0067](implementation/0067-week-agenda.md).

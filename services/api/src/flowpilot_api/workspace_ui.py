@@ -89,6 +89,10 @@ def workspace_ui(
     def feedback_script():
         return FileResponse(ASSETS / "workspace-feedback.js", media_type="text/javascript")
 
+    @router.get(WORKSPACE_URL + "-week.js", include_in_schema=False)
+    def week_script():
+        return FileResponse(ASSETS / "workspace-week.js", media_type="text/javascript")
+
     @router.get(WORKSPACE_URL + ".css", include_in_schema=False)
     def styles():
         return FileResponse(ASSETS / "workspace.css", media_type="text/css")

@@ -1,10 +1,28 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-11-30. This file records implementation evidence, known issues, and
+Updated: 2026-12-01. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0067](implementation/0067-week-agenda.md) adds a week agenda to Schedule.
+  **Show schedule as** offers **List** (the default, unchanged) and **Week**:
+  seven local days from the language's first day of the week, each with its
+  overlapping scheduled events (in the viewer's time zone, with "From …,
+  continues", "Until …", or "All day (continues)") and its unfinished due
+  tasks (Overdue, status, priority, repeat, and checklist cues). Titles open the
+  item as **Saved task** or **Saved event**. The browser computes the week and
+  sends the first local date plus the UTC instants of local midnight on day 1
+  and day 8 to the new read-only `GET /work-week`; the server filters dates and
+  a half-open instant window and never sees a time zone (decision 0033). No
+  migration. Builder: the new API and Chromium suites, the affected existing
+  PostgreSQL and Chromium suites (unedited), Ruff, Pyright, and `node --check`
+  passed locally; the independent audit is pending. Known limits: the first
+  day follows the language tag, not the region; the view does not refresh by
+  itself at midnight or on a zone change; rows are read-only; each list stops
+  at 100 items (the page says which days may be incomplete); and tasks and
+  events are read in separate snapshots.
 
 - [0066](implementation/0066-reopen-finished-tasks.md) reopens finished tasks.
   A completed or canceled task moves back to open with **Reopen task**, and

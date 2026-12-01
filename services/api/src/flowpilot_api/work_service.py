@@ -5,7 +5,7 @@ No request is permitted to assert its own issuer/subject or role.
 """
 
 from dataclasses import dataclass, field, fields
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -126,6 +126,16 @@ class DueTasks:
 class UpcomingEvents:
     items: list[StoredWork]
     has_more: bool
+
+
+@dataclass(frozen=True)
+class WeekAgenda:
+    """Unfinished tasks due in a local week, and scheduled events overlapping it (0067)."""
+
+    tasks: list[StoredWork]
+    events: list[StoredWork]
+    more_tasks: bool
+    more_events: bool
 
 
 @dataclass(frozen=True)
@@ -626,6 +636,70 @@ class WorkService:
             )
             items = [_stored(row) for row in rows[:limit]]
             return WorkPage(items, items[-1].id if len(rows) > limit else None)
+
+    def list_week(
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        *,
+        start_date: date,
+        window_start: datetime,
+        window_end: datetime,
+        limit: int = 100,
+    ) -> WeekAgenda:
+        """Read one local week. The browser supplies the local dates and the instant window.
+
+        Tasks match the seven calendar days from ``start_date``. Events match the half-open
+        window: they start before ``window_end`` and end after ``window_start``. The server
+        never needs the viewer's time zone. The two reads use separate statement snapshots.
+        """
+        if not 1 <= limit <= 100:
+            raise ValueError("Limit must be between 1 and 100")
+        if window_start.utcoffset() is None or window_end.utcoffset() is None:
+            raise ValueError("Week window times need a UTC offset")
+        if window_end <= window_start:
+            raise ValueError("The week window must end after it starts")
+        last_day = start_date + timedelta(days=6)
+        with self.engine.begin() as connection:
+            member = self._member(connection, principal, workspace_id)
+            params = {"workspace": workspace_id, "user": member.user_id, "limit": limit + 1}
+            tasks = (
+                connection.execute(
+                    text("""SELECT * FROM work_items WHERE workspace_id = :workspace
+                        AND (visibility = 'workspace' OR creator_id = :user)
+                        AND kind = 'task' AND status IN :unfinished
+                        AND due_date BETWEEN :first_day AND :last_day
+                        ORDER BY due_date ASC, created_at DESC, id DESC LIMIT :limit""").bindparams(
+                        bindparam("unfinished", expanding=True)
+                    ),
+                    {
+                        **params,
+                        "unfinished": UNFINISHED_TASK_STATUSES,
+                        "first_day": start_date,
+                        "last_day": last_day,
+                    },
+                )
+                .mappings()
+                .all()
+            )
+            events = (
+                connection.execute(
+                    text("""SELECT * FROM work_items WHERE workspace_id = :workspace
+                        AND (visibility = 'workspace' OR creator_id = :user)
+                        AND kind = 'event' AND status = 'scheduled'
+                        AND starts_at < :window_end AND ends_at > :window_start
+                        ORDER BY starts_at ASC, id ASC LIMIT :limit"""),
+                    {**params, "window_start": window_start, "window_end": window_end},
+                )
+                .mappings()
+                .all()
+            )
+            return WeekAgenda(
+                [_stored(row) for row in tasks[:limit]],
+                [_stored(row) for row in events[:limit]],
+                len(tasks) > limit,
+                len(events) > limit,
+            )
 
     def reminder_candidates(
         self,
