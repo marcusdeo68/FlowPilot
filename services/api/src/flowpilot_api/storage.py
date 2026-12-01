@@ -6,7 +6,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool, QueuePool
 
-SCHEMA_REVISION = "0016_auth_retention"
+SCHEMA_REVISION = "0017_task_checklists"
 
 
 def create_database_engine(url: str | None = None) -> Engine:

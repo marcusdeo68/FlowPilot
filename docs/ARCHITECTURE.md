@@ -31,7 +31,9 @@ connections, action proposals, approvals, and executions remain future records.
 Every tenant-owned record needs a workspace key and server-enforced
 authorization. Workspace projects group tasks through a workspace-qualified
 foreign key. [0038](implementation/0038-workspace-projects.md) describes
-assignment and sharing. The signed-in workspace has an opt-in HTTPS mode and
+assignment and sharing. Task checklist steps live in `task_checklist_steps`,
+keyed to their task, and the task row carries recomputed progress counts
+([0064a](implementation/0064a-task-checklists.md)). The signed-in workspace has an opt-in HTTPS mode and
 deployable Linux image. The Railway pilot signs in through Auth0
 ([0057](implementation/0057-auth0-pilot-identity.md)). See [0031](implementation/0031-hosted-workspace.md).
 

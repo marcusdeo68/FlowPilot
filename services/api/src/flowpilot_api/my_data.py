@@ -20,6 +20,7 @@ from flowpilot_api.work_service import Principal, StoredWork, _stored
 ROW_LIMIT = 1000
 EVIDENCE_LIMIT = 2000
 HISTORY_LIMIT = 10000
+CHECKLIST_LIMIT = 50 * ROW_LIMIT
 _WORK = TypeAdapter(StoredWork)
 
 
@@ -130,6 +131,17 @@ class MyDataService:
             params | {"ids": visible_ids},
             HISTORY_LIMIT,
         )
+        checklist_rows = _bounded(
+            connection,
+            """SELECT work_id, text, done FROM task_checklist_steps
+            WHERE workspace_id=:ws AND work_id = ANY(:ids) ORDER BY work_id, position""",
+            params | {"ids": visible_ids},
+            CHECKLIST_LIMIT,
+        )
+        checklists: dict[UUID, list[dict]] = {}
+        for item in checklist_rows:
+            work_id = item.pop("work_id")
+            checklists.setdefault(work_id, []).append(item)
         evidence: dict[UUID, list[dict]] = {}
         for item in evidence_rows:
             projected = visible_evidence(
@@ -154,6 +166,7 @@ class MyDataService:
                 | {
                     "evidence": evidence.get(stored.id, []),
                     "history": history.get(stored.id, []),
+                    "checklist": checklists.get(stored.id, []),
                 }
             )
         sources = _bounded(

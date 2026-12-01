@@ -181,6 +181,12 @@ a fresh review. Sharing publishes the canonical fields and history to the
 workspace and retains the separate source and evidence authorization rules.
 See [0030](implementation/0030-workspace-sharing.md).
 
+The review also lists the task's checklist steps, and any checklist change
+bumps the version, so an older review cannot share newer steps. Checking a
+step follows the status rule (any owner or member who can see the task); only
+the creator adds, renames, or deletes steps. See
+[0064a](implementation/0064a-task-checklists.md).
+
 ## Reminder privacy
 
 Popup reminders must respect the viewer's source/work visibility. Permission to

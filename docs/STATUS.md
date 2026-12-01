@@ -6,6 +6,25 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0064a](implementation/0064a-task-checklists.md) adds task checklists: up to
+  50 ordered steps per task, with **Checklist done/total** progress in every
+  task list. The creator adds, renames, and deletes steps; any owner or member
+  who can see the task checks them. Each change bumps the task version and
+  appends a metadata-only `checklist_changed` event. Migration
+  `0017_task_checklists` adds the step table and counts; its downgrade is
+  refused while steps or their history exist. Export includes steps, leave
+  removes them from private tasks only, and workspace delete removes them all.
+  Builder: the plan's affected PostgreSQL and Chromium suites passed, with
+  Ruff, Pyright, and `node --check` clean. The first audit withheld sign-off:
+  a checklist tick during a pending status change could lock the work list
+  until reload (FP-060, medium), plus three lows (controls enabled while the editor or
+  a status change was pending, the panel not refreshing the row's version, and
+  a missing history-only downgrade test). All four are fixed with regression
+  tests. A fresh re-audit of `35aefc2` signed off (515 passed locally, CI
+  green). Of its two lows, an older panel load replacing a newer write's steps
+  is fixed; a draft rename is still discarded if another step is ticked or the
+  task status changes first.
+
 - Launch operations, 2026-11-30 ([checklist](PILOT_CHECKLIST.md)):
   - `FLOWPILOT_SESSION_HOURS=12` is set and deployed. PostgreSQL is 13 or
     later, because migrations 0014–0016 applied.
@@ -494,6 +513,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-060 | A checklist tick sent while a task status change was pending could leave the work list locked (New task, row buttons, and navigation disabled, no message) until reload, because a write whose row was replaced never released its pending state. Checklist controls are now disabled while a status change, the task editor, or a dialog is pending; status changes wait for checklist writes; and every write releases its state, asking for a refresh if its row was replaced. Found by the 0064a audit before merge. | [0064a](implementation/0064a-task-checklists.md): `test_status_change_disables_checklist_and_releases_the_list` and `test_checklist_write_for_a_replaced_row_still_releases_the_list` fail on the first 0064a revision and pass now. |
 | FP-059 | The row-lock wait test polled `pg_stat_activity` inside one transaction, which returns a fixed snapshot, so CI could miss a waiter that arrived after the first poll. It now ends the transaction between polls. | Found when CI failed on `3171b98`. `test_expiry_is_rechecked_after_waiting_for_row_lock` now refreshes the snapshot. |
 | FP-058 | Sessions last a configured 1 to 12 hours instead of ending with the 15-minute access token. Previously every friend was signed out every 15 minutes and lost open drafts. | [0059](implementation/0059-all-day-sign-in.md): Chromium reproduces the expiry with a 3-second token and shows that a configured session outlives it. HTTP and PostgreSQL tests cover the fixed expiry, live authorization, and revocation. |
 | FP-057 | Show the verified subject as "Signed in as …" in the workspace header. Previously the owner could not tell which test user was active. | [0058](implementation/0058-provider-sign-out-and-account.md): HTTP and Chromium tests, including a hostile subject rendered literally; live check with two Auth0 users. |

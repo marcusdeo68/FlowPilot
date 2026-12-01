@@ -403,3 +403,12 @@ advisory lock line removed in a scratch copy. Why can more starts than the
 limit succeed? Explain why an advisory lock fits here when there is no row to
 lock, and why rejected starts are not audited. See
 [0056](implementation/0056-bounded-sign-in-starts.md).
+
+## Recompute, don't increment
+
+In a scratch copy of `checklists.py`, change the UPDATE to
+`checklist_done = checklist_done + 1` for a check and run
+`tests/test_task_checklists.py`. Which test fails, and what happens to the
+count when someone unchecks a step or deletes a checked one? Explain why recomputing the counts from the
+step rows inside the locked UPDATE cannot drift, and what the CHECK constraint
+on `work_items` adds. See [0064a](implementation/0064a-task-checklists.md).
