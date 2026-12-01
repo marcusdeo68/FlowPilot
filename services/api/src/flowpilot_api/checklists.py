@@ -19,7 +19,7 @@ from sqlalchemy import Connection, text
 
 from flowpilot_api.access import AccessDenied, Membership
 from flowpilot_api.repository import InvalidTransition, VersionConflict
-from flowpilot_api.work import TASK_TRANSITIONS, Task
+from flowpilot_api.work import UNFINISHED_TASK_STATUSES, Task
 from flowpilot_api.work_service import Principal, StoredWork, WorkNotFound, WorkService, _stored
 
 MAX_STEPS = 50
@@ -139,7 +139,7 @@ class ChecklistService:
                 raise AccessDenied
             if current.version != expected_version:
                 raise VersionConflict
-            if current.data.status not in TASK_TRANSITIONS:
+            if current.data.status not in UNFINISHED_TASK_STATUSES:
                 raise InvalidTransition("Finished tasks cannot change their checklist")
             if not change(connection, member, current):
                 return TaskChecklist(current, self._steps(connection, workspace_id, work_id))

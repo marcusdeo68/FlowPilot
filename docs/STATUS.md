@@ -6,6 +6,21 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0066](implementation/0066-reopen-finished-tasks.md) reopens finished tasks.
+  A completed or canceled task moves back to open with **Reopen task**, and
+  **Undo completion** reopens the task just completed, even after its row left
+  Today, Due tasks, or a status filter. Reopening follows the status-change
+  rule. Reopening a repeating task whose next occurrence exists clears its rule
+  in the same version (`details_changed`), so the series stays on that
+  occurrence and a second completion creates nothing; a new rule on such a task
+  is 409. A new `UNFINISHED_TASK_STATUSES` keeps finished tasks out of Today,
+  Due tasks, deadlines, and reminders, and keeps their checklists read-only.
+  No migration, no export change. Builder: the affected PostgreSQL and Chromium
+  suites, the new reopen suites, Ruff, Pyright, and `node --check` passed
+  locally; the independent audit is pending. Known limits: completing still
+  needs **Start task** first, and Undo covers only the latest completion on the
+  page.
+
 - [0065](implementation/0065-pilot-feedback.md) adds in-app pilot feedback. A
   **Feedback** button in the header (also on first run, with no workspace)
   opens a panel to send a bug, idea, or other message of up to 2,000

@@ -85,7 +85,12 @@ The endpoint requires active write membership and the existing API write scopes.
 It returns the updated stored work or 409 for a stale version. See
 [increment 0018](implementation/0018-manual-task-editing.md).
 
-A transition body is `{"target":"active","expected_version":1}`. Sharing uses
+A transition body is `{"target":"active","expected_version":1}`. Task moves:
+open to active or canceled; active to completed, blocked, or canceled; blocked
+to active or canceled; and completed or canceled to open (reopen, from
+[0066](implementation/0066-reopen-finished-tasks.md)). Any other task move,
+including open to completed, returns 409. A scheduled event can only be
+canceled; commitments keep their own state rules. Sharing uses
 `{"expected_version":1}`. Linking evidence uses `source_id`, `visibility`
 (`private`, `summary_shared`, or `excerpt_shared`), and `expected_version`.
 Writes return the resulting record and incremented version. Source creation returns
@@ -140,6 +145,15 @@ project, visibility, creator, owner, rule, and checklist steps (unchecked), but
 not evidence. A repeated or racing completion returns 409 and never creates a
 second occurrence. The share preview's `item.repeat` shows the rule. See
 [0064b](implementation/0064b-recurring-tasks.md).
+
+Reopening (`"target":"open"`) a completed task whose next occurrence already
+exists also clears its `repeat` in the same version and appends
+`details_changed`; the next occurrence keeps the rule, so completing the
+reopened task again returns `next_occurrence: null`. A reopened canceled task
+has no next occurrence and keeps its rule. On a task whose next occurrence
+exists, setting a new or changed rule returns 409 `This task already created
+its next occurrence. Change the repeat rule on that task.`; `repeat: null` and
+other edits still work. See [0066](implementation/0066-reopen-finished-tasks.md).
 
 ## Workspace onboarding and administration (increment 0008)
 

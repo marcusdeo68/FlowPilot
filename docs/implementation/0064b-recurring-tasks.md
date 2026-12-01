@@ -108,8 +108,10 @@ next is due 2027-03-31: the rule remembers the 31st.
   that creator; nobody can then change its rule or checklist steps.
 - **No catch-up and no end date.** The series ends only when it is canceled or
   the rule is stopped.
-- **Completed tasks are not reopened.** Each completion creates at most one
-  successor.
+- **Each completion creates at most one successor.** Reopening finished tasks
+  came later, in [0066](0066-reopen-finished-tasks.md): reopening a task whose
+  next occurrence exists clears its rule, so the series stays on that
+  occurrence.
 
 ## Next increment
 

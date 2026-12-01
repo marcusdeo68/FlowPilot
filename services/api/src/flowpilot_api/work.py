@@ -75,6 +75,10 @@ class InvalidRepeat(ValueError):
     """A repeat rule needs a task with a due date."""
 
 
+class SeriesContinued(ValueError):
+    """This task already created its next occurrence; change the rule on that task."""
+
+
 class TaskDetails(WorkDetails):
     """Complete editable fields. Send null explicitly to clear a field."""
 
@@ -189,7 +193,15 @@ TASK_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "open": ("active", "canceled"),
     "active": ("completed", "blocked", "canceled"),
     "blocked": ("active", "canceled"),
+    # Finished tasks can be reopened (0066). A reopened task is always open.
+    "completed": ("open",),
+    "canceled": ("open",),
 }
+
+# Tasks that still need doing: listed in Due, Today and reminders, with editable
+# checklists. Use this, not the TASK_TRANSITIONS keys, which include the finished
+# statuses because those can be reopened.
+UNFINISHED_TASK_STATUSES: tuple[str, ...] = ("open", "active", "blocked")
 
 
 def can_change_work_status(item: Commitment | Task | Event, target: str) -> bool:

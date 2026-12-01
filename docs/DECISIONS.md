@@ -1,5 +1,18 @@
 # Architecture decisions
 
+## 0032 - Finished tasks reopen to open; reopening a continued occurrence detaches its rule
+
+A completed or canceled task can move to open, under the same rule as other
+status changes (any owner or member who can see it). It never returns to its
+earlier status. If a repeating task's next occurrence already exists, reopening
+it clears its rule in the same versioned UPDATE and records `details_changed`,
+so the series continues only on that occurrence and completing the reopened
+task again creates nothing. Keeping the rule was rejected: a second completion
+would need a second successor, which the unique predecessor link refuses.
+"Still needs doing" is now the explicit `UNFINISHED_TASK_STATUSES`, not the
+statuses that have a move. See
+[0066](implementation/0066-reopen-finished-tasks.md).
+
 ## 0031 - Pilot feedback belongs to the account; the operator reads it from the command line
 
 Feedback rows are owned by the signed-in user, not a workspace, and store no

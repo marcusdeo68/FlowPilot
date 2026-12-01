@@ -212,6 +212,10 @@ creator, owner, and visibility, so a private series stays private even when
 another member completes a shared one. The series link is never returned by the
 API or the export. See [0064b](implementation/0064b-recurring-tasks.md).
 
+Reopening a completed or canceled task follows the status-change rule: any
+owner or member who can see the task, never observers or read-only sessions.
+See [0066](implementation/0066-reopen-finished-tasks.md).
+
 ## Reminder privacy
 
 Popup reminders must respect the viewer's source/work visibility. Permission to
