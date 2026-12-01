@@ -24,8 +24,9 @@ event by Alex, with no step text.
 1. **Storage.** Migration `0017_task_checklists` adds the
    `task_checklist_steps` table (workspace, task, ID, position, text, done) and
    two counts on `work_items`: `checklist_total` and `checklist_done`.
-   - A CHECK keeps the counts within 0–50, keeps done within total, and allows
-     steps only on tasks.
+   - A CHECK keeps the counts within 0–50, keeps done within total, and keeps
+     the counts at zero on items that are not tasks. The step table has no kind
+     rule of its own; the service only adds steps to tasks.
    - The step text has its own CHECK: 1–200 characters after trimming.
    - Steps reference their task by `(workspace_id, work_id)`, with no cascade,
      so every delete path removes steps explicitly.

@@ -20,7 +20,10 @@ verification for each revision. Update this file when an item's state changes.
   until reload (FP-060, medium), plus three lows (controls enabled while the editor or
   a status change was pending, the panel not refreshing the row's version, and
   a missing history-only downgrade test). All four are fixed with regression
-  tests; re-audit pending.
+  tests. A fresh re-audit of `35aefc2` signed off (515 passed locally, CI
+  green). Of its two lows, an older panel load replacing a newer write's steps
+  is fixed; a draft rename is still discarded if another step is ticked or the
+  task status changes first.
 
 - Launch operations, 2026-11-30 ([checklist](PILOT_CHECKLIST.md)):
   - `FLOWPILOT_SESSION_HOURS=12` is set and deployed. PostgreSQL is 13 or

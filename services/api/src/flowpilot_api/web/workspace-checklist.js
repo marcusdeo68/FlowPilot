@@ -311,6 +311,9 @@ function createWorkspaceChecklist({
       try {
         const result = await request(path + "/work/" + encodeURIComponent(item.id) + "/checklist");
         if (current !== loadVersion || !row.isConnected || panel.hidden) return;
+        // A write that finished while this load was in flight already showed
+        // newer steps; an older snapshot must not replace them.
+        if (result.task.version < item.version) return;
         steps = result.steps;
         if (result.task.version !== item.version && !onlyChecklistChanged(result.task)) {
           // Other fields changed too; adopting the version would let the row's
