@@ -48,6 +48,9 @@ const deadlineFilter = document.querySelector("#schedule-deadline-filter");
 const deadlineFromDate = document.querySelector("#deadline-from-date");
 const openDueTasks = document.querySelector("#open-due-tasks");
 const scheduleEventsHeading = document.querySelector("#schedule-events-heading");
+const scheduleLayoutGroup = document.querySelector("#schedule-layout");
+const scheduleListButton = document.querySelector("#schedule-list");
+const scheduleWeekButton = document.querySelector("#schedule-week-toggle");
 const reviewsStatus = document.querySelector("#today-reviews-status");
 const reviewItems = document.querySelector("#today-review-items");
 const retryReviews = document.querySelector("#retry-today-reviews");
@@ -120,6 +123,8 @@ let taskUpdate;
 // The last completion, so "Undo completion" can reopen it: { workspace, id, version, hadRepeat }.
 let undoState;
 let workspaceView = "work";
+// Schedule's layout (0067): "list" or "week". Kept for this tab only; reset on sign-out.
+let scheduleLayout = "list";
 let inboxSaving = false;
 let notesBusy = false;
 let accessSaving = false;
@@ -172,6 +177,24 @@ const events = createWorkspaceEvents({
 });
 
 const reminders = createWorkspaceReminders({ request, expired, localDate });
+
+const week = createWorkspaceWeek({
+  request,
+  expired,
+  context() {
+    // Not gated on workspaceSelectionBusy: loadWorkspaces renders the new selection while busy.
+    if (!session || !select.value || !isWeekView()) return;
+    return "workspaces/" + encodeURIComponent(select.value);
+  },
+  denied: clearDeniedFocus,
+  openItem: openSavedItem,
+  openDueFrom(date) {
+    dueFilterDate = dueFromDate.value = date;
+    workView.value = "due";
+    loadWorkView();
+    workView.focus();
+  },
+});
 
 const sharing = createWorkspaceSharing({
   request,
@@ -352,6 +375,8 @@ function clearSession() {
   pilotFeedback.clear();
   clearTodayLists();
   clearScheduleDeadlines();
+  week.clear();
+  scheduleLayout = "list";
   workspaceView = "work";
   resetWorkFilters();
   syncWorkspaceNavigation();
@@ -418,6 +443,7 @@ function loadSelectedWorkspaceView(review) {
   data.clear();
   clearTodayLists();
   clearScheduleDeadlines();
+  week.clear();
   if (workspaceView === "data") {
     clearWork();
     if (session && select.value) data.show(select.value, session.csrf_token, session.can_write);
@@ -471,9 +497,12 @@ function syncWorkControls() {
   workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || checklistPending
     || !select.value;
   const savedTask = workView.value === "saved-task";
-  retryWork.textContent = savedTask ? "Retry saved task" : "Retry work list";
+  retryWork.textContent = savedTask ? "Retry " + savedItemNoun() : "Retry work list";
   workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView() || savedTask;
-  scheduleEventsHeading.hidden = !isScheduleView();
+  scheduleEventsHeading.hidden = !isScheduleView() || isWeekView();
+  scheduleLayoutGroup.hidden = !isScheduleView();
+  scheduleListButton.setAttribute("aria-pressed", String(scheduleLayout === "list"));
+  scheduleWeekButton.setAttribute("aria-pressed", String(scheduleLayout === "week"));
   workSearchTitle.disabled = submitWorkSearch.disabled = clearWorkSearch.disabled =
     workView.disabled || workspaceSelectionBusy;
   dueDateFilter.hidden = workspaceView !== "work" || workView.value !== "due";
@@ -497,6 +526,8 @@ function syncWorkControls() {
   reviewInInbox.disabled = showInbox.disabled;
   for (const button of reviewItems.querySelectorAll("button")) button.disabled = navigationLocked;
   openEvents.disabled = openSchedule.disabled = navigationLocked;
+  scheduleListButton.disabled = scheduleWeekButton.disabled = navigationLocked;
+  week.sync(navigationLocked);
   openDueTasks.disabled = navigationLocked || workspaceSelectionBusy;
   openBlockedTasks.disabled = navigationLocked || workspaceSelectionBusy;
   newTask.disabled = Boolean(taskUpdate) || checklist.blocked() || editorOpen || projectSaving
@@ -816,6 +847,10 @@ function isScheduleView() {
   return workspaceView === "work" && workView.value === "schedule";
 }
 
+function isWeekView() {
+  return isScheduleView() && scheduleLayout === "week";
+}
+
 function supportsTaskStatus() {
   return workspaceView === "work" && !["due", "events", "schedule", "saved-task"].includes(workView.value);
 }
@@ -885,6 +920,7 @@ function resetWorkFilters() {
   dueFilterDate = dueFromDate.value = "";
   workTaskStatus.value = "";
   workPriority.value = "";
+  week.reset();
   clearProjectCatalog();
   projectSaving = false;
   createProject.reset();
@@ -897,6 +933,14 @@ function localDate() {
 }
 
 function loadWorkView() {
+  if (isWeekView()) {
+    // Week layout replaces the event list and the deadline preview.
+    clearWork();
+    clearScheduleDeadlines();
+    void week.load();
+    return;
+  }
+  week.clear();
   void loadWork();
   void loadScheduleDeadlines();
 }
@@ -913,9 +957,14 @@ function restartWorkList(schedule) {
   retryWork.hidden = false;
 }
 
+function savedItemNoun() {
+  return savedTaskOption.dataset.kind === "event" ? "saved event" : "saved task";
+}
+
 async function loadSavedTask() {
   const version = workVersion;
-  workStatus.textContent = "Loading saved task…";
+  const noun = savedItemNoun();
+  workStatus.textContent = "Loading " + noun + "…";
   const path = "workspaces/" + encodeURIComponent(select.value) + "/work/"
     + encodeURIComponent(savedTaskOption.dataset.workId);
   try {
@@ -928,12 +977,14 @@ async function loadSavedTask() {
     if (version !== workVersion || expired(status)) return;
     if (status === 403) clearDeniedWork(status);
     workStatus.textContent = status === 403 || status === 404
-      ? "This saved task is unavailable." : "Could not load the saved task.";
+      ? "This " + noun + " is unavailable." : "Could not load the " + noun + ".";
     retryWork.hidden = false;
   }
 }
 
 async function loadWork(append = false, savedMessage = "", eventMessage = "", shareMessage = "") {
+  // Week layout reads /work-week instead (workspace-week.js).
+  if (isWeekView()) return;
   if (append && (!nextCursor || more.inert || more.disabled)) return;
   if (!append) {
     clearWork();
@@ -1067,7 +1118,10 @@ function clearDeniedFocus(status) {
   clearWork();
   clearProjectCatalog();
   if (today) clearTodayLists();
-  else clearScheduleDeadlines();
+  else {
+    clearScheduleDeadlines();
+    week.clear();
+  }
   workStatus.textContent = (today ? "Today" : "Schedule") + " is unavailable. Refresh your workspaces to try again.";
   return true;
 }
@@ -1162,7 +1216,7 @@ function showDeadlineRetry(message) {
 }
 
 async function loadScheduleDeadlines(append = false) {
-  if (!isScheduleView() || !session || !select.value) {
+  if (!isScheduleView() || isWeekView() || !session || !select.value) {
     clearScheduleDeadlines();
     return;
   }
@@ -1231,6 +1285,7 @@ async function loadWorkspaces(created, preferredId) {
   invitations.clear();
   clearTodayLists();
   clearScheduleDeadlines();
+  week.clear();
   clearWork();
   select.replaceChildren();
   syncWorkControls();
@@ -1505,6 +1560,8 @@ function openWorkItems(status, workId) {
   workPriority.value = workProject.value = "";
   workTaskStatus.value = status;
   if (workId) {
+    savedTaskOption.textContent = "Saved task";
+    delete savedTaskOption.dataset.kind;
     savedTaskOption.dataset.workId = workId;
     workView.add(savedTaskOption);
     workView.value = savedTaskOption.value;
@@ -1513,6 +1570,26 @@ function openWorkItems(status, workId) {
   (workId ? workView : showWork).focus();
 }
 openBlockedTasks.addEventListener("click", () => openWorkItems("blocked"));
+// Open one item from the week agenda with its usual actions. Schedule keeps the chosen week
+// and layout, so choosing Schedule again returns to the same week.
+function openSavedItem(id, kind) {
+  if (!session || !select.value || workView.disabled || !isWeekView()) return;
+  savedTaskOption.textContent = kind === "event" ? "Saved event" : "Saved task";
+  savedTaskOption.dataset.kind = kind === "event" ? "event" : "task";
+  savedTaskOption.dataset.workId = id;
+  workView.add(savedTaskOption);
+  workView.value = savedTaskOption.value;
+  loadWorkView();
+  workView.focus();
+}
+function setScheduleLayout(layout) {
+  if (scheduleLayout === layout || !isScheduleView() || scheduleListButton.disabled) return;
+  scheduleLayout = layout;
+  syncWorkControls();
+  loadWorkView();
+}
+scheduleListButton.addEventListener("click", () => setScheduleLayout("list"));
+scheduleWeekButton.addEventListener("click", () => setScheduleLayout("week"));
 function openEventView(view) {
   workView.value = view;
   resetWorkSearch();

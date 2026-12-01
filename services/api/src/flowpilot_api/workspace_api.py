@@ -2,7 +2,7 @@
 
 import os
 from contextlib import asynccontextmanager
-from datetime import UTC, date
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -99,6 +99,7 @@ from flowpilot_api.work_service import (
     StoredWork,
     TransitionResult,
     UpcomingEvents,
+    WeekAgenda,
     WorkNotFound,
     WorkPage,
     WorkService,
@@ -116,6 +117,17 @@ def parse_calendar_date(value: str) -> date:
         return date.fromisoformat(value)
     except ValueError as exc:
         raise HTTPException(422, "Use a valid local calendar date") from exc
+
+
+def parse_instant(value: str) -> datetime:
+    """An ISO 8601 time that names its UTC offset; a time without one is ambiguous."""
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(422, "Use an ISO 8601 time with a UTC offset") from exc
+    if instant.utcoffset() is None:
+        raise HTTPException(422, "Use an ISO 8601 time with a UTC offset")
+    return instant
 
 
 class CreateWork(Command):
@@ -641,6 +653,37 @@ def create_workspace_app(
             raise HTTPException(422, "Supply both schedule cursor fields together")
         cursor = (after, after_version) if after is not None and after_version is not None else None
         return service.list_schedule(user.principal, workspace_id, limit=limit, after=cursor)
+
+    @app.get("/api/v2/workspaces/{workspace_id}/work-week", response_model=WeekAgenda)
+    def work_week(
+        workspace_id: UUID,
+        user: Annotated[AccessIdentity, Depends(read_identity)],
+        start_date: Annotated[str, Query(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")],
+        window_start: Annotated[str, Query(min_length=1, max_length=40)],
+        window_end: Annotated[str, Query(min_length=1, max_length=40)],
+        limit: Annotated[int, Query(ge=1, le=100)] = 100,
+    ):
+        # The browser computes its local week; the server never needs its time zone.
+        start = parse_calendar_date(start_date)
+        begins, ends = parse_instant(window_start), parse_instant(window_end)
+        # The week's last day must still be a date (9999-12-31 at the latest).
+        if start > date.max - timedelta(days=6):
+            raise HTTPException(422, "Use a valid local calendar date")
+        # A local week is 7 days, give or take a daylight-saving change.
+        if not timedelta(days=6) <= ends - begins <= timedelta(days=8):
+            raise HTTPException(422, "The week window must cover about seven days")
+        # Local midnight lies within UTC-12..UTC+14 of the same calendar date.
+        if abs(begins - datetime.combine(start, time(), tzinfo=UTC)) > timedelta(hours=15):
+            raise HTTPException(422, "The week window does not match its start date")
+        # The checks above already satisfy the service's defensive ValueError checks.
+        return service.list_week(
+            user.principal,
+            workspace_id,
+            start_date=start,
+            window_start=begins,
+            window_end=ends,
+            limit=limit,
+        )
 
     @app.get("/api/v2/workspaces/{workspace_id}/reminders", response_model=ReminderCandidates)
     def reminders(

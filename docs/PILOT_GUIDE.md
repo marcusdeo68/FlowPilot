@@ -33,6 +33,11 @@ creates the next one, due one step later, with its checklist unchecked.
 Completed something by mistake? Choose **Undo completion**, or filter Work
 items by Completed and choose **Reopen task**.
 
+To see your week at a glance, choose **Schedule** in **Work view**, then
+**Week**. Each day lists its events (in your time zone) and the unfinished
+tasks due that day; use **Previous week** and **Next week** to move, and choose
+a title to open it.
+
 ### Join a shared workspace
 
 1. Under **Invitations**, choose **Copy user ID** and send the ID to the

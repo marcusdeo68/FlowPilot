@@ -362,6 +362,33 @@ before applying each limit. Cookie clients send the current session's
 [increment 0026](implementation/0026-in-app-reminders.md) and
 [increment 0027](implementation/0027-reminder-settings.md).
 
+### Week agenda
+
+`GET /api/v2/workspaces/{workspace_id}/work-week?start_date=2029-12-31&window_start=2029-12-31T08:00:00.000Z&window_end=2030-01-07T08:00:00.000Z`
+returns `{tasks, events, more_tasks, more_events}`. Each list holds stored work
+items in the usual shape. The caller computes its local week:
+
+- `start_date` is the first local day (`YYYY-MM-DD`). Tasks are unfinished
+  (`open`, `active`, `blocked`) and due from `start_date` through six days
+  later, ordered by due date, then newest first.
+- `window_start` and `window_end` are local midnight of day 1 and day 8 as ISO
+  8601 instants with an offset (at most 40 characters each). Events are
+  `scheduled` and overlap the half-open window: they start before
+  `window_end` and end after `window_start`. They are ordered by start, then ID.
+- `limit` (1–100, default 100) applies to each list separately; `more_tasks`
+  and `more_events` report whether more matched.
+
+Validation errors return 422: "Use a valid local calendar date" (an impossible
+date, or a week ending after 9999-12-31), "Use an ISO 8601 time with a UTC
+offset", "The week window must cover about seven days" (outside 6–8 days, or
+an end not after the start), and "The week window does not match its start
+date" (`window_start` more than 15 hours from `start_date` at 00:00 UTC). A
+missing or overlong parameter, or a `limit` outside 1–100, returns FastAPI's
+standard validation list. The caller needs the read scope and active
+membership (observers included); visibility matches `/work-due-page` and
+`/work-schedule`. Nothing is written. See
+[increment 0067](implementation/0067-week-agenda.md).
+
 ### Private notes
 
 Paths below are relative to `/api/v2/workspaces/{workspace_id}/notes`.

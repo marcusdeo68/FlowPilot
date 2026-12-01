@@ -97,3 +97,14 @@ summary { display: list-item; padding: .55rem 0; cursor: pointer; }
   input:not([type="checkbox"]):not([type="radio"]), select, textarea { width: 100%; }
   .actions > input, .actions > select { flex: 1 1 100%; min-width: 0; }
 }
+
+/* 0067: week agenda in Schedule. */
+#schedule-layout { margin-top: 1rem; }
+#schedule-layout [aria-pressed="false"] { background: #fff; color: #275745; }
+#schedule-week-days { margin: 0; padding: 0; list-style: none; }
+#schedule-week-days h4 { margin: 0 0 .35rem; font-size: 1rem; }
+#schedule-week-days ul { margin: 0; }
+#schedule-week-days ul li { padding: .5rem 0; }
+.week-title { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.week-empty, .week-note { margin: 0; color: #456359; }
+.week-note { margin-top: .35rem; font-style: italic; }

@@ -82,6 +82,7 @@ node --check services/api/src/flowpilot_api/web/workspace-invitations.js
 node --check services/api/src/flowpilot_api/web/workspace-sharing.js
 node --check services/api/src/flowpilot_api/web/workspace-checklist.js
 node --check services/api/src/flowpilot_api/web/workspace-feedback.js
+node --check services/api/src/flowpilot_api/web/workspace-week.js
 ```
 
 GitHub Actions runs these checks on Windows and Linux with Python 3.11 and 3.12.
@@ -165,6 +166,8 @@ events. See [increment 0025](docs/implementation/0025-manual-workspace-events.md
 Choose **Schedule** in **Work view** or **Open schedule** from Today to browse
 ongoing and upcoming events by start time. The view includes events beyond
 Today’s seven-day window. See [increment 0041](docs/implementation/0041-workspace-schedule.md).
+Choose **Week** in Schedule to see seven local days of events and unfinished
+due tasks. See [increment 0067](docs/implementation/0067-week-agenda.md).
 **Task deadlines** in Schedule starts from today. Choose a date and use
 **Load more deadlines** to browse unfinished tasks from that date.
 See [increment 0043](docs/implementation/0043-schedule-deadline-browsing.md).

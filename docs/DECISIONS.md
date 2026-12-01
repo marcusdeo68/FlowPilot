@@ -1,5 +1,22 @@
 # Architecture decisions
 
+## 0033 - Week agenda: the browser computes the local week; the server filters a date range and an instant window
+
+The Schedule week agenda reads `GET /work-week` with the first local date and
+the UTC instants of local midnight on day 1 and day 8, all computed in the
+browser. The server returns unfinished tasks due in the seven dates and
+scheduled events overlapping the half-open window
+(`starts_at < window_end AND ends_at > window_start`); it never receives or
+stores a time zone. It checks that the window lasts 6–8 days and starts within
+15 hours of the date at 00:00 UTC. Rejected: sending an IANA zone and computing
+the week on the server (a second calendar implementation and zone database to
+keep in step with the browser's, for no added authority); combining
+`/work-schedule` and `/work-due-page` (one hides ended events, neither has an
+upper bound); and adding 7×24 hours to a start (wrong across daylight saving).
+The layout is a per-tab choice with List as the default, and rows are
+read-only links to the existing item view. See
+[0067](implementation/0067-week-agenda.md).
+
 ## 0032 - Finished tasks reopen to open; reopening a continued occurrence detaches its rule
 
 A completed or canceled task can move to open, under the same rule as other

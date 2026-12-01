@@ -15,6 +15,7 @@
   <script src="/api/v2/workspace-data.js" defer></script>
   <script src="/api/v2/workspace-checklist.js" defer></script>
   <script src="/api/v2/workspace-feedback.js" defer></script>
+  <script src="/api/v2/workspace-week.js" defer></script>
   <script src="/api/v2/workspace.js" defer></script>
 </head>
 <body>
@@ -357,6 +358,25 @@
           </div>
         </form>
         <p id="share-feedback" role="status"></p>
+        <div id="schedule-layout" class="actions" role="group" aria-label="Show schedule as" hidden>
+          <button id="schedule-list" type="button" aria-pressed="true">List</button>
+          <button id="schedule-week-toggle" type="button" aria-pressed="false">Week</button>
+        </div>
+        <section id="schedule-week" aria-labelledby="schedule-week-heading" hidden>
+          <h3 id="schedule-week-heading" tabindex="-1"></h3>
+          <p id="schedule-week-zone"></p>
+          <div class="actions">
+            <button id="previous-week" type="button">Previous week</button>
+            <button id="this-week" type="button">This week</button>
+            <button id="next-week" type="button">Next week</button>
+          </div>
+          <p id="schedule-week-status" role="status"></p>
+          <ol id="schedule-week-days"></ol>
+          <div class="actions">
+            <button id="retry-week" type="button" hidden>Retry week</button>
+            <button id="week-open-due-tasks" type="button" hidden>Open due tasks</button>
+          </div>
+        </section>
         <section id="schedule-deadlines" aria-labelledby="schedule-deadlines-heading" hidden>
           <h3 id="schedule-deadlines-heading">Task deadlines</h3>
           <form id="schedule-deadline-filter">
