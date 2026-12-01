@@ -214,6 +214,9 @@ API or the export. See [0064b](implementation/0064b-recurring-tasks.md).
 
 Reopening a completed or canceled task follows the status-change rule: any
 owner or member who can see the task, never observers or read-only sessions.
+On a shared repeating task whose next occurrence exists, that member's reopen
+also clears the reopened occurrence's rule, although only the creator can set
+one; the series continues on the next occurrence.
 See [0066](implementation/0066-reopen-finished-tasks.md).
 
 ## Reminder privacy

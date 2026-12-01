@@ -17,7 +17,12 @@ verification for each revision. Update this file when an item's state changes.
   Due tasks, deadlines, and reminders, and keeps their checklists read-only.
   No migration, no export change. Builder: the affected PostgreSQL and Chromium
   suites, the new reopen suites, Ruff, Pyright, and `node --check` passed
-  locally; the independent audit is pending. Known limits: completing still
+  locally. The independent audit of `c96e574` signed off (655 passed, CI green,
+  race probes clean). Its lows: stale 0064b note lines (fixed); Undo hidden
+  after a failed list reload, so the user reopens from the Completed filter;
+  browser tests do not cover Undo on sign-out or workspace switch (the code
+  clears it there); a member's reopen can clear a creator's rule (documented
+  in SECURITY). Known limits: completing still
   needs **Start task** first, and Undo covers only the latest completion on the
   page.
 
