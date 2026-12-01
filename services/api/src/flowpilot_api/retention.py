@@ -3,6 +3,7 @@
 Retention (owner decision, 2026-11-30): login transactions are deleted 7 days
 after they expire; browser sessions and their audit 30 days after they end.
 The database trigger from migration 0016 refuses to delete anything younger.
+AI suggestion usage records are deleted 90 days after they were created.
 """
 
 from sqlalchemy import Connection, Engine, text
@@ -47,6 +48,38 @@ def purge_expired(connection: Connection, *, batch: int = BATCH) -> dict[str, in
             text("DELETE FROM browser_sessions WHERE id = ANY(:ids)"), {"ids": sessions}
         ).rowcount
     return {"login_transactions": deleted_logins, "browser_sessions": deleted_sessions}
+
+
+_OLD_AI_USAGE = """SELECT id FROM ai_usage
+    WHERE created_at < statement_timestamp() - interval '90 days'
+    ORDER BY created_at LIMIT :batch"""
+
+
+def purge_ai_usage(connection: Connection, *, batch: int = BATCH) -> int:
+    """Delete up to ``batch`` AI usage records older than 90 days (decision 0035).
+
+    Separate from ``purge_expired`` so its counts stay the sign-in records only.
+    Each AI suggestion request also runs a small batch.
+    """
+    if not 1 <= batch <= 10_000:
+        raise ValueError("Batch must be between 1 and 10000")
+    ids = connection.execute(text(_OLD_AI_USAGE), {"batch": batch}).scalars().all()
+    if not ids:
+        return 0
+    return connection.execute(
+        text("DELETE FROM ai_usage WHERE id = ANY(:ids)"), {"ids": ids}
+    ).rowcount
+
+
+def purge_ai_usage_all(engine: Engine, *, batch: int = 1000) -> int:
+    """Operator helper: purge AI usage in batches until none is past retention."""
+    total = 0
+    while True:
+        with engine.begin() as connection:
+            deleted = purge_ai_usage(connection, batch=batch)
+        total += deleted
+        if not deleted:
+            return total
 
 
 def purge_all(engine: Engine, *, batch: int = 1000) -> dict[str, int]:

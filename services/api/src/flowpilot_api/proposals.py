@@ -78,16 +78,22 @@ def record(c: Connection, member: Membership, proposal: Proposal, operation: str
     )
 
 
-def propose(c: Connection, member: Membership, source: UUID, summary: str) -> Proposal:
-    """Insert one suggestion per source, or return the existing one in its current state."""
+def propose(
+    c: Connection, member: Membership, source: UUID, summary: str, *, due_date: date | None = None
+) -> Proposal:
+    """Insert one suggestion per source, or return the existing one in its current state.
+
+    Manual and note sources never pass ``due_date``; only the AI path does, after
+    checking that the date is quoted in the source text (see ai_suggestions.postprocess).
+    """
     args = {**scope(member), "source": source, "id": uuid4()}
     # A bounded literal title, never an instruction or an inferred deadline.
     row = (
         c.execute(
-            text("""INSERT INTO task_proposals(id, workspace_id, source_id, owner_id, title)
-        VALUES (:id, :ws, :source, :owner, :title)
+            text("""INSERT INTO task_proposals(id, workspace_id, source_id, owner_id, title, due_date)
+        VALUES (:id, :ws, :source, :owner, :title, :due)
         ON CONFLICT (workspace_id, source_id) DO NOTHING RETURNING *"""),
-            {**args, "title": Task(title=summary[:200]).title},
+            {**args, "title": Task(title=summary[:200]).title, "due": due_date},
         )
         .mappings()
         .first()

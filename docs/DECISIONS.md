@@ -1,5 +1,21 @@
 # Architecture decisions
 
+## 0035 - AI suggestions reuse the private review pipeline, behind opt-in and cost caps
+
+An optional Anthropic model suggests tasks from pasted text. It is off unless
+the operator sets `FLOWPILOT_AI_SUGGESTIONS=1` with a key, both prices, and a
+monthly budget; each person opts in against a disclosure version and clicks for
+every request. The model answers through one forced tool with a strict schema;
+deterministic code keeps only grounded commitments and requests, and each
+becomes its own private source with the ordinary single proposal, so nothing is
+a task until the person accepts that exact version. No transaction is held
+during the call: a first transaction reserves the worst-case cost under an
+advisory lock (20 calls per person per rolling day, a UTC-month budget), a
+second stores the suggestions and settles the usage row. Usage rows hold no
+text and are deleted after 90 days. A new table for AI candidates was rejected
+as duplicating the review, export, and erasure paths. See
+[0068](implementation/0068-ai-task-suggestions.md).
+
 ## 0034 - Bound request bodies per route in our own innermost ASGI middleware; defer per-user write rate limits
 
 Every request body to the workspace API has a per-route limit, set as code

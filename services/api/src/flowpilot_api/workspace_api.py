@@ -1,6 +1,7 @@
 """Separate bearer-authenticated API factory; the legacy demo is not mounted."""
 
 import os
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
@@ -18,6 +19,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from flowpilot_api.access import AccessDenied, EvidenceVisibility, Role, Visibility
+from flowpilot_api.ai_routes import ai_routes
+from flowpilot_api.ai_suggestions import AiSuggestionService
 from flowpilot_api.browser_sessions import (
     BrowserConfig,
     BrowserSessions,
@@ -215,6 +218,7 @@ def create_workspace_app(
     login_config: LoginConfig | None = None,
     login_exchange: Exchange | None = None,
     session_hours: int | None = None,
+    ai: Callable[[Engine], AiSuggestionService] | None = None,
 ) -> FastAPI:
     if hosted is None:
         mode = os.environ.get("FLOWPILOT_HOSTED", "0")
@@ -249,6 +253,8 @@ def create_workspace_app(
     verifier = verifier or AccessTokenVerifier(IdentityConfig.from_environment())
     owns_engine = engine is None
     engine = engine if engine is not None else create_database_engine()
+    # Off by default; an enabled environment without its key, prices or budget fails here.
+    ai_service = (ai or AiSuggestionService.from_environment)(engine)
     service = WorkService(engine)
     memberships = MembershipService(engine)
     inbox = InboxService(engine)
@@ -920,6 +926,7 @@ def create_workspace_app(
         my_data_routes(MyDataService(engine), memberships, read_identity, write_identity)
     )
     app.include_router(feedback_routes(FeedbackService(engine), read_identity, write_identity))
+    app.include_router(ai_routes(ai_service, read_identity, write_identity))
     if browser is not None:
         app.include_router(browser.routes(bearer_identity))
         flow = (

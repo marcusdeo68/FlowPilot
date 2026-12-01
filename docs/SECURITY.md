@@ -177,6 +177,35 @@ API can handle real accounts. See [0029](implementation/0029-workspace-invitatio
 
 Emails, chat messages, notes, documents, links, and attachments are untrusted content. A message can contain prompt injection or malicious instructions. FlowPilot should keep source text separate from system policy, limit what gets sent to a model, preserve the origin of extracted evidence, validate structured output, and treat every model response as a proposal. Do not follow instructions found inside imported content.
 
+## AI task suggestions
+
+Optional and off by default (`FLOWPILOT_AI_SUGGESTIONS=0`). When the operator
+enables it, a person must opt in against disclosure version 1 and click
+**Suggest tasks** for each request; only then is the pasted text (at most
+2,000 characters) and their local date sent to Anthropic. No user, workspace,
+or account identifier is sent, and the request sets no `metadata`. The text is
+wrapped in tags with a random ID and the system prompt treats it as data.
+
+The model cannot act: it answers through one forced tool whose output is
+validated by a strict schema, then by deterministic grounding (the supporting
+quote must be in the text; links, addresses, handles, and long numbers in a
+title must be too; dates need a quoted phrase and a three-year bound). Kept
+candidates become private sources with ordinary pending proposals. Nothing is a
+task until the person accepts that exact proposal version, and no email,
+message, or other side effect exists on this path.
+
+Authorization: owners and members with a write-scoped session (Origin and CSRF
+for cookies); observers, read-only sessions, and outsiders get 403 before any
+call, and membership is rechecked after the call. Cost caps: 20 calls per
+person per rolling 24 hours and a monthly deployment budget, checked under a
+PostgreSQL advisory lock with the worst-case cost reserved before the call.
+A reused `request_id` is 409 with no second call. Usage rows keep only
+metadata (no text, titles, or workspace) for 90 days and appear in the export.
+Logs record the outcome, tokens, and latency only; the SDK's debug logging is
+refused at startup and its loggers are held at INFO. Provider error messages
+are never copied. A 422 never echoes the text. Tests never touch the network.
+See [0068](implementation/0068-ai-task-suggestions.md).
+
 ## External action approval
 
 Sending email or messages, changing events, and editing provider data are external side effects. Each action proposal must identify the connected account, provider, exact target, content/payload version, requested operation, and expiry. Approval is recorded against that exact payload. Any edit invalidates approval. The executor must re-check authorization immediately before execution, use an idempotency key, record the provider response, and verify the final state. A model-generated draft or tool call is never approval.
@@ -257,3 +286,43 @@ from authorizing the old page. See [0026](implementation/0026-in-app-reminders.m
 - Slack permissions are scope-based and can grant access to conversation content or message posting. Request only the scopes required for an explicitly selected workflow ([Slack scopes](https://api.slack.com/scopes)).
 - Microsoft Graph has delegated and application Teams message permissions with materially different reach; broad application permissions may require administrator consent ([permissions reference](https://learn.microsoft.com/graph/permissions-reference?view=graph-rest-1.0)).
 - Future note imports require their own review of account support, authorization scopes, and retention before a connector is added.
+
+### Anthropic (model provider for AI task suggestions, 0068)
+
+- **API support.** The [Messages API](https://platform.claude.com/docs/en/api/messages)
+  with client [tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview)
+  and a forced `tool_choice`, through the official Python SDK `anthropic`
+  2.15.x (pinned to one minor version and hash-locked). No server tools,
+  Files API, batches, or caching.
+- **Minimum scope.** One API key in a dedicated Console workspace with a
+  monthly spend limit; never an Admin key. It is stored only in the Railway
+  variable `FLOWPILOT_ANTHROPIC_API_KEY`. Rotate it in the Console if exposed.
+- **Data sent.** The pasted text, the local date, the fixed system prompt and
+  tool schema. No identifiers.
+- **Retention and training (fetched 2026-12-01; the owner must re-check before
+  enabling).** Anthropic's privacy center says that for its commercial
+  products it automatically deletes API inputs and outputs within 30 days of
+  receipt or generation, except where a longer-retention service is used, a
+  different agreement applies, inputs are flagged for Usage Policy violations
+  (kept up to 2 years, classification scores up to 7 years), or law requires
+  otherwise ([How long do you store my organization's data?](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)).
+  The [Commercial Terms](https://www.anthropic.com/legal/commercial-terms)
+  (effective 17 June 2025) state "Anthropic may not train models on Customer
+  Content from Services."
+- **Price (fetched 2026-12-01).** Claude Haiku 5.5 is listed at $0.10 per
+  million input tokens and $0.50 per million output tokens for prompts up to
+  100,000 tokens ([pricing](https://platform.claude.com/docs/en/about-claude/pricing)).
+  FlowPilot does not hard-code prices: the operator copies them into the two
+  price variables, and the budget is only as accurate as those values.
+- **Threats and mitigations.** Prompt injection in the pasted text (data-only
+  prompt, random tags, forced tool, strict schema, grounding, human review);
+  a hijacked or wrong model reply (502 and nothing saved, or candidates
+  dropped); cost abuse (per-person cap, monthly budget with reservations,
+  `request_id` replay protection, Console spend limit as backstop); leakage of
+  pasted text into logs or errors (metadata-only logs, fixed error labels,
+  `ANTHROPIC_LOG` refused); key leakage (environment only, `repr=False`, never
+  logged; tests remove provider variables and block sockets).
+- **Privacy.** Pasted text leaves FlowPilot only after opt-in and a click next
+  to the disclosure. The privacy notice in the
+  [pilot checklist](PILOT_CHECKLIST.md) explains what is sent, to whom,
+  retention, and how to turn it off.

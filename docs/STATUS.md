@@ -6,6 +6,26 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0068](implementation/0068-ai-task-suggestions.md) adds optional AI task
+  suggestions from pasted text, off by default (`FLOWPILOT_AI_SUGGESTIONS=0`).
+  When the operator enables it with an Anthropic key, both prices, and a
+  monthly budget, each person opts in under **Private inbox** and clicks
+  **Suggest tasks** next to the disclosure for every request. The model
+  (Claude Haiku 5.5 by default, official SDK `anthropic` 2.15.x) answers
+  through one forced tool; a pure `postprocess` keeps only grounded
+  commitments and requests, each stored as a private source with the ordinary
+  pending proposal, so nothing is a task until accepted. Caps: 20 calls per
+  person per rolling day (429) and a UTC-month budget with worst-case
+  reservations (503), checked under an advisory lock; a reused `request_id` is
+  409. Migration `0020_ai_usage` adds `ai_consents` and `ai_usage` (metadata
+  only, 90-day retention, exported under `ai`) and refuses to downgrade while
+  rows exist. Decision 0035. Evaluation harness
+  `python -m flowpilot_api.eval_suggestions` (fake run 33/33; live run not yet
+  done). Builder: full suite in batches, Ruff, format check, Pyright 1.1.407,
+  build, `node --check`, `uv lock --check`, and the fake evaluation passed
+  locally. Pending: independent audit, CI, the 32 KiB body limit for the new
+  route once 0069's `request_limits.py` lands, and an owner live check.
+
 - FP-062 makes two catalog checks in `tests/test_login_transactions.py` look only at
   the test's own schema or blocker, so concurrent or interrupted runs no longer
   break the index migration test. FP-063 records the remaining shared

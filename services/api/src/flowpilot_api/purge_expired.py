@@ -2,14 +2,16 @@
 
     python -m flowpilot_api.purge_expired
 
-Prints only counts. Sign-in starts also purge a small batch automatically.
+Prints only counts. Sign-in starts also purge a small batch automatically, and
+AI suggestion requests purge AI usage records older than 90 days. The AI line
+is printed only when some were deleted.
 """
 
 import sys
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from flowpilot_api.retention import purge_all
+from flowpilot_api.retention import purge_ai_usage_all, purge_all
 from flowpilot_api.storage import create_database_engine
 
 
@@ -24,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         totals = purge_all(engine)
+        ai_usage = purge_ai_usage_all(engine)
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -36,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
         f"Deleted {totals['login_transactions']} sign-in record(s) and "
         f"{totals['browser_sessions']} session(s)."
     )
+    if ai_usage:
+        print(f"Deleted {ai_usage} AI usage record(s).")
     return 0
 
 

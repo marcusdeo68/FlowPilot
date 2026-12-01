@@ -83,6 +83,7 @@ node --check services/api/src/flowpilot_api/web/workspace-sharing.js
 node --check services/api/src/flowpilot_api/web/workspace-checklist.js
 node --check services/api/src/flowpilot_api/web/workspace-feedback.js
 node --check services/api/src/flowpilot_api/web/workspace-week.js
+node --check services/api/src/flowpilot_api/web/workspace-ai.js
 ```
 
 GitHub Actions runs these checks on Windows and Linux with Python 3.11 and 3.12.
@@ -155,6 +156,24 @@ Task status controls and the Due tasks view are described in
 Open **Private inbox** in the signed-in workspace to capture a synthetic source
 and review it into a private task. See
 [increment 0020](docs/implementation/0020-signed-in-private-inbox.md).
+
+Optional AI task suggestions are off by default. To enable them for the
+workspace API, set:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `FLOWPILOT_AI_SUGGESTIONS` | `0` | `1` turns the feature on; then the next three are required. |
+| `FLOWPILOT_ANTHROPIC_API_KEY` | none | A workspace-scoped Anthropic API key with a spend limit. |
+| `FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK` | none | Input price in USD per million tokens, from Anthropic's pricing page. |
+| `FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK` | none | Output price in USD per million tokens. |
+| `FLOWPILOT_AI_MONTHLY_BUDGET_USD` | `5` | Deployment-wide spend cap per UTC month. |
+| `FLOWPILOT_AI_DAILY_LIMIT` | `20` | Requests per person per rolling 24 hours. |
+| `FLOWPILOT_AI_MODEL` | `claude-haiku-5-5` | Claude model ID. |
+
+Leave `ANTHROPIC_LOG` unset (startup refuses it). Apply `alembic upgrade head`
+first. Each person turns the feature on in **Private inbox**. See
+[increment 0068](docs/implementation/0068-ai-task-suggestions.md) and the
+[evaluation](docs/evals/task-suggestions.md).
 
 Open **Notes** in the signed-in workspace to create private sticky notes. Apply
 `alembic upgrade head` before starting this version of the workspace API. See

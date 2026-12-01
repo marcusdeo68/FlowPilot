@@ -104,6 +104,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - Evaluation data that distinguishes a promise from a suggestion, question, or hypothetical statement.
 - Regression checks for duplicates, state reconciliation, prompt injection, quality, latency, and cost.
 - Models can propose; deterministic code validates and users confirm. Models do not write canonical state or execute tools.
+- [x] Opt-in suggestions of tasks from pasted text, grounded in quotes, reviewed in Private inbox, with cost caps and a synthetic evaluation harness (0068).
 
 ## Stage 4 — One read-only provider pilot
 

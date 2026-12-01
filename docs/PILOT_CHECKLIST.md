@@ -57,6 +57,22 @@ secrets or personal details here.
      `volumeDelete` mutation or in the dashboard, then list the project's
      volumes to confirm only production's remains.
 
+- [ ] **(owner, optional)** AI task suggestions ([0068](implementation/0068-ai-task-suggestions.md)).
+  Leave `FLOWPILOT_AI_SUGGESTIONS` unset (off) unless you decide to offer it.
+  To turn it on:
+  1. Re-read Anthropic's current data retention, training terms, and Claude
+     Haiku 5.5 price (links in [SECURITY](SECURITY.md#anthropic-model-provider-for-ai-task-suggestions-0068)).
+  2. In the Anthropic Console, create a dedicated workspace, set its monthly
+     spend limit (for example $5), and create one API key there (not an Admin key).
+  3. Set the Railway variables `FLOWPILOT_ANTHROPIC_API_KEY`,
+     `FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK`,
+     `FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK`, optionally
+     `FLOWPILOT_AI_MONTHLY_BUDGET_USD` (default 5) and
+     `FLOWPILOT_AI_DAILY_LIMIT` (default 20), then
+     `FLOWPILOT_AI_SUGGESTIONS=1`. Do not set `ANTHROPIC_LOG`.
+  4. Add the "Optional AI suggestions" paragraph to the privacy notice you
+     send, and run the live AI check in section 3.
+
 ## 2. Identity (Auth0)
 
 - [x] The sign-in page shows **Forgot password?**, and the reset email
@@ -96,6 +112,14 @@ secrets or personal details here.
   `Content-Length` and once chunked. Both must return 413 with
   `connection: close`. A small anonymous POST there with the JSON body `{}`
   must return 401.
+- [ ] **AI suggestions (only if enabled):** as a test user, open **Private
+  inbox**, choose **Turn on AI suggestions**, paste "I'll send the test report
+  by Friday. Maybe we should repaint.", and choose **Suggest tasks**. Expect
+  "1 suggestion added to your inbox…" and a pending suggestion "Send the test
+  report". Accept it and find it in Work items. Choose **Turn off AI
+  suggestions**. Confirm the request appears in the Anthropic Console usage
+  and the cost is within the spend limit. With the feature off, the panel is
+  not shown.
 
 ## 4. Inviting friends
 
@@ -125,6 +149,19 @@ secrets or personal details here.
 > next cleanup after that. It also keeps feedback you send, until you delete it
 > under **Feedback**, your account is removed, or the pilot ends; only I read
 > it.
+>
+> **Optional AI suggestions.** If I turn this on, **Private inbox** offers
+> "Suggest tasks from text". Nothing is sent unless you turn it on and then
+> choose **Suggest tasks** for that text. Each time, the text you pasted (up to
+> 2,000 characters) and your local date go to Anthropic, the AI provider, which
+> returns suggested tasks. No name, email, or account ID is sent. Anthropic's
+> current terms say it does not train on this data and deletes API inputs and
+> outputs within 30 days, longer only if flagged for misuse or required by law.
+> Suggestions appear in your inbox and become tasks only if you accept them;
+> the pasted text is saved with each suggestion, like a source you add. For
+> each request FlowPilot keeps usage details (time, model, token counts, cost,
+> result), never the text, for 90 days; they are in your download. Turn it off
+> with **Turn off AI suggestions**.
 >
 > **Who can see it.** I run the database and can technically read it, so
 > please don't add anything sensitive.

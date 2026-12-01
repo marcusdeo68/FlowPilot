@@ -39,13 +39,26 @@ rule on the task row and link each next occurrence to its predecessor
 deployable Linux image. The Railway pilot signs in through Auth0
 ([0057](implementation/0057-auth0-pilot-identity.md)). See [0031](implementation/0031-hosted-workspace.md).
 
-Pilot feedback is the one record keyed to the account rather than a workspace.
+Pilot feedback is keyed to the account rather than a workspace.
 `pilot_feedback` rows reference `users`, and `FeedbackService` scopes every read
 and delete by the verified issuer and subject. Sends lock the person's `users`
 row so the daily and stored limits hold under concurrent requests. There is no
 operator HTTP route: the operator uses the `list_feedback` and
 `delete_feedback` commands inside the container
 ([0065](implementation/0065-pilot-feedback.md)).
+
+Optional AI task suggestions (`ai_suggestions.py`, `ai_anthropic.py`,
+`ai_routes.py`) are the first model call. They sit in front of the existing
+private review pipeline rather than beside it: the model answers through one
+forced tool, a pure `postprocess` keeps only grounded commitments and requests,
+and each becomes a private source plus the ordinary single proposal, so the
+inbox, export, erasure, and version-checked acceptance are unchanged. A request
+uses two transactions and holds none during the call: T1 checks membership,
+consent, the per-person daily cap, and the monthly budget under an advisory
+lock and reserves a usage row; T2 rechecks membership, inserts, and settles the
+row. Consent and usage rows (no text) are account-keyed like feedback. The SDK
+is imported only when `FLOWPILOT_AI_SUGGESTIONS=1`
+([0068](implementation/0068-ai-task-suggestions.md)).
 
 ## Module boundaries
 

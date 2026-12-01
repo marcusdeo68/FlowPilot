@@ -12,6 +12,21 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 
+@pytest.fixture(autouse=True)
+def no_model_credentials(monkeypatch):
+    """Tests never call a real model: remove any provider key and AI settings."""
+    for name in (
+        "FLOWPILOT_ANTHROPIC_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_PROFILE",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_LOG",
+        "FLOWPILOT_AI_SUGGESTIONS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("FLOWPILOT_DB_PATH", str(tmp_path / "test.sqlite3"))

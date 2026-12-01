@@ -49,6 +49,10 @@ def workspace_ui(
     def script():
         return FileResponse(ASSETS / "workspace.js", media_type="text/javascript")
 
+    @router.get(WORKSPACE_URL + "-ai.js", include_in_schema=False)
+    def ai_script():
+        return FileResponse(ASSETS / "workspace-ai.js", media_type="text/javascript")
+
     @router.get(WORKSPACE_URL + "-inbox.js", include_in_schema=False)
     def inbox_script():
         return FileResponse(ASSETS / "workspace-inbox.js", media_type="text/javascript")
