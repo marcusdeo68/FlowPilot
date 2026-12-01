@@ -308,6 +308,8 @@ def text_budget(schema, components):
             return schema["maxLength"]
         if "enum" in schema:
             return max(len(value) for value in schema["enum"])
+        if "const" in schema:
+            return len(schema["const"])
         # Formatted values (dates, UUIDs) and patterns are short by construction.
         assert "format" in schema or "pattern" in schema, ("unbounded string", schema)
         return 100
