@@ -103,8 +103,9 @@ function createWorkspaceFeedback({ request, expired, currentScreen }) {
       await request(`feedback/${encodeURIComponent(id)}/delete`, { method: "POST" });
       if (owner !== generation) return;
       row.remove();
-      status.textContent = "Feedback deleted.";
       heading.focus();
+      // Reload so a list load already in flight cannot bring the row back.
+      void load("Feedback deleted.");
     } catch (failure) {
       if (owner !== generation || expired(failure)) return;
       if (failure === 404) {
@@ -188,7 +189,8 @@ function createWorkspaceFeedback({ request, expired, currentScreen }) {
       list.prepend(entry(created));
       form.reset();
       syncCount();
-      status.textContent = "Thanks — your feedback was sent.";
+      // Reload so a list load already in flight cannot drop the new message.
+      void load("Thanks — your feedback was sent.");
       return;
     }
     if (expired(response.status)) return;

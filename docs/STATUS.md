@@ -18,9 +18,15 @@ verification for each revision. Update this file when an item's state changes.
   account's with `delete_feedback`; there is no operator web route and no
   alert. Migration `0019_pilot_feedback` refuses to downgrade while feedback
   exists. Builder: the affected PostgreSQL and Chromium suites, Ruff, Pyright,
-  and `node --check` passed locally; the independent audit is pending. Known
-  limits: deleting and resending gets around the daily limit (churn only), a
-  draft is lost when the session ends, and request body size is still FP-010.
+  and `node --check` passed locally. The independent audit of `6bfab46` signed
+  off (635 passed, CI green). Its lows: a stale list load could drop a just-sent
+  or bring back a just-deleted message (fixed by reloading after each); the
+  screen named in the checkbox is captured when the panel opens, so it can be
+  out of date after switching view with the panel open; feedback is exported
+  only through a workspace export; and `list_feedback` prints `No feedback.`
+  when empty. Known limits: deleting and resending gets around the daily limit
+  (churn only), a draft is lost when the session ends, and request body size is
+  still FP-010.
 - [0064b](implementation/0064b-recurring-tasks.md) adds recurring tasks: a task
   with a due date can repeat daily, weekly, or monthly (every 1–99). Completing
   it creates the next occurrence in the same transaction, with its checklist
