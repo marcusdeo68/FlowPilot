@@ -60,12 +60,29 @@ class Task(WorkBase):
     due_date: date | None = None
 
 
+RepeatUnit = Literal["daily", "weekly", "monthly"]
+
+
+class TaskRepeat(BaseModel):
+    """A repeat rule. Completing the task creates the next one; see recurrence.py."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    unit: RepeatUnit
+    interval: int = Field(default=1, ge=1, le=99, strict=True)
+
+
+class InvalidRepeat(ValueError):
+    """A repeat rule needs a task with a due date."""
+
+
 class TaskDetails(WorkDetails):
     """Complete editable fields. Send null explicitly to clear a field."""
 
     due_date: date | None
     project_id: UUID | None = None
     priority: TaskPriority = "normal"
+    # Omit to keep the current rule; send null to stop repeating.
+    repeat: TaskRepeat | None = None
 
     @field_validator("due_date", mode="before")
     @classmethod

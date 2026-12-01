@@ -187,6 +187,12 @@ step follows the status rule (any owner or member who can see the task); only
 the creator adds, renames, or deletes steps. See
 [0064a](implementation/0064a-task-checklists.md).
 
+The review shows a task's repeat rule, and a rule change bumps the version.
+Completing a repeating task creates the next occurrence with the original
+creator, owner, and visibility, so a private series stays private even when
+another member completes a shared one. The series link is never returned by the
+API or the export. See [0064b](implementation/0064b-recurring-tasks.md).
+
 ## Reminder privacy
 
 Popup reminders must respect the viewer's source/work visibility. Permission to

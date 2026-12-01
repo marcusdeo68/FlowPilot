@@ -6,6 +6,16 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0064b](implementation/0064b-recurring-tasks.md) adds recurring tasks: a task
+  with a due date can repeat daily, weekly, or monthly (every 1–99). Completing
+  it creates the next occurrence in the same transaction, with its checklist
+  unchecked and the due date one step later (monthly keeps the anchor day).
+  Canceling ends the series. The row lock, version check, and terminal status
+  prevent duplicates; a partial unique index on the predecessor link is the
+  database backstop, and its conflict rolls back the whole completion (409).
+  Migration `0018_task_recurrence` refuses to downgrade while rules or links
+  exist. Builder: the affected PostgreSQL and Chromium suites, Ruff, Pyright,
+  and `node --check` passed locally; independent audit pending.
 - [0064a](implementation/0064a-task-checklists.md) adds task checklists: up to
   50 ordered steps per task, with **Checklist done/total** progress in every
   task list. The creator adds, renames, and deletes steps; any owner or member

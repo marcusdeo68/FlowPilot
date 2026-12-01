@@ -186,6 +186,40 @@ def test_export_matches_visibility_rules(workspace_client):
     )
 
 
+def test_export_includes_repeat_rules_but_not_series_links(workspace_client):
+    client, workspace, _, _, sign = workspace_client
+    made = scenario(client, workspace, sign)
+    base = f"/api/v2/workspaces/{workspace}/work"
+    repeating = post(
+        client,
+        sign,
+        "member",
+        base,
+        {
+            "item": {"kind": "task", "title": "Repeating", "due_date": "2027-01-31"},
+            "repeat": {"unit": "monthly", "interval": 1},
+        },
+    )
+    for target, version in (("active", 1), ("completed", 2)):
+        post(
+            client,
+            sign,
+            "member",
+            f"{base}/{repeating['id']}/transitions",
+            {"target": target, "expected_version": version},
+        )
+    response = client.get(f"/api/v2/workspaces/{workspace}/export", headers=auth(sign, "member"))
+    document = json.loads(response.content)
+    exported = [item for item in document["work"] if item["data"]["title"] == "Repeating"]
+    assert sorted(item["data"]["due_date"] for item in exported) == ["2027-01-31", "2027-02-28"]
+    assert {json.dumps(item["repeat"]) for item in exported} == {
+        json.dumps({"unit": "monthly", "interval": 1})
+    }
+    assert next(i for i in document["work"] if i["id"] == made["shared"]["id"])["repeat"] is None
+    assert document["format_version"] == 1
+    assert "recurrence_previous_id" not in response.text and "repeat_day" not in response.text
+
+
 def test_export_size_limit_is_explicit(workspace_client, monkeypatch):
     client, workspace, _, _, sign = workspace_client
     scenario(client, workspace, sign)

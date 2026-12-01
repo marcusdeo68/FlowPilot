@@ -120,6 +120,27 @@ completed or canceled task, or a 51st step, and 422 for an invalid body. The
 share preview adds `checklist`, the step texts in order. See
 [0064a](implementation/0064a-task-checklists.md).
 
+### Recurring tasks
+
+Stored work includes `repeat`: null, or `{"unit":"daily"|"weekly"|"monthly","interval":1}`
+with `interval` an integer from 1 to 99 (default 1). Set it with `"repeat"` on
+`POST /work` or in the `task-details` `details`. Omitting `repeat` in an edit
+keeps the rule; `null` stops it. A rule needs a task with a due date: setting
+one without a due date, or clearing the due date while a rule is set, returns
+422 `A repeating task needs a due date`. Only the creator can change it. Setting
+or changing a rule on a completed or canceled task returns 409; stopping it is
+always allowed.
+
+The transition response adds `next_occurrence`. It is null unless the change
+completed a repeating task and the next date is on or before 9999-12-31; then it
+is the new open task, created in the same transaction. The next due date is one
+step from the completed task's due date (monthly keeps the original day of the
+month, clamped to the month's end). It copies the title, description, priority,
+project, visibility, creator, owner, rule, and checklist steps (unchecked), but
+not evidence. A repeated or racing completion returns 409 and never creates a
+second occurrence. The share preview's `item.repeat` shows the rule. See
+[0064b](implementation/0064b-recurring-tasks.md).
+
 ## Workspace onboarding and administration (increment 0008)
 
 | Method and path | Contract |

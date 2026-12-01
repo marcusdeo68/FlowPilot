@@ -27,6 +27,9 @@ On your first visit, FlowPilot suggests a workspace called **My workspace**.
 Rename it if you like, then choose **Create workspace**. Only you can see it
 unless you invite someone.
 
+To repeat a task, give it a due date and choose **Repeat**. Completing it
+creates the next one, due one step later, with its checklist unchecked.
+
 ### Join a shared workspace
 
 1. Under **Invitations**, choose **Copy user ID** and send the ID to the

@@ -99,7 +99,7 @@ function createWorkspaceChecklist({
     function onlyChecklistChanged(task) {
       const fields = record => JSON.stringify([
         record.data, record.visibility, record.priority ?? null, record.project_id ?? null,
-        record.creator_id, record.owner_id,
+        record.creator_id, record.owner_id, record.repeat ?? null,
       ]);
       return fields(task) === fields(item);
     }

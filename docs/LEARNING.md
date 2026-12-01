@@ -412,3 +412,16 @@ In a scratch copy of `checklists.py`, change the UPDATE to
 count when someone unchecks a step or deletes a checked one? Explain why recomputing the counts from the
 step rows inside the locked UPDATE cannot drift, and what the CHECK constraint
 on `work_items` adds. See [0064a](implementation/0064a-task-checklists.md).
+
+## A unique link as an idempotency backstop
+
+Completing a repeating task is protected twice: the transition locks the task
+row and checks its version, and the database refuses a second row with the same
+`(workspace_id, recurrence_previous_id)`. In a scratch database, run
+`tests/test_task_recurrence.py::test_successor_conflict_rolls_back_the_completion`
+and read how it plants a stray successor. Why does the completion itself roll
+back too, rather than completing without a next task? Then remove `FOR UPDATE`
+from `WorkService._work` in a scratch copy and rerun
+`test_concurrent_completions_create_one_successor`: which protection still
+holds, and what does the caller see? See
+[0064b](implementation/0064b-recurring-tasks.md).
