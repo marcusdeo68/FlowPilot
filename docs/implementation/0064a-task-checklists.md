@@ -55,6 +55,14 @@ event by Alex, with no step text.
    field. After a write it updates the row's version in place, so the
    **Edit task** and status buttons keep working, and it restores focus to the
    field, checkbox, or Rename button. A 409 offers **Retry work list**.
+   - Checklist controls are disabled while a status change, the task editor,
+     or a sharing or event dialog is pending, because those can replace the
+     row. Status buttons are disabled while a checklist write is pending.
+   - Every write releases its pending state on every exit. If the row was
+     replaced meanwhile, the page asks for a refresh instead of staying locked.
+   - Opening the panel adopts the returned version and progress when only the
+     checklist changed. If other fields changed too, it asks for a refresh, so
+     the row's buttons never send stale details.
 
 ## Why it is structured this way
 
@@ -78,14 +86,18 @@ event by Alex, with no step text.
   control characters, line separators, and a lone surrogate; the 50-step limit
   and its CHECK; counts equal to the step rows; two racing adds; finished
   tasks; the share preview and stale share; rollback when history fails; the
-  guarded downgrade and an empty round-trip.
+  guarded downgrade (refused by steps, and by `checklist_changed` history
+  alone after every step is deleted) and an empty round-trip.
 - `tests/test_my_data.py`: the scenario adds steps. Export includes them, leave
   removes only the private task's steps and keeps the owner's
   `checklist_changed`, and workspace delete leaves no step rows.
 - `tests/test_task_checklist_browser.py` (Chromium): a keyboard flow with focus
   checks, the conflict and retry, the share preview, a member who can check
   but not edit, a read-only session, and axe plus layout checks at 360 and
-  414 px.
+  414 px. Audit regressions: a tick attempted during a held status change
+  (controls disabled, list released afterwards), a write whose row is replaced
+  in flight, controls disabled while the task editor is open, and the panel
+  refreshing the row's version and progress.
 
 ## Limitations
 

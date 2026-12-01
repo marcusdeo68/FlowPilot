@@ -216,6 +216,135 @@ def test_sharing_member_and_read_only_views(login_browser, pg):
     expect(boxes.nth(1)).to_be_checked()
 
 
+def hold(page, pattern):
+    """Hold matching requests until the test releases them."""
+    held = []
+    page.route(pattern, lambda route: held.append(route))
+    return held
+
+
+def test_status_change_disables_checklist_and_releases_the_list(login_browser):
+    """Regression (audit F1/F2): a tick during a pending status change locked the list."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, _, row = own_task(page, origin, provider, "Race task", ["One", "Two"])
+    row.locator(".checklist-actions > button").click()
+    box = row.get_by_role("checkbox", name="One")
+    expect(box).to_be_enabled()
+    transitions = hold(page, "**/transitions")
+    checks = hold(page, "**/check")
+    row.get_by_role("button", name="Start task", exact=True).click()
+    page.wait_for_function("() => document.querySelector('#new-task').disabled")
+    expect(box).to_be_disabled()
+    expect(row.get_by_label("New step", exact=True)).to_be_disabled()
+    expect(row.get_by_role("button", name="Rename step 1", exact=True)).to_be_disabled()
+    box.click(force=True)
+    page.wait_for_timeout(300)
+    assert len(transitions) == 1 and checks == []
+    transitions[0].continue_()
+    fresh = page.locator("#work-items > li").filter(has_text="Race task")
+    expect(fresh).to_contain_text("active")
+    expect(page.locator("#new-task")).to_be_enabled()
+    expect(page.get_by_label("Work view", exact=True)).to_be_enabled()
+    expect(page.locator("#show-today")).to_be_enabled()
+    assert checks == []
+    page.unroute("**/check")
+    fresh.locator(".checklist-actions > button").click()
+    fresh.get_by_role("checkbox", name="One").check()
+    expect(fresh.locator(".checklist-actions > button")).to_have_text("Checklist 1/2")
+    expect(fresh.get_by_role("button", name="Complete task", exact=True)).to_be_enabled()
+
+
+def test_checklist_write_for_a_replaced_row_still_releases_the_list(login_browser):
+    """Regression (audit F1): a result for a detached row must not leave the list locked."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, _, row = own_task(page, origin, provider, "Detached task", ["One"])
+    row.locator(".checklist-actions > button").click()
+    checks = hold(page, "**/check")
+    row.get_by_role("checkbox", name="One").click()
+    page.wait_for_function("() => document.querySelector('#work-view').disabled")
+    assert len(checks) == 1
+    # Replace the row while the write is in flight, as a re-render would.
+    row.evaluate("(element) => element.replaceWith(element.cloneNode(true))")
+    checks[0].continue_()
+    expect(page.locator("#task-feedback")).to_contain_text("Refresh the work list")
+    expect(page.get_by_label("Work view", exact=True)).to_be_enabled()
+    retry = page.get_by_role("button", name="Retry work list", exact=True)
+    expect(retry).to_be_visible()
+    retry.click()
+    fresh = page.locator("#work-items > li").filter(has_text="Detached task")
+    expect(fresh.locator(".checklist-actions > button")).to_have_text("Checklist 1/1")
+    expect(page.locator("#new-task")).to_be_enabled()
+    expect(fresh.get_by_role("button", name="Start task", exact=True)).to_be_enabled()
+
+
+def test_task_editor_disables_checklist_controls(login_browser):
+    """Audit F2: steps cannot change while the task editor is open."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, _, row = own_task(page, origin, provider, "Editor task", ["One"])
+    row.locator(".checklist-actions > button").click()
+    box = row.get_by_role("checkbox", name="One")
+    expect(box).to_be_enabled()
+    row.get_by_role("button", name="Edit task", exact=True).click()
+    expect(box).to_be_disabled()
+    expect(row.get_by_label("New step", exact=True)).to_be_disabled()
+    expect(row.get_by_role("button", name="Add step", exact=True)).to_be_disabled()
+    expect(row.get_by_role("button", name="Delete step 1", exact=True)).to_be_disabled()
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    expect(box).to_be_enabled()
+    expect(row.get_by_label("New step", exact=True)).to_be_enabled()
+    expect(row.get_by_role("button", name="Delete step 1", exact=True)).to_be_enabled()
+
+
+def test_opening_the_checklist_refreshes_row_progress_and_version(login_browser):
+    """Audit F3: the panel's GET updates the row's version and progress."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, task, row = own_task(page, origin, provider, "Fresh task", ["One"])
+    base = f"/api/v2/workspaces/{workspace}/work/{task['id']}"
+    toggle = row.locator(".checklist-actions > button")
+    expect(toggle).to_have_text("Checklist 0/1")
+    # Another tab adds a step; this row still shows the older version.
+    task = api(page, base + "/checklist", {"expected_version": task["version"], "text": "Two"})[
+        "task"
+    ]
+    toggle.click()
+    expect(toggle).to_have_text("Checklist 0/2")
+    expect(row).to_contain_text("Checklist 0/2")
+    with page.expect_response(lambda r: r.url.endswith("/check")) as checked:
+        row.get_by_role("checkbox", name="Two").check()
+    assert checked.value.status == 200
+    expect(toggle).to_have_text("Checklist 1/2")
+    # The adopted version also serves the other row buttons.
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as started:
+        row.get_by_role("button", name="Start task", exact=True).click()
+    assert started.value.status == 200
+
+    # When other fields changed too, the row asks for a refresh instead.
+    current = json.loads(lb.fetch(page, base)["text"])
+    api(
+        page,
+        base + "/task-details",
+        {
+            "expected_version": current["version"],
+            "details": {"title": "Fresh task renamed", "description": None, "due_date": None},
+        },
+        method="PATCH",
+    )
+    fresh = page.locator("#work-items > li").filter(has_text="Fresh task")
+    fresh_toggle = fresh.locator(".checklist-actions > button")
+    expect(fresh_toggle).to_have_attribute("aria-expanded", "false")
+    fresh_toggle.click()
+    expect(fresh.get_by_text("This task changed.", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_visible()
+
+
 @pytest.mark.parametrize(
     "login_browser_context", [mobile.MOBILE["360"], mobile.MOBILE["414"]], ids=["360", "414"]
 )

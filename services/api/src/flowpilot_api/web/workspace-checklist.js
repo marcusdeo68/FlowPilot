@@ -3,8 +3,11 @@
 // Task checklists (0064a). Only the task creator adds, renames, and deletes
 // steps; anyone who may change the task's status can check them. The server
 // enforces both rules; this module only hides controls that would be refused.
+// `locked()` is true while another work action (a status change, the task
+// editor, or a sharing or event dialog) is pending, so the row may be replaced.
+// `detached(message)` reports a checklist result whose row is no longer shown.
 function createWorkspaceChecklist({
-  request, expired, context, ownId, canWrite, syncControls, deny, offerReload,
+  request, expired, context, ownId, canWrite, locked, syncControls, deny, offerReload, detached,
 }) {
   // Unicode line and paragraph separators also break a step onto two lines.
   const separators = [String.fromCharCode(0x2028), String.fromCharCode(0x2029)];
@@ -92,6 +95,14 @@ function createWorkspaceChecklist({
 
     let steps = [];
     let loadVersion = 0;
+
+    function onlyChecklistChanged(task) {
+      const fields = record => JSON.stringify([
+        record.data, record.visibility, record.priority ?? null, record.project_id ?? null,
+        record.creator_id, record.owner_id,
+      ]);
+      return fields(task) === fields(item);
+    }
     const entry = { row, sync: syncPanel };
 
     function valid(text) {
@@ -102,10 +113,10 @@ function createWorkspaceChecklist({
     }
 
     function syncPanel() {
-      const locked = Boolean(state);
-      const checkable = canWrite() && !finished(item) && !locked;
+      const busy = Boolean(state) || locked();
+      const checkable = canWrite() && !finished(item) && !busy;
       for (const box of list.querySelectorAll("input[type=checkbox]")) box.disabled = !checkable;
-      for (const input of panel.querySelectorAll("input:not([type=checkbox])")) input.disabled = locked;
+      for (const input of panel.querySelectorAll("input:not([type=checkbox])")) input.disabled = busy;
       if (addForm) addForm.hidden = !editable();
     }
 
@@ -166,7 +177,7 @@ function createWorkspaceChecklist({
     }
 
     function startRename(entry, step, index) {
-      if (state) return;
+      if (state || locked()) return;
       const form = document.createElement("form");
       form.className = "checklist-rename";
       const label = document.createElement("label");
@@ -208,9 +219,17 @@ function createWorkspaceChecklist({
       });
     }
 
+    // The row was replaced while this write was in flight, so its result cannot
+    // be shown. Leave the pending state and ask for a refresh instead.
+    function releaseDetached() {
+      state = "refresh";
+      detached("This task changed while its checklist was saving. Refresh the work list to see its current steps.");
+      syncControls();
+    }
+
     async function write(suffix, method, body, focus, revert) {
       const path = context();
-      if (!path || state || !canWrite() || !row.isConnected) {
+      if (!path || state || locked() || !canWrite() || !row.isConnected) {
         revert?.();
         return;
       }
@@ -228,7 +247,12 @@ function createWorkspaceChecklist({
             body: JSON.stringify({ expected_version: item.version, ...body }),
           },
         );
-        if (active !== generation || !row.isConnected) return;
+        // A newer generation means clear() already released this write.
+        if (active !== generation) return;
+        if (!row.isConnected) {
+          releaseDetached();
+          return;
+        }
         // Other row actions read item.version, so update the shared record in place.
         item.version = result.task.version;
         item.checklist_total = result.task.checklist_total;
@@ -243,9 +267,13 @@ function createWorkspaceChecklist({
         sync();
         focus();
       } catch (status) {
-        if (active !== generation || !row.isConnected) return;
+        if (active !== generation) return;
         state = undefined;
         if (expired(status)) return;
+        if (!row.isConnected) {
+          releaseDetached();
+          return;
+        }
         if (status === 403 || status === 404) {
           deny(status);
           return;
@@ -284,6 +312,20 @@ function createWorkspaceChecklist({
         const result = await request(path + "/work/" + encodeURIComponent(item.id) + "/checklist");
         if (current !== loadVersion || !row.isConnected || panel.hidden) return;
         steps = result.steps;
+        if (result.task.version !== item.version && !onlyChecklistChanged(result.task)) {
+          // Other fields changed too; adopting the version would let the row's
+          // buttons send stale details. Show the steps but ask for a refresh.
+          feedback.textContent = "This task changed. Refresh the work list to see its current details.";
+          offerReload();
+          renderSteps();
+          return;
+        }
+        // Keep the row's version and progress in step with the steps shown.
+        item.version = result.task.version;
+        item.checklist_total = result.task.checklist_total;
+        item.checklist_done = result.task.checklist_done;
+        toggle.textContent = progress(item);
+        onProgress?.();
         feedback.textContent = steps.length ? "" : "No steps yet.";
         renderSteps();
       } catch (status) {
@@ -299,6 +341,7 @@ function createWorkspaceChecklist({
     attach,
     clear,
     progress,
+    sync,
     pending: () => state === "pending",
     blocked: () => Boolean(state),
   };

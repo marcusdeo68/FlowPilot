@@ -191,12 +191,17 @@ const checklist = createWorkspaceChecklist({
   },
   ownId: () => ownId,
   canWrite: canWriteWork,
+  locked: () => Boolean(taskUpdate) || !taskEditor.hidden || events.locked() || sharing.locked(),
   syncControls: syncWorkControls,
   deny(status) {
     clearDeniedWork(status);
     taskFeedback.textContent = "You no longer have permission to change this checklist.";
   },
   offerReload() { retryWork.hidden = false; },
+  detached(message) {
+    taskFeedback.textContent = message;
+    retryWork.hidden = false;
+  },
 });
 
 const access = createWorkspaceAccess({
@@ -485,6 +490,8 @@ function syncWorkControls() {
       || Boolean(button.closest(".sharing-actions") && sharing.paused())
       || Boolean(button.closest(".checklist") && checklist.blocked());
   }
+  // Checkboxes and step fields are inputs, so the button loop above misses them.
+  checklist.sync();
 }
 
 function openTaskEditor(task, opener = newTask) {
@@ -508,7 +515,9 @@ function openTaskEditor(task, opener = newTask) {
 }
 
 async function changeTaskStatus(item, target, row) {
-  if (!canWriteWork() || taskUpdate || !taskEditor.hidden || !row.isConnected) return;
+  if (!canWriteWork() || taskUpdate || checklist.blocked() || !taskEditor.hidden || !row.isConnected) {
+    return;
+  }
   if (target === "canceled" && !window.confirm("Cancel this task? It cannot be reopened.")) return;
   taskUpdate = "pending";
   syncWorkControls();

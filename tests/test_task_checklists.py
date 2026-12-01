@@ -4,7 +4,7 @@ import threading
 
 import pytest
 from alembic import command
-from flowpilot_api.checklists import AddStep, ChecklistService
+from flowpilot_api.checklists import AddStep, ChecklistService, DeleteStep
 from flowpilot_api.storage import SCHEMA_REVISION
 from flowpilot_api.work import Task
 from flowpilot_api.work_service import Principal
@@ -392,6 +392,41 @@ def test_checklist_migration_refuses_lossy_downgrade_and_round_trips(setup, pg):
             == SCHEMA_REVISION
         )
         assert connection.execute(text("SELECT count(*) FROM task_checklist_steps")).scalar() == 1
+
+
+def test_checklist_history_alone_blocks_downgrade(setup, pg):
+    """With every step deleted, the checklist_changed history still blocks a downgrade."""
+    service, workspace, _, _ = setup
+    engine, config = pg
+    principal = Principal("test", "member")
+    task = service.create_work(principal, workspace, Task(title="Draft"))
+    checklists = ChecklistService(service)
+    added = checklists.add(principal, workspace, task.id, AddStep(expected_version=1, text="Gone"))
+    checklists.delete(
+        principal, workspace, task.id, added.steps[0].id, DeleteStep(expected_version=2)
+    )
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM task_checklist_steps")).scalar() == 0
+    with (
+        pytest.raises(DBAPIError, match="checklists or their history"),
+        engine.begin() as connection,
+    ):
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0016_auth_retention")
+    with engine.connect() as connection:
+        assert (
+            connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+            == SCHEMA_REVISION
+        )
+        operations = (
+            connection.execute(
+                text("SELECT operation FROM audit_events WHERE work_id=:w ORDER BY version"),
+                {"w": task.id},
+            )
+            .scalars()
+            .all()
+        )
+    assert operations == ["created", "checklist_changed", "checklist_changed"]
 
 
 def test_checklist_migration_round_trips_when_empty(pg):
