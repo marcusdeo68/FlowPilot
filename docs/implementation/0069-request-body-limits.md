@@ -117,7 +117,7 @@ uvicorn
   and reuse the connection.
 - **The 12-byte rule.** `json.dumps` escapes every non-ASCII character by
   default, and an emoji outside the Basic Multilingual Plane becomes a
-  surrogate pair such as `😀`: 12 bytes for one character. So each
+  surrogate pair such as `\ud83d\ude00`: 12 bytes for one character. So each
   limit is at least 12 × (the sum of the route's maximum text lengths) + 4,096
   bytes for field names and other structure. A test checks this rule against
   every request body in the OpenAPI schema, so a new text field that would no
@@ -163,7 +163,7 @@ uvicorn
 - **Real uvicorn server** on a loopback port, with both the h11 and httptools
   parsers: a header-only request declaring 70,000 bytes with
   `Expect: 100-continue` gets `413` with no `100 Continue` first, then the
-  connection closes; a 17 KiB chunked body gets 413 and the connection closes;
+  connection closes; a 23,100-byte chunked body gets 413 and the connection closes;
   a chunked body of exactly 16,384 bytes gets 401.
 - **PostgreSQL**: every text route accepts its worst-case valid body (every
   text field at its maximum length, all emoji, default `json.dumps`), which is

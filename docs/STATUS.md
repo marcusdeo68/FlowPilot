@@ -22,7 +22,9 @@ verification for each revision. Update this file when an item's state changes.
   h11 and httptools servers and PostgreSQL worst-case bodies), the login,
   hosted, feedback, notes, event, and task-detail suites, the sign-in Chromium
   suite, Ruff, Pyright, and `node --check` passed locally; no existing test
-  changed. Independent audit pending. Known limits: the legacy loopback API is
+  changed. The independent audit of `e0165f4` signed off (724 passed, CI green,
+  live h11/httptools probes clean); its lows (a lenient budget test and two doc
+  details) are fixed. Known limits: the legacy loopback API is
   unchanged, header size and slow-body timeouts are left to uvicorn and
   Railway's edge, and sign-in completion above 16 KiB now gets the JSON 413
   instead of its 400 page.

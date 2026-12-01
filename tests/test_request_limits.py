@@ -304,7 +304,13 @@ def text_budget(schema, components):
         assert "additionalProperties" not in schema or schema["additionalProperties"] is False
         return sum(text_budget(field, components) for field in schema["properties"].values())
     if schema.get("type") == "string":
-        return schema.get("maxLength", 100)
+        if "maxLength" in schema:
+            return schema["maxLength"]
+        if "enum" in schema:
+            return max(len(value) for value in schema["enum"])
+        # Formatted values (dates, UUIDs) and patterns are short by construction.
+        assert "format" in schema or "pattern" in schema, ("unbounded string", schema)
+        return 100
     return 0
 
 
