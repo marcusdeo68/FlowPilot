@@ -376,6 +376,20 @@ def test_monthly_anchor_survives_title_edits(workspace_client):
 
 
 @postgres
+def test_monthly_anchor_survives_an_interval_change(workspace_client):
+    client, workspace, _, _, sign = workspace_client
+    member = auth(sign, "member")
+    task = create(client, workspace, member, due="2027-01-31", repeat=MONTHLY)
+    february = complete(client, workspace, member, task)["next_occurrence"]
+    assert february["data"]["due_date"] == "2027-02-28"
+    every_two = edit(
+        client, workspace, member, february, repeat={"unit": "monthly", "interval": 2}
+    ).json()
+    april = complete(client, workspace, member, every_two)["next_occurrence"]
+    assert april["data"]["due_date"] == "2027-04-30"
+
+
+@postgres
 def test_nothing_is_created_on_cancel_plain_tasks_or_overflow(workspace_client, setup):
     client, workspace, _, _, sign = workspace_client
     engine = setup[0].engine

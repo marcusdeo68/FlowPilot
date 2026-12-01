@@ -40,8 +40,8 @@ next is due 2027-03-31: the rule remembers the 31st.
    `repeat` keeps the current rule and `null` stops it. A rule with no due date
    is `InvalidRepeat` (422). A new or changed rule on a finished task is 409.
    The rule is part of the no-op comparison. The anchor day is kept when the
-   rule and the due date are unchanged, and otherwise taken from the new due
-   date.
+   rule stays monthly and the due date is unchanged, even if the interval
+   changes. Otherwise it is taken from the new due date.
 4. **Completion** (`WorkService.change_status`), in one transaction:
    1. Lock the task row (`FOR UPDATE`), check the version and that the
       transition is allowed. `completed` is terminal, so a retry fails here.

@@ -15,7 +15,11 @@ verification for each revision. Update this file when an item's state changes.
   database backstop, and its conflict rolls back the whole completion (409).
   Migration `0018_task_recurrence` refuses to downgrade while rules or links
   exist. Builder: the affected PostgreSQL and Chromium suites, Ruff, Pyright,
-  and `node --check` passed locally; independent audit pending.
+  and `node --check` passed locally. The independent audit of `368fb08` signed
+  off (567 passed, CI green, race probes clean). Its low finding, a monthly
+  anchor lost when only the interval changed, is fixed with a test. Known
+  limits: a departed creator's shared series continues under them, and a
+  finished task given a rule while its due date is cleared gets 422, not 409.
 - [0064a](implementation/0064a-task-checklists.md) adds task checklists: up to
   50 ordered steps per task, with **Checklist done/total** progress in every
   task list. The creator adds, renames, and deletes steps; any owner or member

@@ -717,9 +717,16 @@ class WorkService:
                 and current.repeat == repeat
             ):
                 return current
-            # A monthly anchor survives edits that keep both the rule and the due date,
-            # so a series that moved from Jan 31 to Feb 28 still returns to Mar 31.
-            keep_anchor = repeat == current.repeat and current.data.due_date == details.due_date
+            # A monthly anchor survives edits that keep a monthly rule and the due date
+            # (even when the interval changes), so a series that moved from Jan 31 to
+            # Feb 28 still returns to the 31st or the month's last day.
+            keep_anchor = (
+                repeat is not None
+                and current.repeat is not None
+                and repeat.unit == "monthly"
+                and current.repeat.unit == "monthly"
+                and current.data.due_date == details.due_date
+            )
             row = (
                 connection.execute(
                     text("""UPDATE work_items SET title = :title, description = :description,
