@@ -214,8 +214,9 @@ date 4 December; **Accept and create task** creates a private task as before.
   quality. A live run is needed before relying on suggestion quality.
 - The budget is FlowPilot's own estimate from the configured prices. Set a
   spend limit in the Anthropic Console as the hard backstop.
-- Request body size: register 32 KiB for this route in `request_limits.py`
-  once 0069 merges.
+- Request body size: the route is capped at 32 KiB in `request_limits.py`
+  ([0069](0069-request-body-limits.md)): 12 bytes × 2,000 code points plus
+  the date, request ID, and JSON structure.
 
 ## Next increment
 
