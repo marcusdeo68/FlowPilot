@@ -272,6 +272,12 @@ const invitations = createWorkspaceInvitations({
   },
 });
 
+const pilotFeedback = createWorkspaceFeedback({
+  request,
+  expired,
+  currentScreen: () => (select.value ? workspaceView : "start"),
+});
+
 function clearWorkspaceWriteHint() {
   const option = select.selectedOptions[0];
   if (option) delete option.dataset.role;
@@ -336,6 +342,7 @@ function clearSession() {
   access.clear();
   data.clear();
   invitations.clear();
+  pilotFeedback.clear();
   clearTodayLists();
   clearScheduleDeadlines();
   workspaceView = "work";
@@ -1222,6 +1229,7 @@ async function start() {
     accountSubject.textContent = current.subject;
     signedInAccount.hidden = false;
     workspace.hidden = signOut.hidden = false;
+    pilotFeedback.show(current);
     await loadWorkspaces();
   } catch (status) {
     if (version !== sessionVersion || expired(status)) return;

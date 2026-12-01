@@ -57,7 +57,13 @@ Choose **Sign out**. It also signs you out of Auth0. Then close the browser.
 
 ### Feedback
 
-Use the channel the owner invited you through.
+Choose **Feedback** at the top of the page, pick a type, write your message,
+and choose **Send feedback**. Only the owner reads it; workspace members never
+see it. Tick **Include the screen I'm on** if it helps explain the problem.
+Your messages are listed under **Your feedback**, where you can delete them.
+You can send 10 messages a day and keep up to 50. A draft is cleared when you
+sign out or your sign-in ends, so send it first. Don't include anything
+sensitive.
 
 ## Owner runbook
 
@@ -83,6 +89,21 @@ Sign-in starts clean up old records automatically. To clean up everything
 now, run `python -m flowpilot_api.purge_expired` in a shell inside the running
 container (`railway ssh`).
 
+### Read feedback
+
+FlowPilot sends no email or alert for new feedback, so check it regularly.
+Open a shell inside the running container (`railway ssh`) and run:
+
+```
+python -m flowpilot_api.list_feedback --limit 50
+```
+
+Add `--since YYYY-MM-DD` (UTC) to see only newer messages. Each line is one
+JSON object with the time, the sender's subject, the type, the screen if they
+included it, and the message. Non-ASCII characters are printed as `\uXXXX`
+escapes. The output is personal data: don't paste it into issues or pull
+requests.
+
 ### Remove a person
 
 1. **Auth0:** open the user, then choose **Block**.
@@ -102,6 +123,11 @@ To delete a person's account data:
    workspace must make someone else an owner before leaving.
 2. Block or delete them in Auth0.
 3. Run the `revoke_sessions` command above.
+4. Delete their feedback in the same shell:
+   ```
+   python -m flowpilot_api.delete_feedback --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N feedback message(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

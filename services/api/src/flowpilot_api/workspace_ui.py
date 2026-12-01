@@ -85,6 +85,10 @@ def workspace_ui(
     def checklist_script():
         return FileResponse(ASSETS / "workspace-checklist.js", media_type="text/javascript")
 
+    @router.get(WORKSPACE_URL + "-feedback.js", include_in_schema=False)
+    def feedback_script():
+        return FileResponse(ASSETS / "workspace-feedback.js", media_type="text/javascript")
+
     @router.get(WORKSPACE_URL + ".css", include_in_schema=False)
     def styles():
         return FileResponse(ASSETS / "workspace.css", media_type="text/css")

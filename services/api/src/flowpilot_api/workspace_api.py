@@ -27,6 +27,8 @@ from flowpilot_api.browser_sessions import (
 )
 from flowpilot_api.checklist_routes import checklist_routes
 from flowpilot_api.checklists import ChecklistFull, ChecklistService, ChecklistStepNotFound
+from flowpilot_api.feedback import FeedbackService
+from flowpilot_api.feedback_routes import feedback_routes
 from flowpilot_api.identity import (
     AccessIdentity,
     AccessTokenVerifier,
@@ -864,6 +866,7 @@ def create_workspace_app(
     app.include_router(
         my_data_routes(MyDataService(engine), memberships, read_identity, write_identity)
     )
+    app.include_router(feedback_routes(FeedbackService(engine), read_identity, write_identity))
     if browser is not None:
         app.include_router(browser.routes(bearer_identity))
         flow = (

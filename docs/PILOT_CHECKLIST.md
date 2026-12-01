@@ -86,13 +86,19 @@ secrets or personal details here.
   workspace; a sole-member test workspace can be deleted.
 - [ ] On a phone: sign in, create a task, and sign out. (Owner confirmed the
   site works on a phone, 2026-11-30.)
+- [ ] **Feedback:** as a test user, send a message under **Feedback**. In
+  `railway ssh`, `python -m flowpilot_api.list_feedback --limit 5` shows it.
+  Delete it in the app, run the command again, and confirm it is gone. Then
+  send one more and remove it with
+  `python -m flowpilot_api.delete_feedback --subject '<test user subject>'`.
 
 ## 4. Inviting friends
 
 - [ ] Start with two friends and follow the [pilot guide](PILOT_GUIDE.md)
   runbook.
-- [ ] Send each friend the privacy notice below and the feedback channel you
-  will use.
+- [ ] Send each friend the privacy notice below. Feedback goes through the
+  in-app **Feedback** button; read it with `list_feedback` (see the
+  [pilot guide](PILOT_GUIDE.md#read-feedback)), because nothing alerts you.
 - [ ] Ask them to use sample or low-stakes content only.
 
 ## Privacy notice (send to each friend)
@@ -111,7 +117,9 @@ secrets or personal details here.
 > to your Auth0 account, and your workspace memberships and invitations. It also
 > keeps sign-in records: sign-in attempts for at least 7 days after they expire,
 > and sessions for at least 30 days after they end. They are removed at the
-> next cleanup after that.
+> next cleanup after that. It also keeps feedback you send, until you delete it
+> under **Feedback**, your account is removed, or the pilot ends; only I read
+> it.
 >
 > **Who can see it.** I run the database and can technically read it, so
 > please don't add anything sensitive.
@@ -134,5 +142,6 @@ secrets or personal details here.
 > workspace where you are the only member, including your own private one. If
 > you are the only owner of a shared workspace, make someone else an owner
 > first. Anything you skip stays in the database. I'll then block or delete your
-> Auth0 account (blocking keeps your email there) and end your sessions. Your account record and random user ID remain, attached to
+> Auth0 account (blocking keeps your email there), end your sessions, and
+> delete any feedback you sent. Your account record and random user ID remain, attached to
 > the shared items you added.

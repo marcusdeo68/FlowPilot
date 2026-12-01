@@ -177,6 +177,28 @@ timeout. See [implementation 0008](implementation/0008-workspace-onboarding.md).
 
 `my-data` also returns `can_delete`. Owners cannot reactivate a member who left (409). See [0062a](implementation/0062a-export-and-leave.md).
 
+The export also has `feedback`: the caller's own pilot feedback (`id`,
+`category`, `screen`, `message`, `created_at`), oldest first, in every
+workspace's export. `format_version` stays 1.
+
+## Pilot feedback (0065)
+
+Feedback belongs to the signed-in account, not a workspace. There is no
+operator route: the operator reads it with `python -m flowpilot_api.list_feedback`.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/v2/feedback` | Read scope. A cookie request needs `X-CSRF-Token` (401 otherwise). `{items}`: own messages, newest first, at most 50; `[]` before any profile exists |
+| `POST /api/v2/feedback` | Write scope plus Origin and CSRF for cookies. Body `{category, message, screen?}`: `category` is `bug`, `idea`, or `other` (default); `message` is 1–2,000 code points with text after trimming, and no control characters other than tab, line feed, and carriage return; `screen` is `start`, `today`, `work`, `inbox`, `notes`, `access`, or `data`. Unknown fields are refused. Creates the caller's profile if needed. 201 with `{id, category, screen, message, created_at}` |
+| `POST /api/v2/feedback/{id}/delete` | Write scope plus Origin and CSRF for cookies. Hard delete of the caller's own message; 204. 404 `Feedback not found` for a missing ID or another person's |
+
+Errors: every invalid body or ID returns 422 `Invalid feedback request` without
+echoing the input. More than 10 sends in a rolling 24 hours returns 429 `You can
+send 10 messages a day; try again later.` with `Retry-After` in seconds (1 to
+86400). Fifty stored messages return 409 `You have 50 saved messages; delete some
+first.` A lock wait over 5 seconds returns 503 `Feedback is temporarily
+unavailable`. See [0065](implementation/0065-pilot-feedback.md).
+
 ## Optional browser session contract (increment 0012)
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET

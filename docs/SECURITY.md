@@ -48,6 +48,25 @@ can also delete a workspace after typing its name, leaving only an ID, actor,
 and time ([0062b](implementation/0062b-delete-workspace.md)). Deleted data may remain in backups
 until they expire. See [0062a](implementation/0062a-export-and-leave.md).
 
+## Pilot feedback
+
+Signed-in people can send short feedback to the pilot operator. It belongs to
+the account, not a workspace, and stores no workspace, URL, IP address, or user
+agent. The screen name is included only when the person ticks the checkbox.
+Workspace members never see it. Only the author (in the app) and the operator
+(with `python -m flowpilot_api.list_feedback` inside the container) can read
+it; there is no operator web route. The command prints JSON Lines with every
+non-ASCII character escaped, so stored bidirectional or escape characters
+cannot change the terminal. Its output is personal data: never paste it into
+issues or pull requests. Writes need the write scope and, for cookies, Origin
+and CSRF; cookie reads need the tab's CSRF token. A 422 never echoes the text.
+Limits are 10 sends per rolling 24 hours and 50 stored messages per person,
+checked under a lock on the person's row. Deleting a message is a hard delete
+with no audit (decision 0031). The operator removes an account's feedback with
+`python -m flowpilot_api.delete_feedback --subject <id>`. Nothing sends email
+or alerts, so the operator must check for new feedback. See
+[0065](implementation/0065-pilot-feedback.md).
+
 ## Required before multi-user or real provider data
 
 Increment 0016 optionally exposes generic authorization-code login, requiring

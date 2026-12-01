@@ -1,5 +1,20 @@
 # Architecture decisions
 
+## 0031 - Pilot feedback belongs to the account; the operator reads it from the command line
+
+Feedback rows are owned by the signed-in user, not a workspace, and store no
+workspace, task content, URL, IP address, or user agent, so leaving or deleting
+a workspace never touches them. They are kept until the author deletes them,
+the operator removes the account with `delete_feedback`, or the pilot is wiped;
+nothing expires automatically. The operator reads them only with
+`python -m flowpilot_api.list_feedback` inside the container. A web view was
+rejected because it would add the first privileged HTTP route and an
+operator-role model for one person. Feedback has no append-only audit, a
+deliberate exception to the audit rule: that rule protects shared workspace
+state, and a deletion audit would keep metadata about a message the person
+chose to delete. There is no email, webhook, or alert. See
+[0065](implementation/0065-pilot-feedback.md).
+
 ## 0030 - Recurrence on completion, date-only arithmetic, unique predecessor link
 
 A repeating task creates its next occurrence only when it is completed, in the

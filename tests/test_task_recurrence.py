@@ -678,7 +678,6 @@ def test_migration_refuses_lossy_downgrade(setup, pg, series_only):
         assert (
             connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
             == SCHEMA_REVISION
-            == "0018_task_recurrence"
         )
 
 

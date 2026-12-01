@@ -15,7 +15,8 @@ from flowpilot_api.identity import IdentityConfig
 from flowpilot_api.storage import create_database_engine
 
 
-def _valid_subject(subject: str) -> bool:
+def valid_subject(subject: str) -> bool:
+    """A bounded provider subject without control characters; shared by operator commands."""
     return 1 <= len(subject) <= 255 and not any(ord(c) < 32 or ord(c) == 127 for c in subject)
 
 
@@ -26,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--subject", required=True, help="Provider user ID, e.g. auth0|123")
     args = parser.parse_args(argv)
-    if not _valid_subject(args.subject):
+    if not valid_subject(args.subject):
         print("Invalid subject.", file=sys.stderr)
         return 2
     try:

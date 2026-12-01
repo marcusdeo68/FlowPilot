@@ -425,3 +425,18 @@ from `WorkService._work` in a scratch copy and rerun
 `test_concurrent_completions_create_one_successor`: which protection still
 holds, and what does the caller see? See
 [0064b](implementation/0064b-recurring-tasks.md).
+
+## Escaping for the terminal
+
+Text a person typed can contain characters that a terminal interprets: an
+escape sequence such as `\x1b[2J` clears the screen, and U+202E
+(right-to-left override) makes `gnp.exe` display as `exe.png`. The feedback
+API refuses control characters, but it accepts bidirectional marks, which are
+ordinary Unicode. `list_feedback` therefore prints each message with
+`json.dumps(..., ensure_ascii=True)`, so every non-ASCII character appears as a
+`\uXXXX` escape. Run
+`tests/test_feedback.py::test_list_command_prints_ascii_json_lines`, then in a
+scratch copy change `ensure_ascii=True` to `False` and rerun it. Which assertion
+fails, and what would the operator have seen? Why is escaping at the output
+better than refusing every bidirectional character at input? See
+[0065](implementation/0065-pilot-feedback.md).
