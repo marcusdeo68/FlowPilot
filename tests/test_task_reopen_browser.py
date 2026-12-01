@@ -1,0 +1,277 @@
+"""Reopening tasks in Chromium: Undo completion, Reopen task, conflicts, the editor, phones."""
+
+import pytest
+import test_login_browser as lb
+import test_mobile_accessibility_browser as mobile
+from test_task_checklist_browser import api
+
+pytestmark = [pytest.mark.browser, pytest.mark.postgres]
+
+login_browser = lb.login_browser
+login_browser_headless = lb.login_browser_headless
+login_browser_provider_logout = lb.login_browser_provider_logout
+login_browser_context = lb.login_browser_context
+
+DETACHED = "Task reopened. Its next occurrence stays in your list, so this one no longer repeats."
+
+
+def seeded(page, origin, provider, name, *tasks):
+    """Sign in, create a workspace and tasks through the API, then reload the list."""
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, name)
+    created = [api(page, f"/api/v2/workspaces/{workspace}/work", body) for body in tasks]
+    page.reload()
+    return workspace, created
+
+
+def task(title, due=None, repeat=None):
+    body = {"item": {"kind": "task", "title": title, "due_date": due}}
+    if repeat is not None:
+        body["repeat"] = repeat
+    return body
+
+
+def row(page, text):
+    return page.locator("#work-items > li").filter(has_text=text)
+
+
+def click_status(page, item, label):
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as moved:
+        item.get_by_role("button", name=label, exact=True).click()
+    assert moved.value.status == 200, moved.value.text()
+    return moved.value
+
+
+def move(page, workspace, work, target):
+    return api(
+        page,
+        f"/api/v2/workspaces/{workspace}/work/{work['id']}/transitions",
+        {"expected_version": work["version"], "target": target},
+    )
+
+
+def test_undo_completion_in_today(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Undo today")
+    today = page.evaluate("() => localDate()")
+    api(page, f"/api/v2/workspaces/{workspace}/work", task("Water plants", today))
+    page.reload()
+    page.get_by_role("button", name="Today", exact=True).click()
+    plants = row(page, "Water plants")
+    undo = page.get_by_role("button", name="Undo completion", exact=True)
+    expect(undo).to_be_hidden()
+    click_status(page, plants, "Start task")
+    done = click_status(page, plants, "Complete task")
+    assert done.json()["data"]["status"] == "completed"
+    expect(plants).to_have_count(0)
+    expect(page.get_by_text("Task status updated.", exact=True)).to_be_visible()
+    expect(undo).to_be_visible()
+    expect(undo).to_be_enabled()
+    expect(undo).to_be_focused()
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as reopened:
+        undo.click()
+    assert reopened.value.status == 200
+    assert reopened.value.request.post_data_json == {
+        "expected_version": done.json()["version"],
+        "target": "open",
+    }
+    expect(page.get_by_text("Task reopened.", exact=True)).to_be_visible()
+    expect(plants.get_by_role("button", name="Start task", exact=True)).to_be_visible()
+    expect(plants).to_contain_text("open")
+    expect(undo).to_be_hidden()
+    # Focus returns to the reopened row's first control.
+    expect(plants.get_by_role("button", name="Edit task", exact=True)).to_be_focused()
+
+
+def test_undo_detaches_a_continued_repeating_task(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    seeded(
+        page,
+        origin,
+        provider,
+        "Undo repeat",
+        task("Pay synthetic rent", "2026-01-31", {"unit": "monthly", "interval": 1}),
+    )
+    first = row(page, "Due 2026-01-31")
+    expect(first).to_contain_text("Repeats monthly")
+    click_status(page, first, "Start task")
+    click_status(page, first, "Complete task")
+    expect(
+        page.get_by_text("Task completed. The next one is due 2026-02-28.", exact=True)
+    ).to_be_visible()
+    undo = page.get_by_role("button", name="Undo completion", exact=True)
+    expect(undo).to_be_focused()
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as reopened:
+        undo.click()
+    assert reopened.value.status == 200
+    assert reopened.value.json()["repeat"] is None
+    expect(page.get_by_text(DETACHED, exact=True)).to_be_visible()
+    expect(undo).to_be_hidden()
+    expect(first).to_contain_text("open")
+    expect(first).not_to_contain_text("Repeats")
+    second = row(page, "Due 2026-02-28")
+    expect(second).to_contain_text("Repeats monthly")
+    expect(second).to_contain_text("open")
+
+
+def test_reopen_task_from_filters_and_after_cancel(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, (finished, plain) = seeded(
+        page, origin, provider, "Reopen rows", task("Finished chore"), task("Dropped chore")
+    )
+    started = move(page, workspace, finished, "active")
+    move(page, workspace, started, "completed")
+    page.reload()
+
+    # Cancel asks first and says the task can be reopened.
+    dropped = row(page, "Dropped chore")
+    messages = []
+
+    def accept(dialog):
+        messages.append(dialog.message)
+        dialog.accept()
+
+    page.once("dialog", accept)
+    click_status(page, dropped, "Cancel task")
+    assert messages == ["Cancel this task? You can reopen it later from Work items."]
+    expect(dropped).to_contain_text("canceled")
+    expect(page.get_by_role("button", name="Undo completion", exact=True)).to_be_hidden()
+    expect(dropped.get_by_role("button", name="Reopen task", exact=True)).to_be_visible()
+
+    # With the Completed filter, reopening moves the row out of the list.
+    page.get_by_label("Task status", exact=True).select_option("completed")
+    chore = row(page, "Finished chore")
+    expect(chore).to_contain_text("completed")
+    expect(dropped).to_have_count(0)
+    reopened = click_status(page, chore, "Reopen task")
+    assert reopened.request.post_data_json["target"] == "open"
+    expect(page.get_by_text("Task reopened.", exact=True)).to_be_visible()
+    expect(chore).to_have_count(0)
+    expect(page.get_by_text("No tasks match the current filters.", exact=True)).to_be_visible()
+
+    # The canceled row reopens in place in the unfiltered list.
+    page.get_by_label("Task status", exact=True).select_option("")
+    click_status(page, dropped, "Reopen task")
+    expect(page.get_by_text("Task reopened.", exact=True)).to_be_visible()
+    expect(dropped).to_contain_text("open")
+    expect(dropped.get_by_role("button", name="Start task", exact=True)).to_be_visible()
+    expect(chore.get_by_role("button", name="Start task", exact=True)).to_be_visible()
+
+
+def test_undo_conflict_and_view_change(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, (first, second) = seeded(
+        page, origin, provider, "Undo conflicts", task("Conflict chore"), task("Switch chore")
+    )
+    conflict = row(page, "Conflict chore")
+    click_status(page, conflict, "Start task")
+    done = click_status(page, conflict, "Complete task").json()
+    undo = page.get_by_role("button", name="Undo completion", exact=True)
+    expect(undo).to_be_visible()
+    # Someone else reopens it first, so the undo's version is stale.
+    move(page, workspace, done, "open")
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as refused:
+        undo.click()
+    assert refused.value.status == 409
+    expect(
+        page.get_by_text(
+            "This task changed. Refresh the work list to see its current status.", exact=True
+        )
+    ).to_be_visible()
+    expect(undo).to_be_hidden()
+    retry = page.get_by_role("button", name="Retry work list", exact=True)
+    expect(retry).to_be_visible()
+    retry.click()
+    expect(conflict.get_by_role("button", name="Start task", exact=True)).to_be_visible()
+
+    switch = row(page, "Switch chore")
+    click_status(page, switch, "Start task")
+    click_status(page, switch, "Complete task")
+    expect(undo).to_be_visible()
+    # Undo shares the row buttons' locks: an open editor disables it.
+    page.get_by_role("button", name="New task", exact=True).click()
+    expect(undo).to_be_disabled()
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    expect(undo).to_be_enabled()
+    page.get_by_role("combobox", name="Work view").select_option("events")
+    expect(undo).to_be_hidden()
+    page.get_by_role("combobox", name="Work view").select_option("all")
+    expect(switch).to_contain_text("completed")
+    expect(undo).to_be_hidden()
+    # Another status change also replaces the undo.
+    click_status(page, conflict, "Start task")
+    click_status(page, conflict, "Complete task")
+    expect(undo).to_be_visible()
+    click_status(page, switch, "Reopen task")
+    expect(undo).to_be_hidden()
+
+
+def test_editor_explains_a_continued_series(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, (created,) = seeded(
+        page,
+        origin,
+        provider,
+        "Continued series",
+        task("Pay synthetic rent", "2026-01-31", {"unit": "monthly", "interval": 1}),
+    )
+    started = move(page, workspace, created, "active")
+    done = move(page, workspace, started, "completed")
+    move(page, workspace, done, "open")
+    page.reload()
+    first = row(page, "Due 2026-01-31")
+    expect(first).not_to_contain_text("Repeats")
+    first.get_by_role("button", name="Edit task", exact=True).click()
+    page.get_by_label("Repeat", exact=True).select_option("weekly")
+    save = page.get_by_role("button", name="Save changes", exact=True)
+    with page.expect_response(lambda r: r.url.endswith("/task-details")) as refused:
+        save.click()
+    assert refused.value.status == 409
+    expect(
+        page.get_by_text(
+            "This task already has its next occurrence. Choose Does not repeat, "
+            "or change the rule on that task.",
+            exact=True,
+        )
+    ).to_be_visible()
+    expect(save).to_be_enabled()
+    page.get_by_label("Repeat", exact=True).select_option("")
+    page.get_by_label("Task title", exact=True).fill("Pay synthetic rent once")
+    with page.expect_response(lambda r: r.url.endswith("/task-details")) as saved:
+        save.click()
+    assert saved.value.status == 200
+    expect(page.get_by_text("Task updated.", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize(
+    "login_browser_context", [mobile.MOBILE["360"], mobile.MOBILE["414"]], ids=["360", "414"]
+)
+def test_reopen_controls_fit_phones_and_pass_axe(login_browser, login_browser_context):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    width = login_browser_context["viewport"]["width"]
+    csp = []
+    page.on(
+        "console",
+        lambda m: csp.append(m.text) if "Content Security Policy" in m.text else None,
+    )
+    seeded(page, origin, provider, "Phone reopen", task("Phone chore with a long synthetic title"))
+    chore = row(page, "Phone chore")
+    click_status(page, chore, "Start task")
+    click_status(page, chore, "Complete task")
+    expect(page.get_by_role("button", name="Undo completion", exact=True)).to_be_visible()
+    expect(chore.get_by_role("button", name="Reopen task", exact=True)).to_be_visible()
+    mobile.check(page, "undo completion", width)
+    assert csp == []

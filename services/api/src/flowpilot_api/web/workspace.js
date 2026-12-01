@@ -89,8 +89,12 @@ const taskRepeatInterval = document.querySelector("#task-repeat-interval");
 const saveTask = document.querySelector("#save-task");
 const cancelTask = document.querySelector("#cancel-task");
 const taskFeedback = document.querySelector("#task-feedback");
+const undoTaskStatus = document.querySelector("#undo-task-status");
 const loginEnabled = document.body.dataset.loginEnabled === "true";
 const taskTransitions = JSON.parse(document.body.dataset.taskTransitions);
+// The 409 detail for a new rule on a task whose series already continued (0066).
+const seriesContinuedDetail =
+  "This task already created its next occurrence. Change the repeat rule on that task.";
 const deadlineDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 
 let session;
@@ -113,6 +117,8 @@ let loadedTitle;
 let loadedDescription;
 let editorVersion = 0;
 let taskUpdate;
+// The last completion, so "Undo completion" can reopen it: { workspace, id, version, hadRepeat }.
+let undoState;
 let workspaceView = "work";
 let inboxSaving = false;
 let notesBusy = false;
@@ -324,6 +330,7 @@ function clearWork() {
   more.disabled = false;
   newTask.hidden = true;
   taskUpdate = undefined;
+  hideUndo();
   checklist.clear();
   events.clear();
   sharing.clear();
@@ -494,6 +501,7 @@ function syncWorkControls() {
   openBlockedTasks.disabled = navigationLocked || workspaceSelectionBusy;
   newTask.disabled = Boolean(taskUpdate) || checklist.blocked() || editorOpen || projectSaving
     || loadingDueMore;
+  undoTaskStatus.disabled = newTask.disabled || navigationLocked;
   events.disableCreate(newTask.disabled || workspaceSelectionBusy);
   retryWork.inert = eventLocked || sharingLocked;
   more.inert = retryWork.inert || (isDueTasksView() && (editorOpen || Boolean(taskUpdate)));
@@ -532,11 +540,15 @@ async function changeTaskStatus(item, target, row) {
   if (!canWriteWork() || taskUpdate || checklist.blocked() || !taskEditor.hidden || !row.isConnected) {
     return;
   }
-  if (target === "canceled" && !window.confirm("Cancel this task? It cannot be reopened.")) return;
+  if (target === "canceled"
+    && !window.confirm("Cancel this task? You can reopen it later from Work items.")) return;
+  // Another status change replaces any earlier undo.
+  hideUndo();
   taskUpdate = "pending";
   syncWorkControls();
   taskFeedback.textContent = "Updating task…";
-  const path = "workspaces/" + encodeURIComponent(select.value) + "/work/"
+  const workspaceId = select.value;
+  const path = "workspaces/" + encodeURIComponent(workspaceId) + "/work/"
     + encodeURIComponent(item.id) + "/transitions";
   try {
     const updated = await request(path, {
@@ -545,20 +557,27 @@ async function changeTaskStatus(item, target, row) {
       body: JSON.stringify({ expected_version: item.version, target }),
     });
     if (!row.isConnected) return;
+    const completed = target === "completed";
+    let message = "Task status updated.";
     if (updated.next_occurrence) {
-      // Reloading clears the work list, its pending state, and every checklist panel.
-      void loadWork(false, "Task completed. The next one is due "
-        + updated.next_occurrence.data.due_date + ".");
-      return;
+      message = "Task completed. The next one is due " + updated.next_occurrence.data.due_date + ".";
+    } else if (target === "open") {
+      message = reopenedMessage(Boolean(item.repeat), updated);
     }
-    const message = "Task status updated.";
-    if (isDueView() || selectedTaskStatus()) {
+    // Reloading clears the work list, its pending state, and every checklist panel.
+    if (updated.next_occurrence || isDueView() || selectedTaskStatus()) {
       void loadWork(false, message);
     } else {
       row.replaceWith(renderItem(updated));
       taskUpdate = undefined;
       syncWorkControls();
       taskFeedback.textContent = message;
+    }
+    // Show Undo after any reload: loadWork clears the list (and Undo) before its first await.
+    if (completed) {
+      showUndo({
+        workspace: workspaceId, id: item.id, version: updated.version, hadRepeat: Boolean(item.repeat),
+      });
     }
   } catch (status) {
     if (!row.isConnected || expired(status)) return;
@@ -573,6 +592,73 @@ async function changeTaskStatus(item, target, row) {
         ? "This task changed. Refresh the work list to see its current status."
         : "Could not confirm the update. Refresh the work list before trying again.";
     }
+    retryWork.hidden = false;
+  }
+}
+
+function reopenedMessage(hadRepeat, updated) {
+  return hadRepeat && !updated.repeat
+    ? "Task reopened. Its next occurrence stays in your list, so this one no longer repeats."
+    : "Task reopened.";
+}
+
+function hideUndo() {
+  undoState = undefined;
+  undoTaskStatus.hidden = true;
+}
+
+function showUndo(state) {
+  undoState = state;
+  undoTaskStatus.hidden = false;
+  syncWorkControls();
+  // The clicked "Complete task" button left with its row; keep keyboard focus nearby.
+  const focused = document.activeElement;
+  if (!focused || focused === document.body || !focused.isConnected) undoTaskStatus.focus();
+}
+
+function focusReopenedRow(id) {
+  const focused = document.activeElement;
+  if (focused && focused !== document.body && focused !== undoTaskStatus && focused.isConnected) return;
+  const row = Array.from(items.children).find(child => child.dataset.workId === id);
+  row?.querySelector("button:not(:disabled)")?.focus();
+}
+
+// Reopen the last completed task without needing its row, which a reload may have removed.
+async function reopenTask() {
+  const state = undoState;
+  if (!state || !session || undoTaskStatus.hidden || undoTaskStatus.disabled) return;
+  if (state.workspace !== select.value) {
+    hideUndo();
+    return;
+  }
+  if (!canWriteWork() || taskUpdate || checklist.blocked() || !taskEditor.hidden) return;
+  taskUpdate = "pending";
+  syncWorkControls();
+  taskFeedback.textContent = "Reopening task…";
+  const path = "workspaces/" + encodeURIComponent(state.workspace) + "/work/"
+    + encodeURIComponent(state.id) + "/transitions";
+  try {
+    const updated = await request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
+      body: JSON.stringify({ expected_version: state.version, target: "open" }),
+    });
+    // Clearing the list, switching workspace or view, or signing out drops undoState.
+    if (undoState !== state) return;
+    void loadWork(false, reopenedMessage(state.hadRepeat, updated)).then(() => focusReopenedRow(state.id));
+  } catch (status) {
+    if (undoState !== state || expired(status)) return;
+    if (status === 403 || status === 404) {
+      clearDeniedWork(status);
+      taskFeedback.textContent = "You no longer have permission to update this task.";
+      return;
+    }
+    hideUndo();
+    taskUpdate = "refresh";
+    syncWorkControls();
+    taskFeedback.textContent = status === 409
+      ? "This task changed. Refresh the work list to see its current status."
+      : "Could not confirm the update. Refresh the work list before trying again.";
     retryWork.hidden = false;
   }
 }
@@ -686,6 +772,7 @@ function renderItem(item, today) {
       blocked: "Block task",
       completed: "Complete task",
       canceled: "Cancel task",
+      open: "Reopen task",
     };
     for (const target of taskTransitions[item.data.status] ?? []) {
       const button = document.createElement("button");
@@ -1339,6 +1426,7 @@ taskEditor.addEventListener("submit", async (event) => {
   taskProject.disabled = taskPriority.disabled = taskRepeat.disabled = taskRepeatInterval.disabled = true;
   taskTitle.readOnly = taskDescription.readOnly = taskDueDate.readOnly = true;
   taskFeedback.textContent = "Saving task…";
+  let problem;
   try {
     await request(task ? path + "/" + encodeURIComponent(task.id) + "/task-details" : path, {
       method: task ? "PATCH" : "POST",
@@ -1349,12 +1437,17 @@ taskEditor.addEventListener("submit", async (event) => {
           item: { kind: "task", ...details }, priority,
           ...(projectId ? { project_id: projectId } : {}), ...(repeat ? { repeat } : {}),
         }),
-    });
+    }, detail => { problem = detail; });
     if (version !== editorVersion) return;
     void loadWork(false, task ? "Task updated." : "Task created.");
   } catch (status) {
     if (version !== editorVersion || expired(status)) return;
-    if (status === 409 && task) {
+    if (status === 409 && task && problem === seriesContinuedDetail) {
+      // Nothing changed on the server, so the same version can be saved without the rule.
+      taskFeedback.textContent =
+        "This task already has its next occurrence. Choose Does not repeat, or change the rule on that task.";
+      saveTask.disabled = false;
+    } else if (status === 409 && task) {
       taskFeedback.textContent = "This task changed. Close the editor, refresh the work list, and reopen the task.";
       retryWork.hidden = false;
     } else if (status === 403 || status === 404) {
@@ -1518,6 +1611,7 @@ clearWorkSearch.addEventListener("click", () => {
 });
 more.addEventListener("click", () => loadWork(true));
 retryWork.addEventListener("click", () => loadWork());
+undoTaskStatus.addEventListener("click", () => void reopenTask());
 refreshWorkspaces.addEventListener("click", () => loadWorkspaces());
 retrySession.addEventListener("click", start);
 signOut.addEventListener("click", endSession);

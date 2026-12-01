@@ -9,6 +9,8 @@ show **Repeats weekly** or **Repeats every 2 weeks**.
 - **Anyone who may complete the task** (any owner or member who can see it)
   triggers the next occurrence by completing it.
 - **Canceling** ends the series. Nothing is created for a non-repeating task.
+  Since [0066](0066-reopen-finished-tasks.md), reopening a canceled task
+  restarts it with its rule.
 
 ## Example
 
@@ -44,7 +46,8 @@ next is due 2027-03-31: the rule remembers the 31st.
    changes. Otherwise it is taken from the new due date.
 4. **Completion** (`WorkService.change_status`), in one transaction:
    1. Lock the task row (`FOR UPDATE`), check the version and that the
-      transition is allowed. `completed` is terminal, so a retry fails here.
+      transition is allowed. A retry fails here on the version check (since
+      [0066](0066-reopen-finished-tasks.md), `completed` can move to `open`).
    2. Update the status and append `status_changed`.
    3. If the target is `completed` and a rule is set, compute the next date
       (`recurrence.next_due`). If it is after 9999-12-31, stop.
@@ -108,8 +111,10 @@ next is due 2027-03-31: the rule remembers the 31st.
   that creator; nobody can then change its rule or checklist steps.
 - **No catch-up and no end date.** The series ends only when it is canceled or
   the rule is stopped.
-- **Completed tasks are not reopened.** Each completion creates at most one
-  successor.
+- **Each completion creates at most one successor.** Reopening finished tasks
+  came later, in [0066](0066-reopen-finished-tasks.md): reopening a task whose
+  next occurrence exists clears its rule, so the series stays on that
+  occurrence.
 
 ## Next increment
 

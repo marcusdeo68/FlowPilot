@@ -440,3 +440,17 @@ scratch copy change `ensure_ascii=True` to `False` and rerun it. Which assertion
 fails, and what would the operator have seen? Why is escaping at the output
 better than refusing every bidirectional character at input? See
 [0065](implementation/0065-pilot-feedback.md).
+
+## Make the unfinished set explicit
+
+Before 0066, Today, Due tasks, reminders, and checklist writes used the keys of
+`TASK_TRANSITIONS` as "tasks that still need doing", because only unfinished
+statuses had moves. In a scratch copy, add `"completed": ("open",)` to
+`TASK_TRANSITIONS` but leave `list_due_page` using `tuple(TASK_TRANSITIONS)`,
+then run
+`tests/test_task_reopen.py::test_finished_tasks_leave_unfinished_lists_until_reopened`.
+Which assertion fails, and what would a pilot user see? Explain why a named
+`UNFINISHED_TASK_STATUSES` constant is safer than deriving one meaning from a
+table built for another. Then read `WorkService.change_status`: why does
+reopening a task whose next occurrence exists clear its repeat rule instead of
+keeping it? See [0066](implementation/0066-reopen-finished-tasks.md).

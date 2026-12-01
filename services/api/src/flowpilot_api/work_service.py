@@ -25,12 +25,13 @@ from flowpilot_api.member_context import resolve_member
 from flowpilot_api.recurrence import insert_next_occurrence, next_due
 from flowpilot_api.repository import InvalidTransition, VersionConflict
 from flowpilot_api.work import (
-    TASK_TRANSITIONS,
+    UNFINISHED_TASK_STATUSES,
     Commitment,
     Event,
     EventScheduleChange,
     InvalidEventSchedule,
     InvalidRepeat,
+    SeriesContinued,
     Task,
     TaskDetails,
     TaskPriority,
@@ -204,6 +205,17 @@ def _repeat_day(repeat: TaskRepeat | None, due_date: date | None) -> int | None:
     if due_date is None:
         raise InvalidRepeat("A repeating task needs a due date")
     return due_date.day if repeat.unit == "monthly" else None
+
+
+def _has_successor(connection: Connection, workspace_id: UUID, work_id: UUID) -> bool:
+    """Whether completing this task already created its next occurrence."""
+    return bool(
+        connection.execute(
+            text("""SELECT EXISTS(SELECT 1 FROM work_items
+                WHERE workspace_id = :workspace AND recurrence_previous_id = :id)"""),
+            {"workspace": workspace_id, "id": work_id},
+        ).scalar_one()
+    )
 
 
 class WorkService:
@@ -512,7 +524,7 @@ class WorkService:
             params = {
                 "workspace": workspace_id,
                 "user": member.user_id,
-                "unfinished": tuple(TASK_TRANSITIONS),
+                "unfinished": UNFINISHED_TASK_STATUSES,
                 "limit": limit + 1,
                 "from_date": from_date,
             }
@@ -523,7 +535,7 @@ class WorkService:
                 if (
                     not isinstance(task, Task)
                     or task.due_date is None
-                    or task.status not in TASK_TRANSITIONS
+                    or task.status not in UNFINISHED_TASK_STATUSES
                     or pivot.version != version
                     or (from_date is not None and task.due_date < from_date)
                 ):
@@ -645,7 +657,7 @@ class WorkService:
                     {
                         **params,
                         "local_date": local_date,
-                        "unfinished": tuple(TASK_TRANSITIONS),
+                        "unfinished": UNFINISHED_TASK_STATUSES,
                         "task_priority": task_priority,
                     },
                 ).all()
@@ -708,6 +720,15 @@ class WorkService:
                 and current.data.status in ("completed", "canceled")
             ):
                 raise InvalidTransition("Finished tasks cannot start repeating")
+            # A reopened task whose series already continued keeps no rule (0066), so
+            # a new or changed rule would start a second series. Change it on the
+            # next occurrence instead.
+            if (
+                repeat is not None
+                and repeat != current.repeat
+                and _has_successor(connection, workspace_id, work_id)
+            ):
+                raise SeriesContinued
             if (
                 current.data.title == details.title
                 and current.data.description == details.description
@@ -855,9 +876,16 @@ class WorkService:
         """Change status; completing a repeating task also creates its next occurrence.
 
         The predecessor row stays locked (FOR UPDATE) from the version check to
-        the commit, and completed is terminal, so a retry or a racing request
-        gets VersionConflict or InvalidTransition. The unique predecessor link is
-        the database backstop: its IntegrityError rolls back the whole change.
+        the commit, and each change bumps the version, so a retry or a racing
+        request gets VersionConflict or InvalidTransition. The unique predecessor
+        link is the database backstop: its IntegrityError rolls back the whole
+        change.
+
+        Reopening (completed or canceled to open) a task whose next occurrence
+        already exists clears its repeat rule in the same UPDATE, so the series
+        continues only on that occurrence and completing this one again creates
+        nothing. Successors are inserted only while this row is locked, so the
+        existence check cannot race a completion.
         """
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id, write=True)
@@ -866,13 +894,23 @@ class WorkService:
                 raise VersionConflict
             if not can_change_work_status(current.data, target):
                 raise InvalidTransition
+            detach = (
+                target == "open"
+                and isinstance(current.data, Task)
+                and current.repeat is not None
+                and _has_successor(connection, workspace_id, work_id)
+            )
             row = (
                 connection.execute(
                     text("""UPDATE work_items SET status = :status,
+                repeat_unit = CASE WHEN :detach THEN NULL ELSE repeat_unit END,
+                repeat_interval = CASE WHEN :detach THEN NULL ELSE repeat_interval END,
+                repeat_day = CASE WHEN :detach THEN NULL ELSE repeat_day END,
                 version = version + 1, updated_at = now()
                 WHERE workspace_id = :workspace AND id = :id AND version = :version RETURNING *"""),
                     {
                         "status": target,
+                        "detach": detach,
                         "workspace": workspace_id,
                         "id": work_id,
                         "version": expected_version,
@@ -883,6 +921,8 @@ class WorkService:
             )
             updated = _stored(row)
             self._audit(connection, member, updated, "status_changed", current.data.status)
+            if detach:
+                self._audit(connection, member, updated, "details_changed")
             successor = None
             if (
                 target == "completed"

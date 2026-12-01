@@ -30,6 +30,9 @@ unless you invite someone.
 To repeat a task, give it a due date and choose **Repeat**. Completing it
 creates the next one, due one step later, with its checklist unchecked.
 
+Completed something by mistake? Choose **Undo completion**, or filter Work
+items by Completed and choose **Reopen task**.
+
 ### Join a shared workspace
 
 1. Under **Invitations**, choose **Copy user ID** and send the ID to the
