@@ -2,10 +2,12 @@
 
 import argparse
 import http.client
+import json
 import os
 from contextlib import closing
 
 from flowpilot_api.check_railway import CHECKS
+from flowpilot_api.request_limits import TOO_LARGE
 
 PUBLIC_HOST = "flowpilot-ci.up.railway.app"
 PROBE_HOST = "healthcheck.railway.app"
@@ -33,6 +35,22 @@ def expect_response(
             return response.read(), response.getheader("Content-Type", "").split(";", 1)[0]
 
 
+def expect_oversized_body_rejected() -> None:
+    """Send only the headers of a 70,000-byte POST; the server must answer unread."""
+    with closing(http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)) as connection:
+        connection.putrequest("POST", "/api/v2/feedback", skip_host=True)
+        connection.putheader("Host", PUBLIC_HOST)
+        connection.putheader("X-Forwarded-Proto", "https")
+        connection.putheader("Content-Type", "application/json")
+        connection.putheader("Content-Length", "70000")
+        connection.endheaders()
+        with connection.getresponse() as response:
+            assert response.status == 413, f"oversized body: expected 413, got {response.status}"
+            assert response.getheader("Cache-Control") == "no-store"
+            assert response.getheader("Connection") == "close"
+            assert json.loads(response.read()) == {"detail": TOO_LARGE}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("before-migration", "after-migration"))
@@ -45,6 +63,7 @@ def main() -> None:
         host=PROBE_HOST,
         forwarded_scheme=None,
     )
+    expect_oversized_body_rejected()
     if phase == "after-migration":
         for path, status, headers in CHECKS:
             body, content_type = expect_response(

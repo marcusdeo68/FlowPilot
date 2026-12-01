@@ -67,6 +67,23 @@ with no audit (decision 0031). The operator removes an account's feedback with
 or alerts, so the operator must check for new feedback. See
 [0065](implementation/0065-pilot-feedback.md).
 
+## Request size limits
+
+The workspace API refuses a request body over its route's limit before reading
+it: 64 KiB for task and event writes, 48 KiB for sources, 32 KiB for notes and
+feedback, and 16 KiB for everything else. Each limit fits the route's longest
+valid body even when every character is JSON-escaped. A declared
+`Content-Length` over the limit is answered at once, without reading the body
+or sending `100 Continue`; chunked or understated bodies are counted and cut
+off as soon as they cross it. The answer is 413 `{"detail": "Request body is
+too large"}` with `Connection: close` and the usual security headers. It never
+echoes the input, states no limit, and is not logged. The check runs before
+authentication, so an anonymous caller cannot make the app buffer a large
+body, but after the ingress and host checks, which still answer first.
+Per-user write rates are not limited (FP-061): sign-up is closed and per-object
+caps bound storage. Header size and slow-body timeouts are left to uvicorn and
+Railway's edge. See [0069](implementation/0069-request-body-limits.md).
+
 ## Required before multi-user or real provider data
 
 Increment 0016 optionally exposes generic authorization-code login, requiring
@@ -89,9 +106,10 @@ are hashed at rest. Active-session writes and logout require exact Origin and
 CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. Cookies use
 Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
-Session and audit retention, request limits beyond the sign-in start cap in
-[0056](implementation/0056-bounded-sign-in-starts.md), and provider revocation
-remain deployment gaps. Tests use a vendored, hash-pinned axe-core file
+Session and audit retention and provider revocation remain deployment gaps.
+Request bodies are bounded per route ([0069](implementation/0069-request-body-limits.md)),
+and sign-in starts are capped ([0056](implementation/0056-bounded-sign-in-starts.md)),
+but per-user write rates are not limited (FP-061). Tests use a vendored, hash-pinned axe-core file
 (MPL-2.0, unmodified, with its license) that is never served ([0061](implementation/0061-mobile-layout-and-accessibility-baseline.md)).
 A user ID is not a credential: it only lets an owner
 offer an invitation, which the recipient must accept. Sign-in completion
@@ -104,9 +122,10 @@ signing out depends on the provider's timeout. See [the session design](implemen
 
 Increment 0007's separate API verifies configured RS256 access tokens and resolves
 stored memberships. The Railway pilot uses Auth0; see [0057](implementation/0057-auth0-pilot-identity.md).
-The legacy dashboard remains unauthenticated. Signing-key refresh is throttled;
-request limits, live invitation delivery, retention, and operational
-controls remain open. See implementation
+The legacy dashboard remains unauthenticated. Signing-key refresh is throttled
+and request bodies are bounded ([0069](implementation/0069-request-body-limits.md));
+per-user write rate limits (FP-061), live invitation delivery, retention, and
+operational controls remain open. See implementation
 0007 for the accepted token profile, trusted key endpoint, and provider review.
 
 Increment 0005 implements internal PostgreSQL service checks for active stored

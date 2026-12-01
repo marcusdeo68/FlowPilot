@@ -165,4 +165,7 @@ The pilot trusts the services in that environment. The
 container serves the workspace UI and API from one origin. GitHub Actions
 checks code and builds the image. Railway runs the database migrations before
 starting each deployment and checks its readiness before switching traffic.
-See [0032](implementation/0032-railway-pilot.md).
+See [0032](implementation/0032-railway-pilot.md). Inside the app, requests pass
+the ingress check, then the host check and security headers, then the
+innermost request body limit, before routing and authentication
+([0069](implementation/0069-request-body-limits.md)).

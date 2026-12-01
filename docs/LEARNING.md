@@ -470,3 +470,18 @@ builds days from date parts and compares due dates as strings. Finally run
 does `starts_at < window_end AND ends_at > window_start` include an ongoing
 event but exclude one that ends exactly at `window_start`? See
 [0067](implementation/0067-week-agenda.md).
+
+## Why Content-Length is not enough
+
+`RequestBodyLimit` rejects a request whose `Content-Length` is over the
+route's limit without reading it. Read
+`tests/test_request_limits.py::test_understated_length_is_counted_and_stops_reading`:
+the request declares 10 bytes and then sends more than the limit. In a scratch
+copy of `request_limits.py`, make the middleware trust the declared length and
+skip counting when it is under the limit, and rerun the file. Which tests fail,
+and what would a chunked request (no `Content-Length` at all) have done to
+memory? Then explain why the declared-length check still matters: run
+`test_server_rejects_declared_length_without_100_continue` and say what the
+client never had to send. Finally, take the 2,000-character note limit and
+work out why the notes route needs 32 KiB rather than 2 KiB. See
+[0069](implementation/0069-request-body-limits.md).
