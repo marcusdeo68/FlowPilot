@@ -70,6 +70,7 @@ from flowpilot_api.notes_routes import notes_routes
 from flowpilot_api.proposal_routes import proposal_routes
 from flowpilot_api.proposals import ProposalNotFound, ProposalService, ReviewConflict
 from flowpilot_api.repository import InvalidTransition, VersionConflict
+from flowpilot_api.request_limits import RequestBodyLimit
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
 from flowpilot_api.storage import SCHEMA_REVISION, create_database_engine
 from flowpilot_api.work import (
@@ -266,6 +267,9 @@ def create_workspace_app(
                 engine.dispose()
 
     app = FastAPI(title="FlowPilot Workspace API", version="0.2.0", lifespan=lifespan)
+    # Added first, so it is the innermost middleware: host and ingress checks
+    # still win, and its 413 gets the security headers.
+    app.add_middleware(RequestBodyLimit)
 
     @app.exception_handler(RequestValidationError)
     async def safe_validation_error(request: Request, exc: RequestValidationError):

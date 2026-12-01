@@ -1,5 +1,25 @@
 # Architecture decisions
 
+## 0034 - Bound request bodies per route in our own innermost ASGI middleware; defer per-user write rate limits
+
+Every request body to the workspace API has a per-route limit, set as code
+constants: 64 KiB for task and event writes, 48 KiB for sources, 32 KiB for
+notes and feedback, and 16 KiB for everything else. Each limit is at least 12
+bytes per allowed character plus 4 KiB, so the longest valid body fits even
+with every character JSON-escaped as a surrogate pair; a test checks this
+against the OpenAPI schema. `RequestBodyLimit` is our own pure ASGI
+middleware, added first so it is the innermost: ingress and host checks
+still answer first, and the 413 gets the security headers. It answers a
+declared `Content-Length` over the limit without reading the body or sending
+`100 Continue`, and counts every other body as it arrives. Starlette's
+`max_body_size` was rejected because it answers in plain text, sits outside
+our middleware, is not passed through by FastAPI's routes, and Starlette is
+only a transitive dependency. Per-user write rate limits are deferred as
+FP-061: sign-up is closed, per-object caps already bound storage, and an
+in-memory counter would reset whenever the app wakes. Revisit if sign-up
+opens, a metered route appears, users go beyond the invited group, or abuse
+is seen. See [0069](implementation/0069-request-body-limits.md).
+
 ## 0033 - Week agenda: the browser computes the local week; the server filters a date range and an instant window
 
 The Schedule week agenda reads `GET /work-week` with the first local date and

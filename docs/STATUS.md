@@ -6,6 +6,27 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0069](implementation/0069-request-body-limits.md) bounds every request body
+  on the workspace API before it is read: 64 KiB for task and event writes,
+  48 KiB for sources, 32 KiB for notes and feedback, and 16 KiB for everything
+  else, each large enough for the route's longest valid body with every
+  character JSON-escaped (decision 0034). Our own innermost ASGI middleware
+  answers a declared `Content-Length` over the limit with 413 without reading
+  the body or sending `100 Continue`, and cuts off chunked or understated
+  bodies as they cross it. The 413 is `{"detail": "Request body is too
+  large"}` with `Connection: close` and the security headers, never echoes
+  input, and comes before authentication but after the ingress and host
+  checks. No migration, dependency, setting, or Dockerfile change. This
+  narrows FP-010; per-user write rate limits are the accepted gap FP-061.
+  Builder: `tests/test_request_limits.py` (56 passed, including real uvicorn
+  h11 and httptools servers and PostgreSQL worst-case bodies), the login,
+  hosted, feedback, notes, event, and task-detail suites, the sign-in Chromium
+  suite, Ruff, Pyright, and `node --check` passed locally; no existing test
+  changed. Independent audit pending. Known limits: the legacy loopback API is
+  unchanged, header size and slow-body timeouts are left to uvicorn and
+  Railway's edge, and sign-in completion above 16 KiB now gets the JSON 413
+  instead of its 400 page.
+
 - [0067](implementation/0067-week-agenda.md) adds a week agenda to Schedule.
   **Show schedule as** offers **List** (the default, unchanged) and **Week**:
   seven local days from the language's first day of the week, each with its
@@ -67,8 +88,8 @@ verification for each revision. Update this file when an item's state changes.
   out of date after switching view with the panel open; feedback is exported
   only through a workspace export; and `list_feedback` prints `No feedback.`
   when empty. Known limits: deleting and resending gets around the daily limit
-  (churn only), a draft is lost when the session ends, and request body size is
-  still FP-010.
+  (churn only) and a draft is lost when the session ends. Request body size is
+  now bounded by [0069](implementation/0069-request-body-limits.md).
 - [0064b](implementation/0064b-recurring-tasks.md) adds recurring tasks: a task
   with a due date can repeat daily, weekly, or monthly (every 1–99). Completing
   it creates the next occurrence in the same transaction, with its checklist
@@ -577,9 +598,10 @@ verification for each revision. Update this file when an item's state changes.
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. Not covered: Firefox, WebKit, iOS Safari, real devices, visual comparison, a manual screen-reader pass, moderate and minor axe items, and sign-in page tap targets. | Add the remaining browsers and a manual screen-reader check. Make no unverified accessibility claim. |
-| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Invitation delivery, request limits beyond the sign-in start cap (0056), and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
+| FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Sign-in starts are capped (0056), and request bodies are bounded per route before they are read ([0069](implementation/0069-request-body-limits.md): `tests/test_request_limits.py`, including real-server and hosted image checks). Invitation delivery and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Cold public checks 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Still verify first signed-in request latency and a week of combined app and database usage. |
+| FP-061 | Per-user write rate limits / accepted gap | Apart from sign-in starts (0056) and feedback sends (0065), a signed-in member can send writes as fast as the server answers; [0069](implementation/0069-request-body-limits.md) bounds only each request's size. Impact: one invited account could fill storage or slow the shared app. Mitigation: sign-up is closed, so every user is invited and can be revoked (`revoke_sessions`, Auth0 block); per-object caps bound storage (50 checklist steps per task, 50 stored feedback messages); an in-memory counter would reset whenever the app wakes from sleep (decision 0034). | Revisit before opening sign-up, adding any metered endpoint, admitting users beyond the invited group, or after observed abuse. Close with a durable per-user limit and tests for its window, concurrency, and `Retry-After`. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
 New confirmed defects get a stable FP identifier, reproduction steps or a failing

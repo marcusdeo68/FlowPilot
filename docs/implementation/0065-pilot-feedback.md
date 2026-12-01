@@ -140,7 +140,8 @@ and sees one line:
   by design for shared computers.
 - **Duplicates.** There is no idempotency key, so a resend after a lost
   response can duplicate a message; the person can delete it.
-- **Request size.** Body size limits remain the deployment gap FP-010.
+- **Request size.** Feedback bodies are limited to 32 KiB since
+  [0069](0069-request-body-limits.md).
 - **Length counting.** The browser's `maxlength` counts UTF-16 units and the
   server counts code points, so the browser is the stricter of the two.
 

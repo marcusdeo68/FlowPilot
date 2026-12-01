@@ -91,6 +91,11 @@ secrets or personal details here.
   Delete it in the app, run the command again, and confirm it is gone. Then
   send one more and remove it with
   `python -m flowpilot_api.delete_feedback --subject '<test user subject>'`.
+- [ ] **Request size** ([0069](implementation/0069-request-body-limits.md)):
+  without signing in, POST 70,000 bytes to `/api/v2/feedback`, once with
+  `Content-Length` and once chunked. Both must return 413 with
+  `connection: close`. A small anonymous POST there with the JSON body `{}`
+  must return 401.
 
 ## 4. Inviting friends
 

@@ -56,6 +56,28 @@ writes additionally require `flowpilot:write`. Stored membership/role and object
 visibility determine actual access. The path workspace UUID is a selector, not
 authorization. Unknown JSON fields are rejected.
 
+Every request body is limited by route, for every method, before
+authentication ([0069](implementation/0069-request-body-limits.md)):
+
+| Route | Body limit |
+| --- | --- |
+| `POST /api/v2/workspaces/{workspace_id}/work` | 65,536 bytes |
+| `PATCH /api/v2/workspaces/{workspace_id}/work/{work_id}/task-details` | 65,536 bytes |
+| `POST /api/v2/workspaces/{workspace_id}/work-events` | 65,536 bytes |
+| `PATCH /api/v2/workspaces/{workspace_id}/work/{work_id}/event-details` | 65,536 bytes |
+| `POST /api/v2/workspaces/{workspace_id}/sources` | 49,152 bytes |
+| `POST /api/v2/workspaces/{workspace_id}/notes` | 32,768 bytes |
+| `PATCH /api/v2/workspaces/{workspace_id}/notes/{note_id}` | 32,768 bytes |
+| `POST /api/v2/feedback` | 32,768 bytes |
+| Any other method and path | 16,384 bytes |
+
+A larger body gets `413` with `{"detail": "Request body is too large"}` and
+`Connection: close`. A declared `Content-Length` over the limit is answered
+without reading the body or sending `100 Continue`; a chunked or understated
+body is cut off when it crosses the limit. A wrong host or missing HTTPS
+header is still answered first (404 or 400). Sign-in completion keeps its own
+400 page from 8,193 to 16,384 bytes.
+
 Base: `/api/v2/workspaces/{workspace_id}`.
 
 | Method and suffix | Purpose |
