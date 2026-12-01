@@ -68,6 +68,15 @@ nav [aria-pressed="false"] { background: #fff; color: #275745; }
 .checklist form { margin-top: .5rem; }
 .checklist form label { margin-top: 0; }
 .checklist .actions > input { flex: 1 1 14rem; min-width: 0; }
+/* 0065: pilot feedback. */
+#feedback-message { width: min(100%, 35rem); }
+#feedback-items p { white-space: pre-wrap; margin: 0; }
+#feedback-items button { margin-top: .5rem; }
+#feedback-form .actions { margin-top: .65rem; }
+.feedback-screen { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+.feedback-screen input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
+.feedback-screen label { flex: 1 1 auto; min-width: 0; min-height: 2.75rem; margin: 0;
+  padding: .65rem 0; font-weight: 400; overflow-wrap: anywhere; }
 
 /* 0061: phones and accessibility baseline. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

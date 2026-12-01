@@ -220,6 +220,18 @@ def test_export_includes_repeat_rules_but_not_series_links(workspace_client):
     assert "recurrence_previous_id" not in response.text and "repeat_day" not in response.text
 
 
+def test_export_includes_own_pilot_feedback(workspace_client):
+    client, workspace, _, _, sign = workspace_client
+    scenario(client, workspace, sign)
+    path = f"/api/v2/workspaces/{workspace}/export"
+    assert json.loads(client.get(path, headers=auth(sign, "member")).content)["feedback"] == []
+    post(client, sign, "member", "/api/v2/feedback", {"message": "Member note to the operator"})
+    post(client, sign, "owner", "/api/v2/feedback", {"message": "Owner note to the operator"})
+    document = json.loads(client.get(path, headers=auth(sign, "member")).content)
+    assert [item["message"] for item in document["feedback"]] == ["Member note to the operator"]
+    assert document["format_version"] == 1
+
+
 def test_export_size_limit_is_explicit(workspace_client, monkeypatch):
     client, workspace, _, _, sign = workspace_client
     scenario(client, workspace, sign)

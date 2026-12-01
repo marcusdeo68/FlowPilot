@@ -14,6 +14,7 @@ from sqlalchemy.exc import OperationalError
 
 from flowpilot_api.access import EvidenceVisibility, visible_evidence
 from flowpilot_api.erasure import preview_member
+from flowpilot_api.feedback import STORED_PER_USER
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.work_service import Principal, StoredWork, _stored
 
@@ -187,6 +188,14 @@ class MyDataService:
             params,
             ROW_LIMIT,
         )
+        # Feedback belongs to the account, so every workspace export carries it.
+        feedback = _bounded(
+            connection,
+            """SELECT id, category, screen, message, created_at FROM pilot_feedback
+            WHERE user_id=:user ORDER BY created_at, id""",
+            params,
+            STORED_PER_USER,
+        )
         return {
             "format_version": 1,
             "exported_at": datetime.now(UTC).isoformat(),
@@ -201,6 +210,7 @@ class MyDataService:
             "work": work,
             "sources": sources,
             "notes": notes,
+            "feedback": feedback,
         }
 
 

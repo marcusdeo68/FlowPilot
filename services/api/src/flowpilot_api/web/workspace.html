@@ -14,6 +14,7 @@
   <script src="/api/v2/workspace-sharing.js" defer></script>
   <script src="/api/v2/workspace-data.js" defer></script>
   <script src="/api/v2/workspace-checklist.js" defer></script>
+  <script src="/api/v2/workspace-feedback.js" defer></script>
   <script src="/api/v2/workspace.js" defer></script>
 </head>
 <body>
@@ -21,6 +22,7 @@
     <span class="brand">FlowPilot</span>
     <div class="account">
       <span id="signed-in-account" hidden>Signed in as <bdi id="account-subject"></bdi></span>
+      <button id="open-feedback" type="button" aria-expanded="false" aria-controls="feedback-panel" hidden>Feedback</button>
       <button id="sign-out" type="button" hidden>Sign out</button>
     </div>
   </header>
@@ -34,6 +36,33 @@
       <button id="retry-session" type="button" hidden>Retry</button>
     </div>
     <div id="workspace" hidden>
+      <section id="feedback-panel" aria-labelledby="feedback-heading" hidden>
+        <h2 id="feedback-heading" tabindex="-1">Send feedback</h2>
+        <p id="feedback-hint">Only the pilot operator reads this. Workspace members never see it. Don't include anything sensitive.</p>
+        <form id="feedback-form" aria-labelledby="feedback-heading">
+          <label for="feedback-category">Feedback type</label>
+          <select id="feedback-category">
+            <option value="bug">Something is broken</option>
+            <option value="idea">Idea or request</option>
+            <option value="other" selected>Other</option>
+          </select>
+          <label for="feedback-message">Feedback message</label>
+          <textarea id="feedback-message" rows="5" maxlength="2000" required aria-describedby="feedback-count feedback-hint"></textarea>
+          <p id="feedback-count">0 of 2,000 characters</p>
+          <div class="feedback-screen">
+            <input id="feedback-screen" type="checkbox">
+            <label id="feedback-screen-label" for="feedback-screen">Include the screen I'm on: <span id="feedback-screen-name"></span></label>
+          </div>
+          <p id="feedback-write-hint" hidden>This session can read but not send feedback. Sign in again with write access to send.</p>
+          <div class="actions">
+            <button id="send-feedback" type="submit">Send feedback</button>
+            <button id="close-feedback" type="button">Close feedback</button>
+          </div>
+        </form>
+        <p id="feedback-status" role="status"></p>
+        <h3>Your feedback</h3>
+        <ul id="feedback-items" aria-label="Your feedback"></ul>
+      </section>
       <section id="invitations-panel" aria-labelledby="invitations-heading">
         <h2 id="invitations-heading">Invitations</h2>
         <div id="invitation-profile" hidden>

@@ -39,6 +39,14 @@ rule on the task row and link each next occurrence to its predecessor
 deployable Linux image. The Railway pilot signs in through Auth0
 ([0057](implementation/0057-auth0-pilot-identity.md)). See [0031](implementation/0031-hosted-workspace.md).
 
+Pilot feedback is the one record keyed to the account rather than a workspace.
+`pilot_feedback` rows reference `users`, and `FeedbackService` scopes every read
+and delete by the verified issuer and subject. Sends lock the person's `users`
+row so the daily and stored limits hold under concurrent requests. There is no
+operator HTTP route: the operator uses the `list_feedback` and
+`delete_feedback` commands inside the container
+([0065](implementation/0065-pilot-feedback.md)).
+
 ## Module boundaries
 
 Increment 0030 gets a consistent work and evidence preview under the same row

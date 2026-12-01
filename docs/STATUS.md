@@ -6,6 +6,21 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0065](implementation/0065-pilot-feedback.md) adds in-app pilot feedback. A
+  **Feedback** button in the header (also on first run, with no workspace)
+  opens a panel to send a bug, idea, or other message of up to 2,000
+  characters, optionally with the current screen's name, and to list or delete
+  your own messages. Feedback belongs to the account, not a workspace, and has
+  no audit (decision 0031). Limits: 10 sends per rolling day (429 with
+  `Retry-After`) and 50 stored (409), checked under a lock on the person's
+  `users` row. The export carries your own feedback. The operator reads it with
+  `python -m flowpilot_api.list_feedback` (ASCII JSON Lines) and removes an
+  account's with `delete_feedback`; there is no operator web route and no
+  alert. Migration `0019_pilot_feedback` refuses to downgrade while feedback
+  exists. Builder: the affected PostgreSQL and Chromium suites, Ruff, Pyright,
+  and `node --check` passed locally; the independent audit is pending. Known
+  limits: deleting and resending gets around the daily limit (churn only), a
+  draft is lost when the session ends, and request body size is still FP-010.
 - [0064b](implementation/0064b-recurring-tasks.md) adds recurring tasks: a task
   with a due date can repeat daily, weekly, or monthly (every 1–99). Completing
   it creates the next occurrence in the same transaction, with its checklist
