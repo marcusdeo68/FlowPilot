@@ -18,7 +18,11 @@ verification for each revision. Update this file when an item's state changes.
   a half-open instant window and never sees a time zone (decision 0033). No
   migration. Builder: the new API and Chromium suites, the affected existing
   PostgreSQL and Chromium suites (unedited), Ruff, Pyright, and `node --check`
-  passed locally; the independent audit is pending. Known limits: the first
+  passed locally. The independent audit of `eaa6bc4` signed off (668 passed,
+  CI green; API and date probes found no 500s). Its lows, accepted: a skipped
+  calendar day (Apia 2011, Kiribati 1994) shows a duplicate day; pre-1900
+  local-mean-time offsets over 15 h get 422; a midnight-to-midnight event
+  shows times rather than an all-day label. Known limits: the first
   day follows the language tag, not the region; the view does not refresh by
   itself at midnight or on a zone change; rows are read-only; each list stops
   at 100 items (the page says which days may be incomplete); and tasks and
