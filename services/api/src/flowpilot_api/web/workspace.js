@@ -84,6 +84,8 @@ const taskDescription = document.querySelector("#task-description");
 const taskDueDate = document.querySelector("#task-due-date");
 const taskProject = document.querySelector("#task-project");
 const taskPriority = document.querySelector("#task-priority");
+const taskRepeat = document.querySelector("#task-repeat");
+const taskRepeatInterval = document.querySelector("#task-repeat-interval");
 const saveTask = document.querySelector("#save-task");
 const cancelTask = document.querySelector("#cancel-task");
 const taskFeedback = document.querySelector("#task-feedback");
@@ -471,6 +473,9 @@ function syncWorkControls() {
     submitWorkSearch.disabled || !projectsWorkspace;
   taskProject.disabled = taskEditor.hidden || saveTask.disabled || !projectsWorkspace;
   taskPriority.disabled = taskEditor.hidden || saveTask.disabled;
+  // A repeat rule needs a due date (the due-date listener also clears the rule).
+  taskRepeat.disabled = taskPriority.disabled || !taskDueDate.value;
+  taskRepeatInterval.disabled = taskRepeat.disabled || !taskRepeat.value;
   const navigationLocked = workView.disabled || inboxSaving || notesBusy || accessSaving || invitationSaving
     || dataSaving;
   showToday.disabled = showWork.disabled = showInbox.disabled = showNotes.disabled = navigationLocked;
@@ -506,6 +511,8 @@ function openTaskEditor(task, opener = newTask) {
   taskDueDate.value = task?.data.due_date ?? "";
   selectTaskProject(task ? task.project_id ?? "" : selectedProject());
   taskPriority.value = task ? task.priority ?? "normal" : (selectedPriority() || "normal");
+  taskRepeat.value = task?.repeat?.unit ?? "";
+  taskRepeatInterval.value = String(task?.repeat?.interval ?? 1);
   // Textareas normalize line endings. Keep the saved text when it was left alone.
   loadedTitle = taskTitle.value;
   loadedDescription = taskDescription.value;
@@ -531,6 +538,12 @@ async function changeTaskStatus(item, target, row) {
       body: JSON.stringify({ expected_version: item.version, target }),
     });
     if (!row.isConnected) return;
+    if (updated.next_occurrence) {
+      // Reloading clears the work list, its pending state, and every checklist panel.
+      void loadWork(false, "Task completed. The next one is due "
+        + updated.next_occurrence.data.due_date + ".");
+      return;
+    }
     const message = "Task status updated.";
     if (isDueView() || selectedTaskStatus()) {
       void loadWork(false, message);
@@ -635,6 +648,7 @@ function renderItem(item, today) {
       if (today) metadata.push(item.data.due_date < today ? "Overdue" : "Due today");
       metadata.push("Due " + item.data.due_date);
     }
+    if (item.repeat) metadata.push("Repeats " + repeatPhrase(item.repeat));
     if (item.checklist_total) metadata.push(checklist.progress(item));
     metadata.push(item.visibility === "private" ? "Private" : "Shared with workspace");
     detail.textContent = metadata.join(" · ");
@@ -1087,6 +1101,7 @@ async function loadScheduleDeadlines(append = false) {
       due.dateTime = task.due_date;
       due.textContent = deadlineDateFormat.format(new Date(task.due_date + "T00:00:00Z"));
       row.append(title, " · Due ", due);
+      if (item.repeat) row.append(" · Repeats " + repeatPhrase(item.repeat));
       if (item.checklist_total) row.append(" · " + checklist.progress(item));
       scheduleDeadlineItems.append(row);
     }
@@ -1296,8 +1311,24 @@ taskEditor.addEventListener("submit", async (event) => {
   }
   const priority = taskPriority.value;
   if (task && priority !== (task.priority ?? "normal")) details.priority = priority;
+  const interval = Number(taskRepeatInterval.value);
+  const repeat = taskRepeat.value && details.due_date
+    ? { unit: taskRepeat.value, interval } : null;
+  if (repeat && !(Number.isInteger(interval) && interval >= 1 && interval <= 99)) {
+    taskFeedback.textContent = "Enter a repeat interval from 1 to 99.";
+    return;
+  }
+  // Send the rule only when it changed; null stops it (also when the due date is cleared).
+  const loadedRepeat = task?.repeat ?? null;
+  if (task && (repeat?.unit !== loadedRepeat?.unit || repeat?.interval !== loadedRepeat?.interval)) {
+    details.repeat = repeat;
+    if (repeat && ["completed", "canceled"].includes(task.data.status)) {
+      taskFeedback.textContent = "A finished task cannot start repeating. Choose Does not repeat.";
+      return;
+    }
+  }
   saveTask.disabled = cancelTask.disabled = true;
-  taskProject.disabled = taskPriority.disabled = true;
+  taskProject.disabled = taskPriority.disabled = taskRepeat.disabled = taskRepeatInterval.disabled = true;
   taskTitle.readOnly = taskDescription.readOnly = taskDueDate.readOnly = true;
   taskFeedback.textContent = "Saving task…";
   try {
@@ -1306,7 +1337,10 @@ taskEditor.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
       body: JSON.stringify(task
         ? { expected_version: task.version, details }
-        : { item: { kind: "task", ...details }, priority, ...(projectId ? { project_id: projectId } : {}) }),
+        : {
+          item: { kind: "task", ...details }, priority,
+          ...(projectId ? { project_id: projectId } : {}), ...(repeat ? { repeat } : {}),
+        }),
     });
     if (version !== editorVersion) return;
     void loadWork(false, task ? "Task updated." : "Task created.");
@@ -1320,7 +1354,7 @@ taskEditor.addEventListener("submit", async (event) => {
       taskFeedback.textContent = "You no longer have permission to save this task.";
     } else {
       taskFeedback.textContent = status === 422
-        ? "Check the title, description, and due date."
+        ? "Check the title, description, due date, and repeat. A repeating task needs a due date."
         : "Could not confirm the save. Refresh the work list before trying again.";
       if (status !== 422) retryWork.hidden = false;
       saveTask.disabled = status !== 422;
@@ -1335,6 +1369,14 @@ taskEditor.addEventListener("submit", async (event) => {
 });
 
 newTask.addEventListener("click", () => openTaskEditor());
+taskDueDate.addEventListener("input", () => {
+  if (!taskDueDate.value) {
+    taskRepeat.value = "";
+    taskRepeatInterval.value = "1";
+  }
+  syncWorkControls();
+});
+taskRepeat.addEventListener("change", syncWorkControls);
 cancelTask.addEventListener("click", () => {
   const opener = taskOpener;
   closeTaskEditor();

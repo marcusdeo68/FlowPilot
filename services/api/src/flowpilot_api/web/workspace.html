@@ -268,6 +268,18 @@
             <option value="high">High</option>
             <option value="low">Low</option>
           </select>
+          <label for="task-repeat">Repeat</label>
+          <select id="task-repeat" aria-describedby="task-repeat-help">
+            <option value="">Does not repeat</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+          <label for="task-repeat-interval">Every</label>
+          <input id="task-repeat-interval" type="number" min="1" max="99" step="1" value="1"
+            inputmode="numeric" aria-describedby="task-repeat-help">
+          <p id="task-repeat-help">Repeating tasks need a due date. Every 2 with Weekly means every 2 weeks.
+            Completing the task creates the next one.</p>
           <div class="actions">
             <button id="save-task" type="submit">Create task</button>
             <button id="cancel-task" type="button">Cancel</button>

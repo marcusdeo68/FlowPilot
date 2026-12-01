@@ -81,6 +81,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Carry a selected Schedule date into Due tasks and filter tasks while managing them (0044).
 - [x] Page through matching deadlines while managing tasks in Due tasks (0045).
 - [x] Add checklist steps to tasks and track progress in every task list (0064a).
+- [x] Repeat tasks daily, weekly, or monthly; completing one creates the next (0064b).
 - Unified Inbox with source evidence and review/edit/confirm/dispute actions.
 - Tasks & Projects and a schedule view.
 - Action review UI that makes sender account, recipients, target, and content visible before approval.

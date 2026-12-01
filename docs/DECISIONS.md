@@ -1,5 +1,16 @@
 # Architecture decisions
 
+## 0030 - Recurrence on completion, date-only arithmetic, unique predecessor link
+
+A repeating task creates its next occurrence only when it is completed, in the
+same transaction as the completion; canceling ends the series. The next due
+date is one step from the stored due date using calendar dates only (no time
+zone, no server clock, no catch-up to today); monthly rules keep an anchor day.
+The successor stores its predecessor's ID, and a partial unique index on
+`(workspace_id, recurrence_previous_id)` backs the row lock and version check
+against duplicates. A unique (series, due date) key was rejected because due
+dates are editable. See [0064b](implementation/0064b-recurring-tasks.md).
+
 ## 0029 - Checklists are versioned task data; checking follows status rules
 
 Checklist steps belong to their task. Every step change locks the task row,

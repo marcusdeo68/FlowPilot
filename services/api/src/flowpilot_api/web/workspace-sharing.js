@@ -1,5 +1,12 @@
 "use strict";
 
+// "weekly" or "every 2 weeks". Shared by the work list ("Repeats …") and this review.
+function repeatPhrase(repeat) {
+  const nouns = { daily: "day", weekly: "week", monthly: "month" };
+  if (repeat.interval === 1) return repeat.unit;
+  return "every " + repeat.interval + " " + nouns[repeat.unit] + "s";
+}
+
 function createWorkspaceSharing({ request, expired, context, syncControls, reload, deny, offerReload }) {
   const form = document.querySelector("#share-preview");
   const heading = document.querySelector("#share-heading");
@@ -36,7 +43,7 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
     dismiss();
   }
 
-  function render(data, projections, projectName, priority, checklist) {
+  function render(data, projections, projectName, priority, checklist, repeat) {
     const rows = [
       ["Type", data.kind], ["Title", data.title],
       ["Description", data.description ?? "None"], ["Status", data.status],
@@ -47,6 +54,7 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
     else rows.push(["Due date", data.due_date ?? "None"]);
     if (projectName) rows.push(["Project", projectName]);
     if (priority) rows.push(["Priority", priority[0].toUpperCase() + priority.slice(1)]);
+    if (data.kind === "task") rows.push(["Repeats", repeat ? repeatPhrase(repeat) : "No"]);
     if (data.kind === "task") rows.push(["Checklist", checklist?.length ? checklist.join("\n") : "None"]);
     for (const [label, value] of rows) {
       const term = document.createElement("dt");
@@ -86,7 +94,7 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
       if (active !== generation) return;
       render(
         preview.item.data, preview.evidence, preview.project_name, preview.item.priority,
-        preview.checklist,
+        preview.checklist, preview.item.repeat,
       );
       version = preview.item.version;
       confirm.disabled = false;

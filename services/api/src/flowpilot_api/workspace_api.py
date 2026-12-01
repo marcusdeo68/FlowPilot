@@ -74,9 +74,11 @@ from flowpilot_api.work import (
     Event,
     EventScheduleChange,
     InvalidEventSchedule,
+    InvalidRepeat,
     LocalEventSchedule,
     TaskDetails,
     TaskPriority,
+    TaskRepeat,
     TaskStatus,
     WorkBase,
     WorkDetails,
@@ -92,6 +94,7 @@ from flowpilot_api.work_service import (
     SharePreview,
     SourceNotFound,
     StoredWork,
+    TransitionResult,
     UpcomingEvents,
     WorkNotFound,
     WorkPage,
@@ -117,6 +120,7 @@ class CreateWork(Command):
     visibility: Visibility = Visibility.PRIVATE
     project_id: UUID | None = None
     priority: TaskPriority = "normal"
+    repeat: TaskRepeat | None = None
 
 
 class CreateProject(Command):
@@ -327,6 +331,7 @@ def create_workspace_app(
         (ChecklistFull, 409, "A checklist can have at most 50 steps"),
         (VersionConflict, 409, "Work changed; reload its current version"),
         (InvalidTransition, 409, "Invalid work transition"),
+        (InvalidRepeat, 422, "A repeating task needs a due date"),
         (IntegrityError, 409, "Conflicting or invalid record"),
         (MemberNotFound, 404, "Member or registered user not found"),
         (ProfileNotFound, 404, "Complete workspace onboarding first"),
@@ -687,6 +692,7 @@ def create_workspace_app(
             visibility=payload.visibility,
             project_id=payload.project_id,
             priority=payload.priority,
+            repeat=payload.repeat,
         )
 
     @app.get("/api/v2/workspaces/{workspace_id}/work/{work_id}", response_model=StoredWork)
@@ -761,7 +767,8 @@ def create_workspace_app(
             raise HTTPException(422, str(exc)) from exc
 
     @app.post(
-        "/api/v2/workspaces/{workspace_id}/work/{work_id}/transitions", response_model=StoredWork
+        "/api/v2/workspaces/{workspace_id}/work/{work_id}/transitions",
+        response_model=TransitionResult,
     )
     def transition(
         workspace_id: UUID,
@@ -769,7 +776,7 @@ def create_workspace_app(
         payload: TransitionWork,
         user: Annotated[AccessIdentity, Depends(write_identity)],
     ):
-        return service.transition(
+        return service.change_status(
             user.principal,
             workspace_id,
             work_id,

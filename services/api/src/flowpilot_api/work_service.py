@@ -4,7 +4,7 @@ Only a verified authentication adapter may construct Principal for an API.
 No request is permitted to assert its own issuer/subject or role.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -22,6 +22,7 @@ from flowpilot_api.access import (
     visible_evidence,
 )
 from flowpilot_api.member_context import resolve_member
+from flowpilot_api.recurrence import insert_next_occurrence, next_due
 from flowpilot_api.repository import InvalidTransition, VersionConflict
 from flowpilot_api.work import (
     TASK_TRANSITIONS,
@@ -29,9 +30,11 @@ from flowpilot_api.work import (
     Event,
     EventScheduleChange,
     InvalidEventSchedule,
+    InvalidRepeat,
     Task,
     TaskDetails,
     TaskPriority,
+    TaskRepeat,
     TaskStatus,
     WorkDetails,
     WorkItem,
@@ -89,6 +92,15 @@ class StoredWork:
     # Checklist progress, recomputed from the step rows on every checklist write.
     checklist_total: int = 0
     checklist_done: int = 0
+    # A task's repeat rule. The monthly anchor day and series link stay internal.
+    repeat: TaskRepeat | None = None
+
+
+@dataclass(frozen=True)
+class TransitionResult(StoredWork):
+    """A status change, plus the next occurrence created by completing a repeating task."""
+
+    next_occurrence: StoredWork | None = None
 
 
 @dataclass(frozen=True)
@@ -177,7 +189,21 @@ def _stored(row) -> StoredWork:
         priority=(row.get("task_priority") or "normal") if row["kind"] == "task" else None,
         checklist_total=row.get("checklist_total") or 0,
         checklist_done=row.get("checklist_done") or 0,
+        repeat=(
+            TaskRepeat(unit=row["repeat_unit"], interval=row["repeat_interval"])
+            if row.get("repeat_unit")
+            else None
+        ),
     )
+
+
+def _repeat_day(repeat: TaskRepeat | None, due_date: date | None) -> int | None:
+    """Validate a rule against its task and return the monthly anchor day."""
+    if repeat is None:
+        return None
+    if due_date is None:
+        raise InvalidRepeat("A repeating task needs a due date")
+    return due_date.day if repeat.unit == "monthly" else None
 
 
 class WorkService:
@@ -298,6 +324,7 @@ class WorkService:
         visibility: Visibility = Visibility.PRIVATE,
         project_id: UUID | None = None,
         priority: TaskPriority = "normal",
+        repeat: TaskRepeat | None = None,
     ) -> StoredWork:
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id, write=True)
@@ -308,6 +335,7 @@ class WorkService:
                 visibility=visibility,
                 project_id=project_id,
                 priority=priority,
+                repeat=repeat,
             )
 
     def insert_authorized_work(
@@ -319,6 +347,7 @@ class WorkService:
         visibility: Visibility,
         project_id: UUID | None = None,
         priority: TaskPriority = "normal",
+        repeat: TaskRepeat | None = None,
     ) -> StoredWork:
         """Insert and audit using the caller's already-authorized transaction."""
         if visibility not in (Visibility.PRIVATE, Visibility.WORKSPACE):
@@ -333,6 +362,9 @@ class WorkService:
             if not isinstance(data, Task):
                 raise InvalidTransition("Only tasks can belong to projects")
             self._project_name(connection, workspace_id, project_id)
+        if repeat is not None and not isinstance(data, Task):
+            raise InvalidRepeat("Only tasks can repeat")
+        repeat_day = _repeat_day(repeat, getattr(data, "due_date", None))
         values = {
             "id": uuid4(),
             "workspace": workspace_id,
@@ -348,15 +380,19 @@ class WorkService:
             "time_zone": getattr(data, "time_zone", None),
             "project": project_id,
             "priority": None if priority == "normal" else priority,
+            "repeat_unit": repeat.unit if repeat else None,
+            "repeat_interval": repeat.interval if repeat else None,
+            "repeat_day": repeat_day,
         }
         row = (
             connection.execute(
                 text("""
             INSERT INTO work_items (id, workspace_id, creator_id, owner_id, kind, title,
                 description, status, visibility, due_date, starts_at, ends_at, time_zone, project_id,
-                task_priority)
+                task_priority, repeat_unit, repeat_interval, repeat_day)
             VALUES (:id, :workspace, :user, :user, :kind, :title, :description, :status,
-                :visibility, :due_date, :starts_at, :ends_at, :time_zone, :project, :priority)
+                :visibility, :due_date, :starts_at, :ends_at, :time_zone, :project, :priority,
+                :repeat_unit, :repeat_interval, :repeat_day)
             RETURNING *
         """),
                 values,
@@ -664,18 +700,39 @@ class WorkService:
             priority = (
                 details.priority if "priority" in details.model_fields_set else current.priority
             )
+            repeat = details.repeat if "repeat" in details.model_fields_set else current.repeat
+            repeat_day = _repeat_day(repeat, details.due_date)
+            if (
+                repeat is not None
+                and repeat != current.repeat
+                and current.data.status in ("completed", "canceled")
+            ):
+                raise InvalidTransition("Finished tasks cannot start repeating")
             if (
                 current.data.title == details.title
                 and current.data.description == details.description
                 and current.data.due_date == details.due_date
                 and current.project_id == project_id
                 and current.priority == priority
+                and current.repeat == repeat
             ):
                 return current
+            # A monthly anchor survives edits that keep a monthly rule and the due date
+            # (even when the interval changes), so a series that moved from Jan 31 to
+            # Feb 28 still returns to the 31st or the month's last day.
+            keep_anchor = (
+                repeat is not None
+                and current.repeat is not None
+                and repeat.unit == "monthly"
+                and current.repeat.unit == "monthly"
+                and current.data.due_date == details.due_date
+            )
             row = (
                 connection.execute(
                     text("""UPDATE work_items SET title = :title, description = :description,
                     due_date = :due_date, project_id = :project, task_priority = :priority,
+                    repeat_unit = :repeat_unit, repeat_interval = :repeat_interval,
+                    repeat_day = CASE WHEN :keep_anchor THEN repeat_day ELSE :repeat_day END,
                     version = version + 1, updated_at = now()
                     WHERE workspace_id = :workspace AND id = :id AND version = :version
                     RETURNING *"""),
@@ -685,6 +742,10 @@ class WorkService:
                         "due_date": details.due_date,
                         "project": project_id,
                         "priority": None if priority == "normal" else priority,
+                        "repeat_unit": repeat.unit if repeat else None,
+                        "repeat_interval": repeat.interval if repeat else None,
+                        "repeat_day": repeat_day,
+                        "keep_anchor": keep_anchor,
                         "workspace": workspace_id,
                         "id": work_id,
                         "version": expected_version,
@@ -777,6 +838,27 @@ class WorkService:
         target: str,
         expected_version: int,
     ) -> StoredWork:
+        result = self.change_status(
+            principal, workspace_id, work_id, target=target, expected_version=expected_version
+        )
+        return StoredWork(**{item.name: getattr(result, item.name) for item in fields(StoredWork)})
+
+    def change_status(
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        work_id: UUID,
+        *,
+        target: str,
+        expected_version: int,
+    ) -> TransitionResult:
+        """Change status; completing a repeating task also creates its next occurrence.
+
+        The predecessor row stays locked (FOR UPDATE) from the version check to
+        the commit, and completed is terminal, so a retry or a racing request
+        gets VersionConflict or InvalidTransition. The unique predecessor link is
+        the database backstop: its IntegrityError rolls back the whole change.
+        """
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id, write=True)
             current = self._work(connection, member, work_id, write=True)
@@ -801,7 +883,28 @@ class WorkService:
             )
             updated = _stored(row)
             self._audit(connection, member, updated, "status_changed", current.data.status)
-            return updated
+            successor = None
+            if (
+                target == "completed"
+                and isinstance(updated.data, Task)
+                and updated.repeat is not None
+                and updated.data.due_date is not None
+            ):
+                due = next_due(
+                    updated.data.due_date,
+                    updated.repeat.unit,
+                    updated.repeat.interval,
+                    row["repeat_day"],
+                )
+                if due is not None:
+                    successor = _stored(
+                        insert_next_occurrence(connection, workspace_id, work_id, due)
+                    )
+                    self._audit(connection, member, successor, "created")
+            return TransitionResult(
+                **{item.name: getattr(updated, item.name) for item in fields(StoredWork)},
+                next_occurrence=successor,
+            )
 
     def _shareable_work(
         self,

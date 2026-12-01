@@ -106,7 +106,7 @@ secrets or personal details here.
 > **What FlowPilot stores.** FlowPilot runs on Railway, which hosts the app and
 > its database. Railway's network may log request details such as IP address
 > and page path. FlowPilot stores what you enter (tasks (including checklist
-> steps), events, notes, and sources) and each workspace's history, which is kept while the workspace
+> steps and repeat settings), events, notes, and sources) and each workspace's history, which is kept while the workspace
 > exists. It also keeps an account record that links a random FlowPilot user ID
 > to your Auth0 account, and your workspace memberships and invitations. It also
 > keeps sign-in records: sign-in attempts for at least 7 days after they expire,
