@@ -177,6 +177,9 @@ def test_expiry_is_rechecked_after_waiting_for_row_lock(pg, token_tools):
     with ThreadPoolExecutor(max_workers=1) as pool:
         with engine.begin() as blocker:
             blocker.execute(text("SELECT id FROM login_transactions FOR UPDATE")).all()
+            # Match only sessions this blocker holds up; pg_stat_activity spans the
+            # whole cluster, so another run's waiter must not satisfy the check (FP-062).
+            blocker_pid = blocker.execute(text("SELECT pg_backend_pid()")).scalar_one()
             future = pool.submit(logins.consume, pending.state, pending.verifier)
             # Below the row's 2-second expiry, so the waiter is seen while it is valid.
             deadline = time.monotonic() + 1.5
@@ -186,7 +189,9 @@ def test_expiry_is_rechecked_after_waiting_for_row_lock(pg, token_tools):
                         text("""SELECT count(*) FROM pg_stat_activity
                         WHERE wait_event_type='Lock' AND pid <> pg_backend_pid()
                         AND query LIKE '%login_transactions%'
-                        AND query NOT LIKE '%pg_stat_activity%'""")
+                        AND query NOT LIKE '%pg_stat_activity%'
+                        AND :blocker = ANY(pg_blocking_pids(pid))"""),
+                        {"blocker": blocker_pid},
                     ).scalar_one()
                     if waiting:
                         break
@@ -281,8 +286,10 @@ def test_concurrent_begins_respect_limit(pg, token_tools, monkeypatch):
 @pytest.mark.postgres
 def test_login_start_index_migration_roundtrip(pg, token_tools):
     engine, config = pg
+    # pg_indexes spans every schema; count only this test's schema (FP-062).
     query = text(
-        "SELECT count(*) FROM pg_indexes WHERE indexname='ix_login_transactions_created_at'"
+        "SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema()"
+        " AND indexname='ix_login_transactions_created_at'"
     )
     with engine.begin() as c:
         config.attributes["connection"] = c
