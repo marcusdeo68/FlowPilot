@@ -470,7 +470,9 @@ def _link_key(token: str) -> str:
 @dataclass(frozen=True)
 class _Details:
     links: frozenset[str]
-    numbers: frozenset[str]
+    # Each text digit group as (its digits joined, the offsets where its runs
+    # start and end). Linear in the text, unlike listing every run slice.
+    numbers: tuple[tuple[str, frozenset[int]], ...]
 
 
 def _details(source_text: str) -> _Details:
@@ -482,15 +484,28 @@ def _details(source_text: str) -> _Details:
         links.add(key)
         if "@" in key and not key.startswith("@"):
             links.add(key.split("@", 1)[1])  # An address also grounds its domain.
-    numbers: set[str] = set()
+    numbers: list[tuple[str, frozenset[int]]] = []
     for match in _NUMBER.finditer(canonical):
         runs = _RUN.findall(match.group(0))
-        # Whole runs only: "555-867-5309" supports 555, 8675309 and 5558675309,
-        # never 86753 or 555867530.
-        for start in range(len(runs)):
-            for end in range(start + 1, len(runs) + 1):
-                numbers.add("".join(runs[start:end]))
-    return _Details(frozenset(links), frozenset(numbers))
+        bounds = {0}
+        offset = 0
+        for run in runs:
+            offset += len(run)
+            bounds.add(offset)
+        numbers.append(("".join(runs), frozenset(bounds)))
+    return _Details(frozenset(links), tuple(numbers))
+
+
+def _known_number(digits: str, numbers: tuple[tuple[str, frozenset[int]], ...]) -> bool:
+    # Whole runs only: "555-867-5309" supports 555, 8675309 and 5558675309,
+    # never 86753 or 555867530. A match must start and end on run boundaries.
+    for joined, bounds in numbers:
+        start = joined.find(digits)
+        while start != -1:
+            if start in bounds and start + len(digits) in bounds:
+                return True
+            start = joined.find(digits, start + 1)
+    return False
 
 
 def _known_link(key: str, links: frozenset[str]) -> bool:
@@ -504,12 +519,13 @@ def _invented_detail(title: str, known: _Details) -> bool:
     canonical = _canonical(title)
     for match in _LINK.finditer(canonical):
         key = _link_key(match.group(0))
-        if key and not _known_link(key, known.links):
+        # An empty key ("evil.example://.") hides a link; treat it as invented.
+        if not key or not _known_link(key, known.links):
             return True
     for match in _NUMBER.finditer(canonical):
         runs = _RUN.findall(match.group(0))
         long_group = sum(map(len, runs)) >= 7 or max(map(len, runs)) >= 5
-        if long_group and "".join(runs) not in known.numbers:
+        if long_group and not _known_number("".join(runs), known.numbers):
             return True
     return False
 

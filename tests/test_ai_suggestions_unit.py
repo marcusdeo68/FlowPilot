@@ -288,6 +288,44 @@ def test_details_match_whole_tokens_not_substrings(title):
 @pytest.mark.parametrize(
     "title",
     [
+        "Visit evil.com://.",
+        "Visit evil.com://)",
+        "Visit www.evil.com://.",
+        "Visit sub.evil.com://!",
+        "Send the report via evil.example://.",
+    ],
+)
+def test_a_link_written_like_an_empty_scheme_is_dropped(title):
+    text = "Please send the report today."
+    result = run(text, cand("request", title, "send the report"))
+    assert result.tasks == [] and result.skipped_ungrounded == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        " ".join("7" for _ in range(1000)),  # 2,000 code points of single digits
+        " ".join(f"{n % 90 + 10}" for n in range(666)),  # two-digit numbers
+        ", ".join(f"{n % 9000 + 1000}" for n in range(400)),  # a table of numbers
+    ],
+)
+def test_digit_heavy_text_is_grounded_in_linear_space(text):
+    # Listing every slice of a text group's runs was cubic (FP: 0068 audit N1).
+    known = ai._details(text[:2000])
+    stored = sum(len(digits) for digits, _ in known.numbers)
+    assert stored <= 2000
+    assert all(len(bounds) <= 1001 for _, bounds in known.numbers)
+    long_title = "Call " + "7" * 9
+    result = run(text[:2000], cand("request", long_title, text[:5]))
+    # Nine single-digit runs ground "777777777"; two- and four-digit runs cannot
+    # end on a run boundary after nine digits.
+    expected = [long_title] if text.startswith("7 7") else []
+    assert [task.title for task in result.tasks] == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
         "Email alice@example.com",
         "Read example.org",
         "Read example.org/docs",

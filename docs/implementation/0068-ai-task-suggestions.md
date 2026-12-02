@@ -285,6 +285,17 @@ date 4 December; **Accept and create task** creates a private task as before.
   the same tokens is dropped, even when harmless, and an over-joined title
   group such as `555-867-5309, 2` no longer matches the text's number. The
   model is told to copy such details exactly.
+- Detail grounding is defence in depth, not a complete filter. Forms it does
+  not recognise still pass: dot look-alikes outside NFKC and the IDNA full
+  stops (for example U+00B7, U+30FB, U+2E3C), invisible characters that are
+  not format characters (U+034F, variation selectors), digits split by letters
+  or by separators it does not list, spelled-out forms ("evil dot com"), bare
+  short IPv6 and hex-dotted IPv4. The real boundaries are that titles render
+  as plain text and every suggestion needs the person's acceptance. In the
+  safe direction it drops some harmless titles: a phone written differently
+  from the text (`+44 20` vs `+44 (0)20`), a domain written next to CJK
+  characters, `Mr.Smith`, or ASCII digits when the text uses Arabic-Indic
+  digits.
 - When the provider fails without reporting usage, the full reservation is
   charged against the budget; the budget is therefore conservative.
 - A call still in flight at a UTC month boundary is counted in the month it
