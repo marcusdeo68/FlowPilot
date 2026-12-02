@@ -77,15 +77,20 @@ date 4 December; **Accept and create task** creates a private task as before.
       so the session time zone cannot move it;
    8. insert the reserved `ai_usage` row, stamped with the budget query's own
       `statement_timestamp()`, so the month it was checked against is the month
-      it is recorded in. The reservation is the worst case: 10,000 input tokens
-      (about 1,500 for the prompt, schema, and tool overhead plus 4 tokens for
-      each of the 2,000 code points, rounded up) and 1,024 output tokens.
+      it is recorded in. The reservation is the worst case for two attempts
+      (the first call and the SDK's single retry): per attempt, 10,000 input
+      tokens (about 1,500 for the prompt, schema, and tool overhead plus 4
+      tokens for each of the 2,000 code points, rounded up) and 1,024 output
+      tokens.
 4. **Model call, outside any transaction.** `build_request` wraps the text in
    `<untrusted_text id=RANDOM16HEX> … </untrusted_text id=RANDOM16HEX>`, with
    the person's local date outside the tags and no user or workspace
    identifiers. The Anthropic adapter (`ai_anthropic.py`) uses the official
    SDK with an explicit key, `base_url="https://api.anthropic.com"`,
-   `timeout=20`, `max_retries=2`, OpenTelemetry off, and its own HTTP client
+   `timeout=20`, `max_retries=1` (so at most two billed attempts, matching the
+   reservation; the reply reports how many retries were taken, and settlement
+   charges each retried attempt at its worst case because its usage is
+   unknown), OpenTelemetry off, and its own HTTP client
    with `trust_env=False` and no redirects, so `ANTHROPIC_BASE_URL`,
    `HTTPS_PROXY`, `ALL_PROXY`, CA-bundle, and netrc variables have no effect. A
    logging filter on every `anthropic`, `httpx2`, and `httpcore2` logger drops
@@ -105,21 +110,36 @@ date 4 December; **Accept and create task** creates a private task as before.
    - `title_quote` must appear in the text after collapsing whitespace, and the
      title must pass the typed-title rules (1–200 code points after trimming,
      no control characters) (`skipped_ungrounded` otherwise);
-   - the title must not add a detail the text lacks (`skipped_ungrounded`):
-     - every link, email address, `@handle`, or domain-like name must appear
-       in the text, compared case-insensitively after trailing punctuation is
-       trimmed. Links are `http://`, `https://`, or `www.` followed by
-       non-space characters; a domain-like name is dot-separated labels ending
-       in a label of 2 or more letters, with an optional `/path`
-       (`evil.example/reset` and `README.md` count; `v2.1`, `e.g.`, `3 p.m.`,
-       and `3.50` do not);
-     - every digit group, a run of digits with optional spaces, dots, dashes,
-       parentheses, or `+` between them, that has 7 or more digits or a run of
-       5 or more, must have its digits inside the digits of one digit group in
-       the text (`555-867-5309` matches `555 867 5309`, but `555` and
-       `8675309` in different places do not combine). A date such as
-       `2026-12-04` written into a title therefore needs the same date in the
-       text;
+   - the title must not add a detail the text lacks (`skipped_ungrounded`).
+     Title and text are first put in one canonical form: NFKC (so fullwidth
+     `＠`, `．`, and digits become ASCII), the IDNA full stops U+3002, U+FF0E,
+     U+FF61, U+FE52, and U+2024 become `.`, format characters (category Cf,
+     such as soft hyphens and zero-width spaces) are removed, every dash
+     (category Pd and U+2212) becomes `-`, everything is case-folded, and
+     defanged or percent-encoded separators (`[.]`, `(.)`, `{.}`, `[dot]`,
+     `(dot)`, `{dot}`, `%2e`; `[@]`, `(@)`, `[at]`, `(at)`, `%40`; `%2f`)
+     become `.`, `@`, and `/`. The same tokenizer then reads both:
+     - **link-like tokens:** `scheme://…`, `www.…`, a bracketed IPv6 address,
+       an email-like `local@domain` (with or without a dot), an `@handle`, an
+       IPv4 dotted quad, a domain-like name (dot-separated labels whose last
+       label is 2+ letters or punycode `xn--…`), and `host:port` (host
+       starting with a letter, 2–5 digit port), each with an optional port and
+       `/path`. A title token is compared without its scheme, `www.`, trailing
+       slash, and trailing punctuation, and must equal a text token, or equal
+       a text token up to a `/` (`example.org` is supported by
+       `example.org/docs`; `ample.org` is not). An email address in the text
+       also supports its domain. `evil.example/reset`, `Node.js`, and
+       `README.md` count as tokens; `v2.1`, `e.g.`, `3 p.m.`, `10:30`, and
+       `3.50` do not;
+     - **digit groups:** digit runs joined by spaces, dots, dashes, slashes,
+       underscores, commas, parentheses, or `+`. A title group with 7 or more
+       digits in total, or a run of 5 or more, must equal the digits of whole
+       consecutive runs of one text group: `555 867 5309` matches
+       `555–867–5309`, but `555-867-530`, `86753`, or `555` and `8675309` from
+       different places do not. A date such as `2026-12-04` written into a
+       title therefore needs the same date in the text.
+     Anything else the model invents in a title (wording, names without a
+     link form) is not detected;
    - drop duplicates of the caller's visible unfinished tasks and of earlier
      candidates, comparing NFKC + casefold + punctuation removed + collapsed
      whitespace (`skipped_duplicate`);
@@ -219,6 +239,15 @@ date 4 December; **Accept and create task** creates a private task as before.
   timeouts and connection errors, SDK retry, no text in DEBUG logs even with
   `anthropic._base_client` set to DEBUG, `ANTHROPIC_BASE_URL`, proxy, CA, and
   ambient key variables ignored, and `ANTHROPIC_CUSTOM_HEADERS` refused.
+- Re-audit follow-ups: 26 bypass titles (look-alike dots, invisible
+  characters, punycode, `host:port`, IPv6/IPv4, defanged and percent-encoded
+  separators, `evil@example`, fullwidth `＠`, Unicode dashes, and `/ _ ,`
+  separators) dropped; the same details kept when the text has them in another
+  form; whole-token matching (`ce@example.com`, `ample.org`, `555-867-530`,
+  `86753` refused against a fuller text token); accented, German, Chinese, and
+  Japanese titles kept; the real HTTP client (no mock transport) has no proxy
+  mounts, `trust_env` and redirects off, the pinned base URL, no ambient auth
+  token, and one retry; a retried attempt is charged at its worst case.
 - Audit follow-ups: scheme-less links and separated phone numbers rejected,
   benign titles (`v2.1`, `e.g.`, `$3.50`, `10:30`, `README.md` from the text)
   kept, digits from two numbers not combined, ASCII-only numeric settings, a
@@ -249,8 +278,13 @@ date 4 December; **Accept and create task** creates a private task as before.
 
 - One candidate per source row; the model fills only title and due date.
 - No circuit breaker and no cap on concurrent in-flight calls beyond the
-  budget reservation; a provider outage costs each request up to three
-  attempts (20 s timeout, two retries).
+  budget reservation; a provider outage costs each request up to two
+  attempts (20 s timeout, one retry).
+- Detail grounding is deliberately strict: a title that writes a dotted name
+  (`Node.js`), a `host:port`, or a long number the text does not contain in
+  the same tokens is dropped, even when harmless, and an over-joined title
+  group such as `555-867-5309, 2` no longer matches the text's number. The
+  model is told to copy such details exactly.
 - When the provider fails without reporting usage, the full reservation is
   charged against the budget; the budget is therefore conservative.
 - A call still in flight at a UTC month boundary is counted in the month it

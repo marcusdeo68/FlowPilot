@@ -208,6 +208,120 @@ def test_benign_titles_and_grounded_details_still_pass(text, title):
     assert [t.title for t in result.tasks] == [title]
 
 
+BYPASSES = [
+    # Look-alike full stops (audit F1).
+    "Reset at evil。example",
+    "Reset at evil．example",
+    "Reset at evil｡example",
+    "Reset at evil﹒example",
+    "Reset at evil․example/reset",
+    # Invisible format characters around a dot.
+    "Reset at evil­.example/reset",
+    "Reset at evil.​example/reset",
+    "Reset at evil​.example",
+    # Other link forms.
+    "Reset at evil.xn--p1ai",
+    "Reset at localhost:8080/reset",
+    "Reset at [2001:db8::1]",
+    "Reset at 10.0.0.1/reset",
+    "Reset at evil[.]example",
+    "Reset at evil(dot)example",
+    "Reset at evil%2Eexample",
+    "Email evil@example",
+    "Message ＠evilhandle",
+    "Open ftp://files.evil/reset",
+    # Phone numbers with non-ASCII dashes.
+    "Call 555–867–5309",
+    "Call 555‑867‑5309",
+    "Call 555‒867‒5309",
+    "Call 555−867−5309",
+    "Call ５５５-867-5309",
+    # Phone numbers with other separators.
+    "Call 555/867/5309",
+    "Call 555_867_5309",
+    "Call 555, 867, 5309",
+]
+
+
+@pytest.mark.parametrize("title", BYPASSES)
+def test_unicode_and_alternate_forms_of_invented_details_are_dropped(title):
+    result = run("Please reset your password", cand("request", title, "Please reset your password"))
+    assert result.tasks == [] and result.skipped_ungrounded == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "title"),
+    [
+        # Same detail, same or different surface form, in the text: kept.
+        ("Reset it at evil。example today.", "Reset at evil.example"),
+        ("Call 555–867–5309 today.", "Call 555-867-5309"),
+        ("Visit localhost:8080/reset please.", "Visit localhost:8080/reset"),
+        ("Mail ops at evil@example please.", "Mail evil@example"),
+    ],
+)
+def test_alternate_forms_present_in_the_text_still_ground(text, title):
+    result = run(text, cand("request", title, text[:8]))
+    assert [t.title for t in result.tasks] == [title]
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Email ce@example.com",
+        "Read ample.org",
+        "Read example.org/do",
+        "Call 555-867-530",
+        "Call 86753",
+        "Call 55586753",
+        "Visit localhost:80",
+    ],
+)
+def test_details_match_whole_tokens_not_substrings(title):
+    text = (
+        "Email alice@example.com about example.org/docs, call 555-867-5309, "
+        "and check localhost:8080."
+    )
+    result = run(text, cand("request", title, "Email alice@example.com"))
+    assert result.tasks == [] and result.skipped_ungrounded == 1
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Email alice@example.com",
+        "Read example.org",
+        "Read example.org/docs",
+        "Call 555 867 5309",
+        "Call 8675309",
+        "Check localhost:8080",
+        "Ask example.com about it",
+    ],
+)
+def test_whole_tokens_from_the_text_are_kept(title):
+    text = (
+        "Email alice@example.com about example.org/docs, call 555-867-5309, "
+        "and check localhost:8080."
+    )
+    result = run(text, cand("request", title, "Email alice@example.com"))
+    assert [t.title for t in result.tasks] == [title]
+
+
+@pytest.mark.parametrize(
+    ("text", "title"),
+    [
+        ("Please upgrade Node.js before Friday.", "Upgrade Node.js"),
+        ("Peux-tu réserver la salle à 10h ?", "Réserver la salle à 10h"),
+        ("Bitte die Übersicht für Jürgen aktualisieren.", "Übersicht für Jürgen aktualisieren"),
+        ("请预订会议室。", "预订会议室"),
+        ("会議室を予約してください。", "会議室を予約する。"),
+        ("Please send the Café menu.", "Send the Café menu"),
+    ],
+)
+def test_benign_non_ascii_titles_still_pass(text, title):
+    result = run(text, cand("request", title, text[:3]))
+    assert [t.title for t in result.tasks] == [title]
+
+
 def test_a_phone_number_must_come_from_one_number_in_the_text():
     # Digits from two separate numbers in the text cannot be stitched together.
     result = run(
@@ -371,10 +485,13 @@ def test_settings_enabled_defaults_and_key_hidden():
     assert settings.enabled and settings.model == "claude-haiku-5-5"
     assert settings.daily_limit == 20 and settings.monthly_budget_usd == Decimal(5)
     assert "sk-synthetic" not in repr(settings)
-    # 10,000 x 0.10 + 1,024 x 0.50 = 1,512 micro-USD reserved per call: at least
-    # four tokens for each of the 2,000 code points plus the prompt overhead.
+    # One attempt: 10,000 x 0.10 + 1,024 x 0.50 = 1,512 micro-USD, at least four
+    # tokens for each of the 2,000 code points plus the prompt overhead. The
+    # reservation covers both attempts the SDK may make (one retry).
     assert ai.WORST_INPUT_TOKENS >= 4 * 2000 + 1500
-    assert settings.reserved_microusd == 1512
+    assert settings.attempt_microusd == 1512
+    assert ai.MODEL_ATTEMPTS == 2
+    assert settings.reserved_microusd == 3024
     assert settings.cost_microusd(1, 1) == 1  # 0.6 rounds up
     assert settings.budget_microusd == 5_000_000
 
@@ -406,8 +523,9 @@ def test_settings_enabled_defaults_and_key_hidden():
         {"FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK": "1e-1"},
         {"FLOWPILOT_AI_MONTHLY_BUDGET_USD": "Infinity"},
         {"FLOWPILOT_AI_MONTHLY_BUDGET_USD": "٥"},
-        # Smaller than one reservation (1,512 micro-USD).
+        # Smaller than one reservation (3,024 micro-USD).
         {"FLOWPILOT_AI_MONTHLY_BUDGET_USD": "0.0015"},
+        {"FLOWPILOT_AI_MONTHLY_BUDGET_USD": "0.003"},
     ],
 )
 def test_invalid_enabled_settings_fail_startup(change):

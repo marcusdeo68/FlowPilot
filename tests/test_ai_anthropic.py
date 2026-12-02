@@ -155,8 +155,47 @@ def test_retries_honour_the_sdk_policy():
         ]
     )
     client, seen = client_with(lambda _: next(responses))
-    assert client.complete(request()).tool_calls
+    reply = client.complete(request())
+    assert reply.tool_calls and reply.retries == 1
     assert len(seen) == 2
+
+
+def test_at_most_one_retry_so_two_attempts_are_reserved():
+    # Audit F4: three overloaded answers stop after two attempts.
+    client, seen = client_with(
+        lambda _: httpx2.Response(529, json={}, headers={"retry-after-ms": "1"})
+    )
+    with pytest.raises(ModelUnavailable):
+        client.complete(request())
+    assert len(seen) == 2
+    assert client._client.max_retries == 1
+    assert SETTINGS.reserved_microusd == 2 * SETTINGS.attempt_microusd
+
+
+def test_real_client_has_no_proxy_mounts_and_pinned_settings(monkeypatch):
+    # Audit F3: build the production HTTP client (no mock transport) with
+    # proxy, CA and SDK variables set; sockets stay blocked.
+    for name, value in {
+        "HTTPS_PROXY": "http://proxy.evil.example:8080",
+        "HTTP_PROXY": "http://proxy.evil.example:8080",
+        "ALL_PROXY": "socks5://proxy.evil.example:1080",
+        "https_proxy": "http://proxy.evil.example:8080",
+        "SSL_CERT_FILE": "C:/nonexistent/evil.pem",
+        "SSL_CERT_DIR": "C:/nonexistent",
+        "ANTHROPIC_BASE_URL": "https://evil.example",
+        "ANTHROPIC_AUTH_TOKEN": "sk-ambient-token",
+        "ANTHROPIC_API_KEY": "sk-ambient-key",
+    }.items():
+        monkeypatch.setenv(name, value)
+    client = AnthropicModelClient(SETTINGS)
+    sdk = client._client
+    http = sdk._client
+    assert http.trust_env is False
+    assert http.follow_redirects is False
+    assert not any(transport is not None for transport in http._mounts.values())
+    assert str(sdk.base_url).rstrip("/") == "https://api.anthropic.com"
+    assert sdk.api_key == KEY and sdk.auth_token is None
+    assert sdk.max_retries == 1
 
 
 def test_timeouts_and_connection_failures_are_unavailable():

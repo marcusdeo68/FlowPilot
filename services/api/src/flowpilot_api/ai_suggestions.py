@@ -61,6 +61,9 @@ MAX_OUTPUT_TOKENS = 1024
 # up to four tokens each (rare scripts and emoji can take several tokens per code
 # point), rounded up. Reservations use it so concurrent calls cannot overspend.
 WORST_INPUT_TOKENS = 1500 + 4 * 2000 + 500
+# The adapter lets the SDK retry once (max_retries = MODEL_ATTEMPTS - 1), so one
+# request can be billed for up to two attempts; the reservation covers both.
+MODEL_ATTEMPTS = 2
 DAILY_WINDOW = timedelta(hours=24)
 DUE_HORIZON_YEARS = 3
 REFERENCE_PREFIX = "ai-suggestion:"
@@ -160,8 +163,13 @@ class AiSettings:
         return int(exact.to_integral_value(rounding="ROUND_CEILING"))
 
     @property
-    def reserved_microusd(self) -> int:
+    def attempt_microusd(self) -> int:
+        """The worst-case cost of one model attempt."""
         return self.cost_microusd(WORST_INPUT_TOKENS, MAX_OUTPUT_TOKENS)
+
+    @property
+    def reserved_microusd(self) -> int:
+        return self.attempt_microusd * MODEL_ATTEMPTS
 
     @property
     def budget_microusd(self) -> int:
@@ -290,6 +298,8 @@ class ModelReply:
     stop_reason: str | None
     input_tokens: int
     output_tokens: int
+    # Attempts the SDK retried before this reply; their usage is unknown.
+    retries: int = 0
 
 
 class ModelError(Exception):
@@ -380,45 +390,126 @@ def parse_reply(reply: ModelReply) -> SuggestionOutput:
 
 # Deterministic post-processing ------------------------------------------------------------
 
-# Details a title must never add: links (with or without a scheme), email
-# addresses, @handles, and domain-like names whose last label is 2+ letters
-# ("evil.example/reset", "README.md"; not "v2.1", "e.g." or "3.5").
-_LINK_OR_CONTACT = re.compile(
-    r"https?://\S+"
-    r"|www\.\S+"
-    r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
-    r"|(?<![\w.])@\w+"
-    r"|(?<![\w@.-])[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}(?![\w-])(?:/\S*)?",
-    re.IGNORECASE,
-)
-# Digit groups, allowing the separators phone numbers use: "555-867-5309",
-# "+1 (555) 867 5309", "99887766".
-_NUMBER_GROUP = re.compile(r"\+?\(?\d[\d ().+-]*\d")
-_TRAILING = ".,;:!?)]}'\""
 TASK_TYPES = ("commitment", "request")
 
+# Grounding of details. Titles and the source text are put in one canonical
+# form, then the same tokenizer extracts link-like tokens and digit groups from
+# both. Every such token in a title must equal a token of the text (whole
+# tokens, never substrings); otherwise the candidate is dropped.
+#
+# Canonical form: NFKC (fullwidth "＠" and "．" become "@" and "."), the other
+# IDNA full stops become ".", format characters (Unicode category Cf, such as
+# soft hyphens and zero-width spaces) are removed, every dash (category Pd and
+# the minus sign) becomes "-", the text is case-folded, and defanged or
+# percent-encoded separators ("[.]", "(dot)", "%2e", "[at]", "%40", "%2f")
+# become ".", "@" and "/".
+_IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": ".", "﹒": ".", "․": "."})
+_DEFANGED = (
+    ("[.]", "."),
+    ("(.)", "."),
+    ("{.}", "."),
+    ("[dot]", "."),
+    ("(dot)", "."),
+    ("{dot}", "."),
+    ("%2e", "."),
+    ("[@]", "@"),
+    ("(@)", "@"),
+    ("[at]", "@"),
+    ("(at)", "@"),
+    ("%40", "@"),
+    ("%2f", "/"),
+)
+# Link-like tokens, in canonical form. Order matters: earlier forms win.
+_LINK = re.compile(
+    # scheme://anything
+    r"[a-z][a-z0-9+.-]*://\S+"
+    # www.anything
+    r"|www\.\S+"
+    # bracketed IPv6, optional port and path
+    r"|\[[0-9a-f]*:[0-9a-f:.]*\](?::\d+)?(?:/\S*)?"
+    # email-like local@domain, with or without a dot in the domain
+    r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)*"
+    # @handle
+    r"|(?<![\w.+-])@\w+"
+    # IPv4 dotted quad, optional port and path
+    r"|(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\.?\w)(?::\d+)?(?:/\S*)?"
+    # domain-like: labels joined by dots, the last one 2+ letters or punycode
+    r"|(?<![\w@.-])[\w-]+(?:\.[\w-]+)*\.(?:[^\W\d_]{2,}|xn--[\w-]+)(?![\w-])"
+    r"(?::\d{1,5})?(?:/\S*)?"
+    # host:port, the host starting with a letter
+    r"|(?<![\w@.-])[^\W\d_][\w-]*(?:\.[\w-]+)*:\d{2,5}(?!\d)(?:/\S*)?"
+)
+# Digit groups: digit runs joined by spaces, dots, dashes, slashes,
+# underscores, commas, parentheses or "+" ("555-867-5309", "+1 (555) 867 5309",
+# "555/867/5309", "555, 867, 5309").
+_NUMBER = re.compile(r"\d+(?:[ ().+/_,-]+\d+)*")
+_RUN = re.compile(r"\d+")
+_TRAILING = ".,;:!?)}'\""
 
-def _digits(value: str) -> str:
-    return "".join(ch for ch in value if ch.isdigit())
+
+def _canonical(value: str) -> str:
+    value = unicodedata.normalize("NFKC", value).translate(_IDNA_DOTS)
+    value = "".join(
+        "-" if unicodedata.category(ch) == "Pd" or ch == "−" else ch
+        for ch in value
+        if unicodedata.category(ch) != "Cf"
+    ).casefold()
+    for old, new in _DEFANGED:
+        value = value.replace(old, new)
+    return value
 
 
-def _invented_detail(title: str, lowered_text: str, text_numbers: list[str]) -> bool:
-    """True when the title holds a link, contact or long number the text does not.
+def _link_key(token: str) -> str:
+    """Compare links without scheme, "www.", trailing slash or trailing punctuation."""
+    token = re.sub(r"^[a-z][a-z0-9+.-]*://", "", token.rstrip(_TRAILING))
+    if token.startswith("www."):
+        token = token[4:]
+    return token.rstrip("/").rstrip(_TRAILING)
 
-    Links and contacts are compared case-insensitively after trimming trailing
-    punctuation. A digit group counts when it has 7 or more digits, or a run of
-    5 or more; its digits must appear within one digit group of the text.
-    """
-    for match in _LINK_OR_CONTACT.finditer(title):
-        token = match.group(0).rstrip(_TRAILING).casefold()
-        if token and token not in lowered_text:
+
+@dataclass(frozen=True)
+class _Details:
+    links: frozenset[str]
+    numbers: frozenset[str]
+
+
+def _details(source_text: str) -> _Details:
+    """Every link-like token and digit sequence the source text supports."""
+    canonical = _canonical(source_text)
+    links: set[str] = set()
+    for match in _LINK.finditer(canonical):
+        key = _link_key(match.group(0))
+        links.add(key)
+        if "@" in key and not key.startswith("@"):
+            links.add(key.split("@", 1)[1])  # An address also grounds its domain.
+    numbers: set[str] = set()
+    for match in _NUMBER.finditer(canonical):
+        runs = _RUN.findall(match.group(0))
+        # Whole runs only: "555-867-5309" supports 555, 8675309 and 5558675309,
+        # never 86753 or 555867530.
+        for start in range(len(runs)):
+            for end in range(start + 1, len(runs) + 1):
+                numbers.add("".join(runs[start:end]))
+    return _Details(frozenset(links), frozenset(numbers))
+
+
+def _known_link(key: str, links: frozenset[str]) -> bool:
+    # Equal, or the text has the same link with more path ("example.org" is
+    # supported by "example.org/docs", but "ample.org" is not).
+    return key in links or any(link.startswith(key + "/") for link in links)
+
+
+def _invented_detail(title: str, known: _Details) -> bool:
+    """True when the title holds a link, contact or long number the text does not."""
+    canonical = _canonical(title)
+    for match in _LINK.finditer(canonical):
+        key = _link_key(match.group(0))
+        if key and not _known_link(key, known.links):
             return True
-    for match in _NUMBER_GROUP.finditer(title):
-        group = match.group(0)
-        digits = _digits(group)
-        if (len(digits) >= 7 or re.search(r"\d{5}", group)) and not any(
-            digits in number for number in text_numbers
-        ):
+    for match in _NUMBER.finditer(canonical):
+        runs = _RUN.findall(match.group(0))
+        long_group = sum(map(len, runs)) >= 7 or max(map(len, runs)) >= 5
+        if long_group and "".join(runs) not in known.numbers:
             return True
     return False
 
@@ -479,8 +570,7 @@ def postprocess(
 ) -> Outcome:
     """Keep grounded commitments and requests; drop invented details and duplicates."""
     haystack = collapse(source_text)
-    lowered = haystack.casefold()
-    text_numbers = [_digits(match.group(0)) for match in _NUMBER_GROUP.finditer(haystack)]
+    known = _details(haystack)
     seen = {normalize_title(title) for title in existing_titles}
     tasks: list[ProposedTask] = []
     duplicate = ungrounded = not_task = 0
@@ -492,7 +582,7 @@ def postprocess(
         if (
             title is None
             or not _grounded(candidate.title_quote, haystack)
-            or _invented_detail(title, lowered, text_numbers)
+            or _invented_detail(title, known)
         ):
             ungrounded += 1
             continue
@@ -720,11 +810,10 @@ class AiSuggestionService:
         except Exception:
             self._settle_quietly(usage, "failed", started)
             raise
-        tokens = (reply.input_tokens, reply.output_tokens)
         try:
             output = parse_reply(reply)
         except InvalidModelOutput as exc:
-            self._settle_quietly(usage, "invalid_output", started, tokens, reason=exc.reason)
+            self._settle_quietly(usage, "invalid_output", started, reply, reason=exc.reason)
             raise
         try:
             with self.engine.begin() as c:
@@ -767,12 +856,12 @@ class AiSuggestionService:
                 label = (
                     "proposed" if outcome.tasks else "abstained" if outcome.abstained else "none"
                 )
-                self._settle(c, usage, label, started, tokens)
+                self._settle(c, usage, label, started, reply)
         except _Revoked:
-            self._settle_quietly(usage, "discarded", started, tokens)
+            self._settle_quietly(usage, "discarded", started, reply)
             raise AccessDenied from None
         except Exception:
-            self._settle_quietly(usage, "failed", started, tokens)
+            self._settle_quietly(usage, "failed", started, reply)
             raise
         return SuggestionResult(
             proposed=len(outcome.tasks),
@@ -867,16 +956,19 @@ class AiSuggestionService:
         usage: UUID,
         outcome: str,
         started: float,
-        tokens: tuple[int, int] | None = None,
+        reply: ModelReply | None = None,
     ) -> None:
         latency = min(2_000_000_000, max(0, math.ceil((time.monotonic() - started) * 1000)))
-        if tokens is None:
+        if reply is None:
             values = {"input": None, "output": None, "cost": None}
         else:
+            # Usage covers only the attempt that answered; each retried attempt
+            # is charged at its worst case because its billing is unknown.
             values = {
-                "input": tokens[0],
-                "output": tokens[1],
-                "cost": self.config.cost_microusd(*tokens),
+                "input": reply.input_tokens,
+                "output": reply.output_tokens,
+                "cost": self.config.cost_microusd(reply.input_tokens, reply.output_tokens)
+                + reply.retries * self.config.attempt_microusd,
             }
         c.execute(
             text("""UPDATE ai_usage SET settled_at=now(), outcome=:outcome,
@@ -902,7 +994,7 @@ class AiSuggestionService:
         usage: UUID,
         outcome: str,
         started: float,
-        tokens: tuple[int, int] | None = None,
+        reply: ModelReply | None = None,
         *,
         reason: str | None = None,
     ) -> None:
@@ -910,7 +1002,7 @@ class AiSuggestionService:
             log.info("ai_suggestion rejected reason=%s", reason)
         try:
             with self.engine.begin() as c:
-                self._settle(c, usage, outcome, started, tokens)
+                self._settle(c, usage, outcome, started, reply)
         except SQLAlchemyError:
             # The unsettled reservation keeps counting against the budget.
             log.warning("ai_suggestion settle_failed outcome=%s", outcome)

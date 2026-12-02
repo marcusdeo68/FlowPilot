@@ -32,8 +32,17 @@ verification for each revision. Update this file when an item's state changes.
   rows on account removal (L4); the reservation covers 4 tokens per code
   point (L5); reservations are stamped with the checked clock (L6); numeric
   settings are ASCII-only and a budget below one reservation is refused (L7);
-  due quotes are documented as presence-only (L1, accepted). Pending: CI on the
-  fix commit and an owner live check.
+  due quotes are documented as presence-only (L1, accepted). The re-audit of
+  `f62a81b` (904 tests, CI green) confirmed those and withheld sign-off on one
+  medium finding: Unicode look-alikes, invisible characters, and other link
+  and phone forms still slipped past grounding. Its fixes: title and text are
+  compared in one canonical form (NFKC, IDNA dots, Cf removed, dashes unified,
+  defanged separators restored) by one tokenizer that also covers punycode,
+  `host:port`, IP addresses, and `local@domain` (F1); details match whole
+  tokens, never substrings (F2); a test builds the real HTTP client and finds
+  no proxy mounts (F3); the SDK retries at most once and the reservation
+  covers both attempts (F4). Pending: re-audit and CI on the F1–F4 commit, and
+  an owner live check.
 
 - FP-062 makes two catalog checks in `tests/test_login_transactions.py` look only at
   the test's own schema or blocker, so concurrent or interrupted runs no longer

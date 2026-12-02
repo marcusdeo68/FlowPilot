@@ -15,6 +15,7 @@ import os
 from typing import Any
 
 from flowpilot_api.ai_suggestions import (
+    MODEL_ATTEMPTS,
     AiSettings,
     ModelFailed,
     ModelMisconfigured,
@@ -25,7 +26,9 @@ from flowpilot_api.ai_suggestions import (
 
 API_URL = "https://api.anthropic.com"
 TIMEOUT_SECONDS = 20.0
-MAX_RETRIES = 2
+# One retry at most: each attempt can be billed, and the reservation covers
+# MODEL_ATTEMPTS attempts.
+MAX_RETRIES = MODEL_ATTEMPTS - 1
 _SDK_LOGGERS = ("anthropic", "httpx2", "httpcore2")
 
 
@@ -84,7 +87,7 @@ class AnthropicModelClient:
     def complete(self, request: ModelRequest) -> ModelReply:
         sdk = self._sdk
         try:
-            message = self._client.messages.create(
+            raw = self._client.messages.with_raw_response.create(
                 model=request.model,
                 max_tokens=request.max_tokens,
                 system=request.system,
@@ -92,6 +95,7 @@ class AnthropicModelClient:
                 tools=[request.tool],  # type: ignore[list-item]
                 tool_choice={"type": "tool", "name": request.tool["name"]},
             )
+            message = raw.parse()
         except sdk.APITimeoutError:
             raise ModelUnavailable("timeout") from None
         except sdk.APIConnectionError:
@@ -111,4 +115,5 @@ class AnthropicModelClient:
             stop_reason=message.stop_reason,
             input_tokens=message.usage.input_tokens,
             output_tokens=message.usage.output_tokens,
+            retries=raw.retries_taken,
         )

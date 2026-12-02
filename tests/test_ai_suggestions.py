@@ -12,11 +12,13 @@ from alembic import command
 from fastapi.testclient import TestClient
 from flowpilot_api import ai_anthropic, delete_ai_data, purge_expired, retention
 from flowpilot_api.ai_suggestions import (
+    TOOL_NAME,
     AiSettings,
     AiSuggestionService,
     FakeModelClient,
     ModelFailed,
     ModelMisconfigured,
+    ModelReply,
     ModelUnavailable,
     tool_reply,
 )
@@ -709,6 +711,18 @@ def test_delete_ai_data_rejects_bad_subjects_before_the_database(monkeypatch, ca
     monkeypatch.setattr(delete_ai_data, "create_database_engine", fail)
     assert delete_ai_data.main(["--subject", subject]) == 2
     assert capsys.readouterr().out == ""
+
+
+def test_a_retried_attempt_is_charged_at_its_worst_case(ai_client):
+    client, workspace, _, _, sign, model, engine = ai_client
+    consent(client, sign)
+    model.respond = lambda _r: ModelReply(
+        [(TOOL_NAME, {"abstain": True, "candidates": []})], "tool_use", 900, 150, retries=1
+    )
+    assert suggest(client, workspace, sign).status_code == 200
+    [usage] = usage_rows(engine)
+    assert usage["cost_microusd"] == 165 + SETTINGS.attempt_microusd
+    assert usage["reserved_microusd"] == 2 * SETTINGS.attempt_microusd
 
 
 def test_reservation_is_stamped_with_the_checked_clock(ai_client):

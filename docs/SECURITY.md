@@ -188,12 +188,21 @@ wrapped in tags with a random ID and the system prompt treats it as data.
 
 The model cannot act: it answers through one forced tool whose output is
 validated by a strict schema, then by deterministic grounding. The supporting
-quote must be in the text. Every link (`http://`, `https://`, `www.`), email
-address, `@handle`, and domain-like name (labels ending in 2+ letters, with an
-optional path, such as `evil.example/reset`) in a title must appear in the
-text, ignoring case and trailing punctuation. Every digit group with 7+ digits
-or a run of 5+ (spaces, dots, dashes, parentheses, and `+` allowed between
-digits, so phone numbers count) must come from one digit group in the text.
+quote must be in the text. Title and text are compared in one canonical form:
+NFKC, the IDNA full stops (U+3002, U+FF0E, U+FF61, U+FE52, U+2024) as `.`,
+format characters (Unicode Cf, such as soft hyphens and zero-width spaces)
+removed, every dash (Pd and U+2212) as `-`, case-folded, and defanged or
+percent-encoded `.`, `@`, and `/` (`[.]`, `(dot)`, `%2e`, `[at]`, `%40`,
+`%2f`, and similar) restored. One tokenizer then extracts link-like tokens
+(`scheme://…`, `www.…`, bracketed IPv6, IPv4, `local@domain` with or without
+a dot, `@handle`, domain-like names whose last label is 2+ letters or
+punycode, and `host:port`) and digit groups (digit runs joined by spaces,
+dots, dashes, slashes, underscores, commas, parentheses, or `+`). Each title
+link token must equal a whole text token, ignoring scheme, `www.`, trailing
+slash, and punctuation, or a text token cut at a `/`; each title digit group
+with 7+ digits or a 5-digit run must equal whole consecutive runs of one text
+group. Substrings never count (`ce@example.com` is not supported by
+`alice@example.com`). A title that fails is dropped.
 A due date needs a quoted phrase in the text and a three-year bound; the
 phrase is checked for presence, not meaning, so the person must check the
 date. Other invented wording is not detected. Kept
@@ -205,7 +214,9 @@ Authorization: owners and members with a write-scoped session (Origin and CSRF
 for cookies); observers, read-only sessions, and outsiders get 403 before any
 call, and membership is rechecked after the call. Cost caps: 20 calls per
 person per rolling 24 hours and a monthly deployment budget, checked under a
-PostgreSQL advisory lock with the worst-case cost reserved before the call.
+PostgreSQL advisory lock with the worst-case cost of two attempts (the SDK
+retries at most once) reserved before the call; a retried attempt is charged
+at its worst case when the request settles.
 A reused `request_id` is 409 with no second call. Usage rows keep only
 metadata (no text, titles, or workspace) for 90 days and appear in the export.
 Logs record the outcome, tokens, and latency only. `ANTHROPIC_LOG` is refused
