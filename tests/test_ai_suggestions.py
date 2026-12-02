@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from flowpilot_api import ai_anthropic, purge_expired, retention
+from flowpilot_api import ai_anthropic, delete_ai_data, purge_expired, retention
 from flowpilot_api.ai_suggestions import (
     AiSettings,
     AiSuggestionService,
@@ -654,6 +654,71 @@ def test_usage_older_than_90_days_is_purged(ai_client, monkeypatch, capsys):
     assert purge_expired.main([]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == "Deleted 2 AI usage record(s)."
     assert scalar(engine, "SELECT count(*) FROM ai_usage") == 2
+
+
+def test_operator_deletes_one_persons_ai_records(setup, monkeypatch, capsys):
+    engine = setup[0].engine
+    users = setup[3]
+    issuer = "https://identity.example"
+    other = uuid4()
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE users SET issuer=:i"), {"i": issuer})
+        # Same subject, different issuer: must be kept.
+        connection.execute(
+            text("INSERT INTO users (id, issuer, subject) VALUES (:id, 'https://other', 'member')"),
+            {"id": other},
+        )
+        for user in (users["member"], users["owner"], other):
+            connection.execute(
+                text("INSERT INTO ai_consents (user_id, disclosure_version) VALUES (:u, 1)"),
+                {"u": user},
+            )
+    plant_usage(engine, users["member"], count=3)
+    plant_usage(engine, users["owner"])
+    plant_usage(engine, other)
+    monkeypatch.setenv("FLOWPILOT_OIDC_ISSUER", issuer)
+    monkeypatch.setenv("FLOWPILOT_OIDC_AUDIENCE", "flowpilot-api")
+    monkeypatch.setenv("FLOWPILOT_OIDC_JWKS_URL", issuer + "/jwks")
+
+    class Borrowed:
+        disposed = 0
+
+        def __getattr__(self, name):
+            return getattr(engine, name)
+
+        def dispose(self):
+            Borrowed.disposed += 1
+
+    monkeypatch.setattr(delete_ai_data, "create_database_engine", Borrowed)
+    assert delete_ai_data.main(["--subject", "member"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "Deleted 1 AI consent(s) and 3 AI usage record(s).\n"
+    assert captured.err == ""
+    assert scalar(engine, "SELECT count(*) FROM ai_consents") == 2
+    assert scalar(engine, "SELECT count(*) FROM ai_usage") == 2
+    assert delete_ai_data.main(["--subject", "member"]) == 0
+    assert capsys.readouterr().out == "Deleted 0 AI consent(s) and 0 AI usage record(s).\n"
+    assert Borrowed.disposed == 2
+
+
+@pytest.mark.parametrize("subject", ["", "x" * 256, "bad\nsubject"])
+def test_delete_ai_data_rejects_bad_subjects_before_the_database(monkeypatch, capsys, subject):
+    def fail():
+        raise AssertionError("database must not be opened")
+
+    monkeypatch.setattr(delete_ai_data, "create_database_engine", fail)
+    assert delete_ai_data.main(["--subject", subject]) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_reservation_is_stamped_with_the_checked_clock(ai_client):
+    client, workspace, _, _, sign, _, engine = ai_client
+    consent(client, sign)
+    before = scalar(engine, "SELECT statement_timestamp()")
+    assert suggest(client, workspace, sign).status_code == 200
+    [usage] = usage_rows(engine)
+    assert usage["created_at"] >= before
+    assert usage["created_at"] <= usage["settled_at"]
 
 
 # Schema ---------------------------------------------------------------------------------------

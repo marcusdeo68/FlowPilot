@@ -169,6 +169,61 @@ def test_links_contacts_and_long_numbers_must_come_from_the_text(title):
     assert result.tasks == [] and result.skipped_ungrounded == 1
 
 
+@pytest.mark.parametrize(
+    "title",
+    [
+        # Audit M1: scheme-less links and separated phone numbers.
+        "Reset password at evil.example/reset",
+        "Call 555-867-5309 to reset",
+        "Reset at login.evil.example",
+        "Call +1 (555) 867 5309",
+        "Call 555.867.5309",
+        "Text 07700 900123",
+        "Open evil.example.",
+        "Reset password (see EVIL.EXAMPLE/Reset)",
+    ],
+)
+def test_invented_scheme_less_links_and_phone_numbers_are_rejected(title):
+    result = run("Please reset your password", cand("request", title, "Please reset your password"))
+    assert result.tasks == [] and result.skipped_ungrounded == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "title"),
+    [
+        ("Please review the v2.1 draft.", "Review the v2.1 draft"),
+        ("Send 3 copies, e.g. to Sam.", "Send 3 copies, e.g. to Sam"),
+        ("I'll pay invoice 42 for $3.50.", "Pay invoice 42 ($3.50)"),
+        ("Meet at 10:30 on 12/4.", "Meet at 10:30 on 12/4"),
+        ("Prepare the Q4 2026 budget.", "Prepare the Q4 2026 budget"),
+        ("Book 2 rooms for 3 p.m.", "Book 2 rooms for 3 p.m."),
+        ("Please update README.md today.", "Update README.md"),
+        ("Call me on 555-867-5309 please.", "Call 555 867 5309"),
+        ("Open https://example.com/a and reply.", "Open example.com/a"),
+        ("Reply to Dana at DANA@EXAMPLE.COM.", "Reply to dana@example.com"),
+    ],
+)
+def test_benign_titles_and_grounded_details_still_pass(text, title):
+    result = run(text, cand("request", title, text[:10]))
+    assert [t.title for t in result.tasks] == [title]
+
+
+def test_a_phone_number_must_come_from_one_number_in_the_text():
+    # Digits from two separate numbers in the text cannot be stitched together.
+    result = run(
+        "Room 555 and extension 8675309 are free.",
+        cand("request", "Call 555-867-5309", "Room 555"),
+    )
+    assert result.tasks == [] and result.skipped_ungrounded == 1
+
+
+def test_html_shows_the_disclosure_constant():
+    from pathlib import Path
+
+    html = (Path(ai.__file__).with_name("web") / "workspace.html").read_text(encoding="utf-8")
+    assert f'<p id="ai-disclosure">{ai.DISCLOSURE}</p>' in html
+
+
 def test_links_and_contacts_in_the_text_are_allowed():
     text = "Can you email sam@example.com about ticket 123456 and check https://example.com/a?"
     title = "Email sam@example.com about ticket 123456, see https://example.com/a?"
@@ -316,8 +371,10 @@ def test_settings_enabled_defaults_and_key_hidden():
     assert settings.enabled and settings.model == "claude-haiku-5-5"
     assert settings.daily_limit == 20 and settings.monthly_budget_usd == Decimal(5)
     assert "sk-synthetic" not in repr(settings)
-    # 8,000 x 0.10 + 1,024 x 0.50 = 1,312 micro-USD reserved per call.
-    assert settings.reserved_microusd == 1312
+    # 10,000 x 0.10 + 1,024 x 0.50 = 1,512 micro-USD reserved per call: at least
+    # four tokens for each of the 2,000 code points plus the prompt overhead.
+    assert ai.WORST_INPUT_TOKENS >= 4 * 2000 + 1500
+    assert settings.reserved_microusd == 1512
     assert settings.cost_microusd(1, 1) == 1  # 0.6 rounds up
     assert settings.budget_microusd == 5_000_000
 
@@ -340,6 +397,17 @@ def test_settings_enabled_defaults_and_key_hidden():
         {"FLOWPILOT_AI_MODEL": "claude-" + "x" * 61},
         {"FLOWPILOT_AI_MODEL": "claude-Haiku"},
         {"ANTHROPIC_LOG": "debug"},
+        {"ANTHROPIC_CUSTOM_HEADERS": ""},
+        {"ANTHROPIC_CUSTOM_HEADERS": "Authorization: Bearer other"},
+        {"FLOWPILOT_AI_DAILY_LIMIT": "２0"},
+        {"FLOWPILOT_AI_DAILY_LIMIT": "١٢"},
+        {"FLOWPILOT_AI_DAILY_LIMIT": " 20"},
+        {"FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK": "０.1"},
+        {"FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK": "1e-1"},
+        {"FLOWPILOT_AI_MONTHLY_BUDGET_USD": "Infinity"},
+        {"FLOWPILOT_AI_MONTHLY_BUDGET_USD": "٥"},
+        # Smaller than one reservation (1,512 micro-USD).
+        {"FLOWPILOT_AI_MONTHLY_BUDGET_USD": "0.0015"},
     ],
 )
 def test_invalid_enabled_settings_fail_startup(change):

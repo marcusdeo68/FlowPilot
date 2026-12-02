@@ -45,6 +45,7 @@ PROVIDER = "Anthropic"
 DEFAULT_MODEL = "claude-haiku-5-5"
 MODEL_PATTERN = re.compile(r"^claude-[a-z0-9.-]{1,60}$")
 DISCLOSURE_VERSION = 1
+# workspace.html shows this exact text next to Suggest tasks; a test keeps them equal.
 DISCLOSURE = (
     "Sends this text to Anthropic, the AI provider, to suggest tasks. "
     "Nothing becomes a task until you accept it. Suggestions can be wrong."
@@ -57,8 +58,9 @@ TEXT_LIMIT = 2000
 MAX_OUTPUT_TOKENS = 1024
 # A conservative ceiling for one request's input: the system prompt, tool schema
 # and the tool-use overhead (about 1,500 tokens) plus 2,000 code points of text at
-# up to three tokens each. Reservations use it so concurrent calls cannot overspend.
-WORST_INPUT_TOKENS = 8000
+# up to four tokens each (rare scripts and emoji can take several tokens per code
+# point), rounded up. Reservations use it so concurrent calls cannot overspend.
+WORST_INPUT_TOKENS = 1500 + 4 * 2000 + 500
 DAILY_WINDOW = timedelta(hours=24)
 DUE_HORIZON_YEARS = 3
 REFERENCE_PREFIX = "ai-suggestion:"
@@ -70,7 +72,14 @@ _TEXT_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 # Settings ----------------------------------------------------------------------
 
 
+_ASCII_DECIMAL = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6})?")
+_ASCII_INTEGER = re.compile(r"[0-9]{1,4}")
+
+
 def _decimal(name: str, raw: str, *, maximum: Decimal) -> Decimal:
+    # ASCII only: Decimal() also accepts other scripts' digits, "1e3" and "Infinity".
+    if not _ASCII_DECIMAL.fullmatch(raw):
+        raise ValueError(f"Set {name} to a positive number such as 0.25")
     try:
         value = Decimal(raw)
     except InvalidOperation as exc:
@@ -118,12 +127,16 @@ class AiSettings:
             maximum=Decimal(10000),
         )
         raw_limit = env.get("FLOWPILOT_AI_DAILY_LIMIT", "20")
-        if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 1000:
+        if not _ASCII_INTEGER.fullmatch(raw_limit) or not 1 <= int(raw_limit) <= 1000:
             raise ValueError("Set FLOWPILOT_AI_DAILY_LIMIT to a whole number from 1 to 1000")
         # The SDK's debug logger prints request bodies, which hold the pasted text.
         if env.get("ANTHROPIC_LOG"):
             raise ValueError("Unset ANTHROPIC_LOG; SDK request logging would record pasted text")
-        return cls(
+        # The SDK adds these headers to every request and they can replace the
+        # Authorization header, so a stray deployment variable could redirect credentials.
+        if "ANTHROPIC_CUSTOM_HEADERS" in env:
+            raise ValueError("Unset ANTHROPIC_CUSTOM_HEADERS; FlowPilot sends fixed headers only")
+        settings = cls(
             enabled=True,
             model=model,
             daily_limit=int(raw_limit),
@@ -132,6 +145,11 @@ class AiSettings:
             output_price_usd_per_mtok=prices["FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK"],
             api_key=key,
         )
+        if settings.reserved_microusd > settings.budget_microusd:
+            raise ValueError(
+                "FLOWPILOT_AI_MONTHLY_BUDGET_USD is smaller than one request's reserved cost"
+            )
+        return settings
 
     def cost_microusd(self, input_tokens: int, output_tokens: int) -> int:
         """USD per million tokens times tokens is micro-USD; round up."""
@@ -362,10 +380,47 @@ def parse_reply(reply: ModelReply) -> SuggestionOutput:
 
 # Deterministic post-processing ------------------------------------------------------------
 
+# Details a title must never add: links (with or without a scheme), email
+# addresses, @handles, and domain-like names whose last label is 2+ letters
+# ("evil.example/reset", "README.md"; not "v2.1", "e.g." or "3.5").
 _LINK_OR_CONTACT = re.compile(
-    r"https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w.])@\w+|\d{5,}", re.IGNORECASE
+    r"https?://\S+"
+    r"|www\.\S+"
+    r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+    r"|(?<![\w.])@\w+"
+    r"|(?<![\w@.-])[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}(?![\w-])(?:/\S*)?",
+    re.IGNORECASE,
 )
+# Digit groups, allowing the separators phone numbers use: "555-867-5309",
+# "+1 (555) 867 5309", "99887766".
+_NUMBER_GROUP = re.compile(r"\+?\(?\d[\d ().+-]*\d")
+_TRAILING = ".,;:!?)]}'\""
 TASK_TYPES = ("commitment", "request")
+
+
+def _digits(value: str) -> str:
+    return "".join(ch for ch in value if ch.isdigit())
+
+
+def _invented_detail(title: str, lowered_text: str, text_numbers: list[str]) -> bool:
+    """True when the title holds a link, contact or long number the text does not.
+
+    Links and contacts are compared case-insensitively after trimming trailing
+    punctuation. A digit group counts when it has 7 or more digits, or a run of
+    5 or more; its digits must appear within one digit group of the text.
+    """
+    for match in _LINK_OR_CONTACT.finditer(title):
+        token = match.group(0).rstrip(_TRAILING).casefold()
+        if token and token not in lowered_text:
+            return True
+    for match in _NUMBER_GROUP.finditer(title):
+        group = match.group(0)
+        digits = _digits(group)
+        if (len(digits) >= 7 or re.search(r"\d{5}", group)) and not any(
+            digits in number for number in text_numbers
+        ):
+            return True
+    return False
 
 
 def collapse(value: str) -> str:
@@ -425,6 +480,7 @@ def postprocess(
     """Keep grounded commitments and requests; drop invented details and duplicates."""
     haystack = collapse(source_text)
     lowered = haystack.casefold()
+    text_numbers = [_digits(match.group(0)) for match in _NUMBER_GROUP.finditer(haystack)]
     seen = {normalize_title(title) for title in existing_titles}
     tasks: list[ProposedTask] = []
     duplicate = ungrounded = not_task = 0
@@ -436,10 +492,7 @@ def postprocess(
         if (
             title is None
             or not _grounded(candidate.title_quote, haystack)
-            or any(
-                match.group(0).casefold() not in lowered
-                for match in _LINK_OR_CONTACT.finditer(title)
-            )
+            or _invented_detail(title, lowered, text_numbers)
         ):
             ungrounded += 1
             continue
@@ -770,13 +823,16 @@ class AiSuggestionService:
                 if recent >= self.config.daily_limit:
                     raise AiRateLimited(max(1, min(86400, int(wait or 1))))
                 # The month is computed in UTC whatever the session time zone is.
-                spent, until_next = c.execute(
+                # The row is stamped with this statement's clock, so the month the
+                # check counted is the month the reservation is recorded in.
+                spent, until_next, stamp = c.execute(
                     text("""WITH month AS (SELECT date_trunc('month',
                             statement_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS start)
                     SELECT COALESCE(sum(CASE WHEN settled_at IS NULL THEN reserved_microusd
                                          ELSE cost_microusd END), 0),
                         CEIL(EXTRACT(EPOCH FROM ((SELECT start FROM month)
-                            + interval '1 month' - statement_timestamp())))
+                            + interval '1 month' - statement_timestamp()))),
+                        statement_timestamp()
                     FROM ai_usage WHERE created_at >= (SELECT start FROM month)"""),
                 ).one()
                 reserved = self.config.reserved_microusd
@@ -784,10 +840,13 @@ class AiSuggestionService:
                     raise AiBudgetExhausted(max(1, int(until_next or 1)))
                 return c.execute(
                     text("""INSERT INTO ai_usage
-                        (id, user_id, request_id, model, prompt_version, reserved_microusd)
-                    VALUES (:id, :user, :request, :model, :prompt, :reserved) RETURNING id"""),
+                        (id, user_id, request_id, created_at, model, prompt_version,
+                         reserved_microusd)
+                    VALUES (:id, :user, :request, :stamp, :model, :prompt, :reserved)
+                    RETURNING id"""),
                     user
                     | {
+                        "stamp": stamp,
                         "id": uuid4(),
                         "request": request_id,
                         "model": self.config.model,
@@ -885,3 +944,25 @@ def export_rows(connection: Connection, user_id: UUID, limit: int) -> dict[str, 
         "consent": dict(consent) if consent else None,
         "usage": [dict(row) for row in usage],
     }
+
+
+def delete_for_subject(engine: Engine, issuer: str, subject: str) -> tuple[int, int]:
+    """Operator deletion of one identity's AI consent and usage rows, in one transaction.
+
+    Deleting usage rows also removes their spend from this month's budget total.
+    """
+    identity = {"issuer": issuer, "subject": subject}
+    with engine.begin() as connection:
+        consents = connection.execute(
+            text("""DELETE FROM ai_consents a USING users u
+            WHERE a.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject
+            RETURNING a.user_id"""),
+            identity,
+        ).all()
+        usage = connection.execute(
+            text("""DELETE FROM ai_usage g USING users u
+            WHERE g.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject
+            RETURNING g.id"""),
+            identity,
+        ).all()
+    return len(consents), len(usage)

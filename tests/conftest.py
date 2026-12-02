@@ -22,6 +22,7 @@ def no_model_credentials(monkeypatch):
         "ANTHROPIC_PROFILE",
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_LOG",
+        "ANTHROPIC_CUSTOM_HEADERS",
         "FLOWPILOT_AI_SUGGESTIONS",
     ):
         monkeypatch.delenv(name, raising=False)

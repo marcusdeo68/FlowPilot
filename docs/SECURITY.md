@@ -187,9 +187,16 @@ or account identifier is sent, and the request sets no `metadata`. The text is
 wrapped in tags with a random ID and the system prompt treats it as data.
 
 The model cannot act: it answers through one forced tool whose output is
-validated by a strict schema, then by deterministic grounding (the supporting
-quote must be in the text; links, addresses, handles, and long numbers in a
-title must be too; dates need a quoted phrase and a three-year bound). Kept
+validated by a strict schema, then by deterministic grounding. The supporting
+quote must be in the text. Every link (`http://`, `https://`, `www.`), email
+address, `@handle`, and domain-like name (labels ending in 2+ letters, with an
+optional path, such as `evil.example/reset`) in a title must appear in the
+text, ignoring case and trailing punctuation. Every digit group with 7+ digits
+or a run of 5+ (spaces, dots, dashes, parentheses, and `+` allowed between
+digits, so phone numbers count) must come from one digit group in the text.
+A due date needs a quoted phrase in the text and a three-year bound; the
+phrase is checked for presence, not meaning, so the person must check the
+date. Other invented wording is not detected. Kept
 candidates become private sources with ordinary pending proposals. Nothing is a
 task until the person accepts that exact proposal version, and no email,
 message, or other side effect exists on this path.
@@ -201,10 +208,17 @@ person per rolling 24 hours and a monthly deployment budget, checked under a
 PostgreSQL advisory lock with the worst-case cost reserved before the call.
 A reused `request_id` is 409 with no second call. Usage rows keep only
 metadata (no text, titles, or workspace) for 90 days and appear in the export.
-Logs record the outcome, tokens, and latency only; the SDK's debug logging is
-refused at startup and its loggers are held at INFO. Provider error messages
-are never copied. A 422 never echoes the text. Tests never touch the network.
-See [0068](implementation/0068-ai-task-suggestions.md).
+Logs record the outcome, tokens, and latency only. `ANTHROPIC_LOG` is refused
+at startup, and a filter on every `anthropic`, `httpx2`, and `httpcore2`
+logger drops records below INFO even if a child logger is set to DEBUG.
+`ANTHROPIC_CUSTOM_HEADERS` is refused at startup because it can replace the
+`Authorization` header. The SDK gets an explicit key and base URL and its own
+HTTP client with `trust_env=False` and no redirects, so proxy, CA-bundle,
+netrc, `ANTHROPIC_BASE_URL`, and ambient key variables have no effect.
+Provider error messages are never copied. A 422 never echoes the text. Tests
+never touch the network. When an account is removed, `python -m
+flowpilot_api.delete_ai_data --subject <id>` deletes its consent and usage
+rows. See [0068](implementation/0068-ai-task-suggestions.md).
 
 ## External action approval
 
@@ -294,6 +308,13 @@ from authorizing the old page. See [0026](implementation/0026-in-app-reminders.m
   and a forced `tool_choice`, through the official Python SDK `anthropic`
   2.15.x (pinned to one minor version and hash-locked). No server tools,
   Files API, batches, or caching.
+- **New dependencies (licences from the installed package metadata).**
+  `anthropic` 2.15.0 (Apache-2.0), `docstring-parser` 0.18.0 (MIT), `jiter`
+  0.19.0 (MIT; a compiled Rust extension), and `sniffio` 1.3.1 (MIT OR
+  Apache-2.0). `anyio`, `httpx2`, `opentelemetry-api`, and `pydantic` were
+  already locked. `anthropic` 2.15.0 was published on 2026-11-30, the day
+  before this review, so it has little field history: check its changelog
+  before enabling and take patch releases within 2.15 through `uv lock`.
 - **Minimum scope.** One API key in a dedicated Console workspace with a
   monthly spend limit; never an Admin key. It is stored only in the Railway
   variable `FLOWPILOT_ANTHROPIC_API_KEY`. Rotate it in the Console if exposed.
@@ -320,8 +341,10 @@ from authorizing the old page. See [0026](implementation/0026-in-app-reminders.m
   dropped); cost abuse (per-person cap, monthly budget with reservations,
   `request_id` replay protection, Console spend limit as backstop); leakage of
   pasted text into logs or errors (metadata-only logs, fixed error labels,
-  `ANTHROPIC_LOG` refused); key leakage (environment only, `repr=False`, never
-  logged; tests remove provider variables and block sockets).
+  `ANTHROPIC_LOG` refused, a below-INFO filter on every SDK logger); key
+  leakage or redirection (environment only, `repr=False`, never logged;
+  `ANTHROPIC_CUSTOM_HEADERS` refused; explicit base URL; `trust_env=False`, so
+  no proxy or CA override; tests remove provider variables and block sockets).
 - **Privacy.** Pasted text leaves FlowPilot only after opt-in and a click next
   to the disclosure. The privacy notice in the
   [pilot checklist](PILOT_CHECKLIST.md) explains what is sent, to whom,

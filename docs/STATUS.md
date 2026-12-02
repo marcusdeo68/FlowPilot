@@ -23,8 +23,17 @@ verification for each revision. Update this file when an item's state changes.
   `python -m flowpilot_api.eval_suggestions` (fake run 33/33; live run not yet
   done). Builder: full suite in batches, Ruff, format check, Pyright 1.1.407,
   build, `node --check`, `uv lock --check`, and the fake evaluation passed
-  locally. Pending: independent audit, CI, the 32 KiB body limit for the new
-  route once 0069's `request_limits.py` lands, and an owner live check.
+  locally. The route's body limit is 32 KiB in `request_limits.py`. The
+  independent audit of PR #71 signed off conditionally; its follow-up fixes:
+  scheme-less links and separated phone numbers in titles are now rejected
+  (M1); `ANTHROPIC_CUSTOM_HEADERS` is refused and the SDK's HTTP client ignores
+  proxy, CA, and base-URL variables (M2); a filter drops SDK debug records even
+  from child loggers set to DEBUG (L2); `delete_ai_data` removes a person's AI
+  rows on account removal (L4); the reservation covers 4 tokens per code
+  point (L5); reservations are stamped with the checked clock (L6); numeric
+  settings are ASCII-only and a budget below one reservation is refused (L7);
+  due quotes are documented as presence-only (L1, accepted). Pending: CI on the
+  fix commit and an owner live check.
 
 - FP-062 makes two catalog checks in `tests/test_login_transactions.py` look only at
   the test's own schema or blocker, so concurrent or interrupted runs no longer
@@ -52,7 +61,11 @@ verification for each revision. Update this file when an item's state changes.
   details) are fixed. Known limits: the legacy loopback API is
   unchanged, header size and slow-body timeouts are left to uvicorn and
   Railway's edge, and sign-in completion above 16 KiB now gets the JSON 413
-  instead of its 400 page.
+  instead of its 400 page. Live check on Railway (2026-12-01): a 70 KB POST
+  with a declared `Content-Length` and a 70 KB chunked POST both returned 413,
+  and a small POST returned 401 (no credentials). Railway's edge rewrites the
+  client-facing `Connection` header to `keep-alive`, so clients do not see
+  the app's `Connection: close` on the 413.
 
 - [0067](implementation/0067-week-agenda.md) adds a week agenda to Schedule.
   **Show schedule as** offers **List** (the default, unchanged) and **Week**:

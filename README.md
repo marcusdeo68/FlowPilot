@@ -170,7 +170,10 @@ workspace API, set:
 | `FLOWPILOT_AI_DAILY_LIMIT` | `20` | Requests per person per rolling 24 hours. |
 | `FLOWPILOT_AI_MODEL` | `claude-haiku-5-5` | Claude model ID. |
 
-Leave `ANTHROPIC_LOG` unset (startup refuses it). Apply `alembic upgrade head`
+Use ASCII digits for the numbers; a budget smaller than one request's reserved
+cost is refused. Leave `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` unset
+(startup refuses them). Proxy and CA-bundle variables are ignored for this
+call. Apply `alembic upgrade head`
 first. Each person turns the feature on in **Private inbox**. See
 [increment 0068](docs/implementation/0068-ai-task-suggestions.md) and the
 [evaluation](docs/evals/task-suggestions.md).

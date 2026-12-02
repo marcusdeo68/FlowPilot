@@ -3,9 +3,15 @@
 Imported only when FLOWPILOT_AI_SUGGESTIONS=1. Errors are mapped by status or
 exception type to fixed labels; SDK and provider messages are never copied,
 because they can echo request content.
+
+The adapter ignores ambient configuration: it passes the base URL and key
+explicitly, refuses ANTHROPIC_CUSTOM_HEADERS, and builds its own HTTP client
+with ``trust_env=False`` so proxy and CA-bundle variables cannot reroute or
+intercept the request.
 """
 
 import logging
+import os
 from typing import Any
 
 from flowpilot_api.ai_suggestions import (
@@ -20,26 +26,60 @@ from flowpilot_api.ai_suggestions import (
 API_URL = "https://api.anthropic.com"
 TIMEOUT_SECONDS = 20.0
 MAX_RETRIES = 2
+_SDK_LOGGERS = ("anthropic", "httpx2", "httpcore2")
+
+
+class _DropBelowInfo(logging.Filter):
+    """SDK debug records include request bodies, which hold the pasted text."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.levelno >= logging.INFO
+
+
+_FILTER = _DropBelowInfo()
+
+
+def _silence_sdk_debug() -> None:
+    # A filter on a logger applies only to records created on that logger, so it
+    # goes on every SDK logger, including children such as anthropic._base_client.
+    # It drops debug records even if someone later lowers a child's level.
+    names = [
+        name
+        for name in list(logging.root.manager.loggerDict)
+        if any(name == root or name.startswith(root + ".") for root in _SDK_LOGGERS)
+    ]
+    for name in {*names, *_SDK_LOGGERS}:
+        logger = logging.getLogger(name)
+        if _FILTER not in logger.filters:
+            logger.addFilter(_FILTER)
+        if logger.level and logger.level < logging.INFO:
+            logger.setLevel(logging.INFO)
 
 
 class AnthropicModelClient:
-    def __init__(self, settings: AiSettings, *, http_client: Any = None):
+    def __init__(self, settings: AiSettings, *, transport: Any = None):
+        if "ANTHROPIC_CUSTOM_HEADERS" in os.environ:
+            raise ValueError("Unset ANTHROPIC_CUSTOM_HEADERS; FlowPilot sends fixed headers only")
         import anthropic
 
-        # The SDK's debug records include request bodies; never let them through.
-        for name in ("anthropic", "httpx2", "httpcore2"):
-            logger = logging.getLogger(name)
-            if logger.getEffectiveLevel() < logging.INFO:
-                logger.setLevel(logging.INFO)
+        _silence_sdk_debug()
+        options: dict[str, Any] = {
+            "trust_env": False,  # No HTTP(S)_PROXY, ALL_PROXY, SSL_CERT_FILE or netrc.
+            "follow_redirects": False,
+            "timeout": TIMEOUT_SECONDS,
+        }
+        if transport is not None:  # Tests pass httpx2.MockTransport; nothing else does.
+            options["transport"] = transport
         self._sdk = anthropic
         self._client = anthropic.Anthropic(
             api_key=settings.api_key,
             base_url=API_URL,
             timeout=TIMEOUT_SECONDS,
             max_retries=MAX_RETRIES,  # The SDK's backoff honours Retry-After.
-            http_client=http_client,
+            http_client=anthropic.DefaultHttpxClient(**options),
             open_telemetry=False,
         )
+        _silence_sdk_debug()  # Loggers the client created while starting.
 
     def complete(self, request: ModelRequest) -> ModelReply:
         sdk = self._sdk

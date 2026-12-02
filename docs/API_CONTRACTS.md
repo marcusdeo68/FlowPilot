@@ -69,6 +69,7 @@ authentication ([0069](implementation/0069-request-body-limits.md)):
 | `POST /api/v2/workspaces/{workspace_id}/notes` | 32,768 bytes |
 | `PATCH /api/v2/workspaces/{workspace_id}/notes/{note_id}` | 32,768 bytes |
 | `POST /api/v2/feedback` | 32,768 bytes |
+| `POST /api/v2/workspaces/{workspace_id}/ai/task-suggestions` | 32,768 bytes |
 | Any other method and path | 16,384 bytes |
 
 A larger body gets `413` with `{"detail": "Request body is too large"}` and

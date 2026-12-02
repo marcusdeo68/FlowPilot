@@ -150,6 +150,12 @@ To delete a person's account data:
    python -m flowpilot_api.delete_feedback --subject 'auth0|<user id from Auth0>'
    ```
    Expect `Deleted N feedback message(s).`
+5. Delete their AI suggestion consent and usage records in the same shell
+   (needed even if the feature is now off):
+   ```
+   python -m flowpilot_api.delete_ai_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N AI consent(s) and M AI usage record(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

@@ -58,9 +58,7 @@ def client_with(handler, *, retries=None):
         seen.append(request)
         return handler(request)
 
-    client = AnthropicModelClient(
-        SETTINGS, http_client=httpx2.Client(transport=httpx2.MockTransport(record))
-    )
+    client = AnthropicModelClient(SETTINGS, transport=httpx2.MockTransport(record))
     if retries is not None:
         client._client = client._client.with_options(max_retries=retries)
     return client, seen
@@ -198,6 +196,71 @@ def test_sdk_debug_logging_never_records_the_text(caplog):
     )
     client.complete(request())
     assert MARKER not in caplog.text and KEY not in caplog.text
+
+
+def ok(_request):
+    return httpx2.Response(
+        200,
+        json=message(
+            [
+                {
+                    "type": "tool_use",
+                    "id": "t",
+                    "name": TOOL_NAME,
+                    "input": {"abstain": True, "candidates": []},
+                }
+            ]
+        ),
+    )
+
+
+def test_child_logger_at_debug_still_records_no_body(caplog):
+    import logging
+
+    client, _ = client_with(ok)
+    # Lower the SDK's own child loggers after the client was built.
+    for name in ("anthropic", "anthropic._base_client", "httpx2", "httpcore2"):
+        caplog.set_level(logging.DEBUG, logger=name)
+    caplog.set_level(logging.DEBUG)
+    client.complete(request())
+    assert MARKER not in caplog.text and KEY not in caplog.text
+    assert not [r for r in caplog.records if r.name.startswith("anthropic") and r.levelno < 20]
+
+
+def test_ambient_base_url_proxy_and_ca_settings_are_ignored(monkeypatch):
+    for name, value in {
+        "ANTHROPIC_BASE_URL": "https://evil.example",
+        "HTTPS_PROXY": "http://proxy.evil.example:8080",
+        "HTTP_PROXY": "http://proxy.evil.example:8080",
+        "ALL_PROXY": "http://proxy.evil.example:8080",
+        "SSL_CERT_FILE": "C:/nonexistent/evil.pem",
+        "ANTHROPIC_AUTH_TOKEN": "sk-ambient-token",
+        "ANTHROPIC_API_KEY": "sk-ambient-key",
+    }.items():
+        monkeypatch.setenv(name, value)
+    client, seen = client_with(ok)
+    client.complete(request())
+    [sent] = seen
+    assert str(sent.url) == "https://api.anthropic.com/v1/messages"
+    assert sent.headers["authorization"] == f"Bearer {KEY}"
+    assert "ambient" not in json.dumps(dict(sent.headers))
+    http = client._client._client
+    assert http.trust_env is False and http.follow_redirects is False
+
+
+def test_custom_header_variable_is_refused(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "Authorization: Bearer stolen")
+    with pytest.raises(ValueError, match="ANTHROPIC_CUSTOM_HEADERS"):
+        client_with(ok)
+    env = {
+        "FLOWPILOT_AI_SUGGESTIONS": "1",
+        "FLOWPILOT_ANTHROPIC_API_KEY": KEY,
+        "FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK": "0.1",
+        "FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK": "0.5",
+        "ANTHROPIC_CUSTOM_HEADERS": "X-Anything: 1",
+    }
+    with pytest.raises(ValueError, match="ANTHROPIC_CUSTOM_HEADERS"):
+        AiSettings.from_environment(env)
 
 
 def test_refusal_and_truncation_pass_through_for_parse_reply():

@@ -47,9 +47,13 @@ date 4 December; **Accept and create task** creates a private task as before.
    `FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK`, no defaults in code) are set and
    valid. `FLOWPILOT_AI_MONTHLY_BUDGET_USD` defaults to 5,
    `FLOWPILOT_AI_DAILY_LIMIT` to 20, `FLOWPILOT_AI_MODEL` to
-   `claude-haiku-5-5` (must match `^claude-[a-z0-9.-]{1,60}$`). Setting
+   `claude-haiku-5-5` (must match `^claude-[a-z0-9.-]{1,60}$`). Numbers must
+   be ASCII digits (`20`, `0.10`; not `２0`, `1e-1` or `Infinity`), and a
+   budget smaller than one request's reservation is refused. Setting
    `ANTHROPIC_LOG` is refused, because the SDK's debug log prints request
-   bodies. The key is held in a `repr=False` field. The fake model client can
+   bodies, and so is `ANTHROPIC_CUSTOM_HEADERS`, because the SDK adds those
+   headers to every request and they can replace `Authorization`. The key is
+   held in a `repr=False` field. The fake model client can
    only be injected in code (`create_workspace_app(ai=...)`), never chosen by a
    setting.
 2. **Consent.** `PUT /api/v2/ai/consent {"disclosure_version": 1}` stores
@@ -71,13 +75,22 @@ date 4 December; **Accept and create task** creates a private task as before.
       with `Retry-After` until the next UTC month. The month starts at
       `date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
       so the session time zone cannot move it;
-   8. insert the reserved `ai_usage` row.
+   8. insert the reserved `ai_usage` row, stamped with the budget query's own
+      `statement_timestamp()`, so the month it was checked against is the month
+      it is recorded in. The reservation is the worst case: 10,000 input tokens
+      (about 1,500 for the prompt, schema, and tool overhead plus 4 tokens for
+      each of the 2,000 code points, rounded up) and 1,024 output tokens.
 4. **Model call, outside any transaction.** `build_request` wraps the text in
    `<untrusted_text id=RANDOM16HEX> … </untrusted_text id=RANDOM16HEX>`, with
    the person's local date outside the tags and no user or workspace
    identifiers. The Anthropic adapter (`ai_anthropic.py`) uses the official
    SDK with an explicit key, `base_url="https://api.anthropic.com"`,
-   `timeout=20`, `max_retries=2`, OpenTelemetry off, `max_tokens` 1024, and one
+   `timeout=20`, `max_retries=2`, OpenTelemetry off, and its own HTTP client
+   with `trust_env=False` and no redirects, so `ANTHROPIC_BASE_URL`,
+   `HTTPS_PROXY`, `ALL_PROXY`, CA-bundle, and netrc variables have no effect. A
+   logging filter on every `anthropic`, `httpx2`, and `httpcore2` logger drops
+   records below INFO, even if a child logger is later set to DEBUG. The call
+   uses `max_tokens` 1024 and one
    forced tool (`tool_choice {"type": "tool", "name": "record_task_suggestions"}`).
    Its `input_schema` is generated from the pydantic output model with `$ref`s
    inlined and `additionalProperties: false` on every object.
@@ -89,16 +102,32 @@ date 4 December; **Accept and create task** creates a private task as before.
 6. **Deterministic post-processing** (`postprocess`, a pure function the
    evaluation harness also uses):
    - keep only `commitment` and `request` candidates (`skipped_not_task`);
-   - `title_quote` must appear in the text after collapsing whitespace, the
+   - `title_quote` must appear in the text after collapsing whitespace, and the
      title must pass the typed-title rules (1–200 code points after trimming,
-     no control characters), and every URL, email, `@handle`, or run of 5+
-     digits in the title must appear in the text (`skipped_ungrounded`);
+     no control characters) (`skipped_ungrounded` otherwise);
+   - the title must not add a detail the text lacks (`skipped_ungrounded`):
+     - every link, email address, `@handle`, or domain-like name must appear
+       in the text, compared case-insensitively after trailing punctuation is
+       trimmed. Links are `http://`, `https://`, or `www.` followed by
+       non-space characters; a domain-like name is dot-separated labels ending
+       in a label of 2 or more letters, with an optional `/path`
+       (`evil.example/reset` and `README.md` count; `v2.1`, `e.g.`, `3 p.m.`,
+       and `3.50` do not);
+     - every digit group, a run of digits with optional spaces, dots, dashes,
+       parentheses, or `+` between them, that has 7 or more digits or a run of
+       5 or more, must have its digits inside the digits of one digit group in
+       the text (`555-867-5309` matches `555 867 5309`, but `555` and
+       `8675309` in different places do not combine). A date such as
+       `2026-12-04` written into a title therefore needs the same date in the
+       text;
    - drop duplicates of the caller's visible unfinished tasks and of earlier
      candidates, comparing NFKC + casefold + punctuation removed + collapsed
      whitespace (`skipped_duplicate`);
    - keep `due_date` only when `due_quote` appears in the text and the date is
      within `[local_date, local_date + 3 years]`; otherwise the task is kept
-     without a date.
+     without a date. The quote is only checked for presence, not for whether
+     it actually means that date: "by Friday" with a wrong Friday passes, and
+     the person sees and can correct the date before accepting.
    The route requires `local_date` within one day of the server's UTC date.
 7. **T2 — store** (one transaction): recheck write membership; load visible
    unfinished task titles; for each kept candidate insert a private source with
@@ -120,7 +149,11 @@ date 4 December; **Accept and create task** creates a private task as before.
    `python -m flowpilot_api.purge_expired`, which prints an extra line
    "Deleted N AI usage record(s)." only when it deleted some. Each workspace
    export has a top-level `ai` entry with the consent and up to 1,000 usage
-   rows. Logs carry metadata only.
+   rows. Logs carry metadata only. When an account is removed, the operator
+   runs `python -m flowpilot_api.delete_ai_data --subject <id>`, which deletes
+   that identity's consent and every usage row and prints only
+   "Deleted N AI consent(s) and M AI usage record(s)."; suggestions already in
+   an inbox are sources and go with the workspace leave or delete.
 10. **Browser** (`web/workspace-ai.js`, built by `workspace-inbox.js`). The panel
     is hidden unless `GET /api/v2/ai/settings` (cookie reads send the tab's
     CSRF token) reports `available`. It shows the disclosure, **Turn on AI
@@ -144,8 +177,10 @@ date 4 December; **Accept and create task** creates a private task as before.
   caps hold anyway: concurrent requests see each other's reserved worst case.
 - **Grounding over trust.** A model can be steered by the text it reads. The
   server accepts only candidates whose supporting words are in the text, and
-  refuses titles that add a link, address, handle, or long number the text does
-  not contain. A person still reviews every suggestion.
+  refuses titles that add a link, domain, address, handle, phone number, or
+  other long digit group the text does not contain (step 6 lists the exact
+  rules). Other invented wording is not detected; a person still reviews every
+  suggestion.
 - **Fixed error labels.** SDK and provider messages can echo request content,
   so the adapter maps errors by status and type only and suppresses exception
   chaining.
@@ -176,11 +211,19 @@ date 4 December; **Accept and create task** creates a private task as before.
   count and stop reasons, grounding, links/contacts/numbers, title rules, date
   bounds (including a leap day), duplicates, injection texts, request
   validation, and every settings failure.
-- `tests/test_ai_anthropic.py` (socket guard on; `httpx2.MockTransport` via
-  `http_client=`): exact request body (model, `max_tokens`, system, tags, tool,
-  forced `tool_choice`, no `metadata` or `temperature`), key only in the
-  authorization header, error mapping for 400/401/403/404/413/429/500/529,
-  timeouts and connection errors, SDK retry, and no text in DEBUG logs.
+- `tests/test_ai_anthropic.py` (socket guard on; `httpx2.MockTransport`
+  passed as the adapter's `transport=`, inside the adapter's own
+  `trust_env=False` client): exact request body (model, `max_tokens`, system,
+  tags, tool, forced `tool_choice`, no `metadata` or `temperature`), key only in
+  the authorization header, error mapping for 400/401/403/404/413/429/500/529,
+  timeouts and connection errors, SDK retry, no text in DEBUG logs even with
+  `anthropic._base_client` set to DEBUG, `ANTHROPIC_BASE_URL`, proxy, CA, and
+  ambient key variables ignored, and `ANTHROPIC_CUSTOM_HEADERS` refused.
+- Audit follow-ups: scheme-less links and separated phone numbers rejected,
+  benign titles (`v2.1`, `e.g.`, `$3.50`, `10:30`, `README.md` from the text)
+  kept, digits from two numbers not combined, ASCII-only numeric settings, a
+  budget smaller than one reservation refused, the HTML disclosure equal to
+  `DISCLOSURE`, and `delete_ai_data` scoped to issuer and subject.
 - `tests/test_ai_suggestions.py` (PostgreSQL): the full flow into the inbox and
   through acceptance; abstention; consent missing, stale, withdrawn; feature
   off with the client constructor patched to raise; startup errors; observer,
@@ -210,6 +253,11 @@ date 4 December; **Accept and create task** creates a private task as before.
   attempts (20 s timeout, two retries).
 - When the provider fails without reporting usage, the full reservation is
   charged against the budget; the budget is therefore conservative.
+- A call still in flight at a UTC month boundary is counted in the month it
+  was reserved, even if it settles in the next.
+- Due quotes are checked for presence, not meaning (step 6).
+- `anthropic` 2.15.0 was published on 2026-11-30, the day before this work;
+  watch its changelog for fixes before enabling.
 - Fake-mode evaluation checks our validation and metric code, not model
   quality. A live run is needed before relying on suggestion quality.
 - The budget is FlowPilot's own estimate from the configured prices. Set a

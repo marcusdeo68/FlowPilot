@@ -69,7 +69,8 @@ secrets or personal details here.
      `FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK`, optionally
      `FLOWPILOT_AI_MONTHLY_BUDGET_USD` (default 5) and
      `FLOWPILOT_AI_DAILY_LIMIT` (default 20), then
-     `FLOWPILOT_AI_SUGGESTIONS=1`. Do not set `ANTHROPIC_LOG`.
+     `FLOWPILOT_AI_SUGGESTIONS=1`. Do not set `ANTHROPIC_LOG` or
+     `ANTHROPIC_CUSTOM_HEADERS` (startup refuses them).
   4. Add the "Optional AI suggestions" paragraph to the privacy notice you
      send, and run the live AI check in section 3.
 
@@ -160,8 +161,8 @@ secrets or personal details here.
 > Suggestions appear in your inbox and become tasks only if you accept them;
 > the pasted text is saved with each suggestion, like a source you add. For
 > each request FlowPilot keeps usage details (time, model, token counts, cost,
-> result), never the text, for 90 days; they are in your download. Turn it off
-> with **Turn off AI suggestions**.
+> result), never the text, for 90 days, or until your account is removed;
+> they are in your download. Turn it off with **Turn off AI suggestions**.
 >
 > **Who can see it.** I run the database and can technically read it, so
 > please don't add anything sensitive.
@@ -185,5 +186,6 @@ secrets or personal details here.
 > you are the only owner of a shared workspace, make someone else an owner
 > first. Anything you skip stays in the database. I'll then block or delete your
 > Auth0 account (blocking keeps your email there), end your sessions, and
-> delete any feedback you sent. Your account record and random user ID remain, attached to
+> delete any feedback you sent and your AI suggestion settings and usage
+> records. Your account record and random user ID remain, attached to
 > the shared items you added.
