@@ -445,6 +445,8 @@ _LINK = re.compile(
 _NUMBER = re.compile(r"\d+(?:[ ().+/_,-]+\d+)*")
 _RUN = re.compile(r"\d+")
 _TRAILING = ".,;:!?)}'\""
+_SCHEME = re.compile(r"([a-z][a-z0-9+.-]*)://")
+_PLAIN_SCHEMES = frozenset({"http", "https"})
 
 
 def _canonical(value: str) -> str:
@@ -518,8 +520,14 @@ def _invented_detail(title: str, known: _Details) -> bool:
     """True when the title holds a link, contact or long number the text does not."""
     canonical = _canonical(title)
     for match in _LINK.finditer(canonical):
-        key = _link_key(match.group(0))
-        # An empty key ("evil.example://.") hides a link; treat it as invented.
+        token = match.group(0)
+        key = _link_key(token)
+        # An empty key ("evil.example://.") hides a link, and a scheme that is not
+        # a plain web or mail scheme ("evil.example://x.org", "javascript://")
+        # carries a detail the comparison would strip; treat both as invented.
+        scheme = _SCHEME.match(token)
+        if scheme and scheme.group(1) not in _PLAIN_SCHEMES:
+            return True
         if not key or not _known_link(key, known.links):
             return True
     for match in _NUMBER.finditer(canonical):

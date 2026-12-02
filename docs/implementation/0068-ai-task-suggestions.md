@@ -285,6 +285,9 @@ date 4 December; **Accept and create task** creates a private task as before.
   the same tokens is dropped, even when harmless, and an over-joined title
   group such as `555-867-5309, 2` no longer matches the text's number. The
   model is told to copy such details exactly.
+- A title link with any scheme other than `http://` or `https://` is treated
+  as invented, because the comparison drops the scheme (`evil.example://x.org`
+  would otherwise ground against `x.org`).
 - Detail grounding is defence in depth, not a complete filter. Forms it does
   not recognise still pass: dot look-alikes outside NFKC and the IDNA full
   stops (for example U+00B7, U+30FB, U+2E3C), invisible characters that are

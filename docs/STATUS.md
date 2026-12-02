@@ -43,7 +43,8 @@ verification for each revision. Update this file when an item's state changes.
   no proxy mounts (F3); the SDK retries at most once and the reservation
   covers both attempts (F4). The third audit (958 passed, CI green) found
   digit grounding cubic in the run count (about 3 s and 200 MB for 2,000
-  single digits, inside the write transaction): it is now linear, about 1 ms.
+  single digits, inside the write transaction): it is now linear: a few
+  milliseconds for digit-heavy text and under 50 ms in the worst case.
   A link written as an empty scheme (`evil.example://.`) is now dropped. The
   forms grounding still misses are listed in the 0068 Limitations. Pending:
   re-audit and CI on that commit, and an owner live check.

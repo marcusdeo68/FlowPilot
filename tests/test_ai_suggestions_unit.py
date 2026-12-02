@@ -302,6 +302,29 @@ def test_a_link_written_like_an_empty_scheme_is_dropped(title):
 
 
 @pytest.mark.parametrize(
+    "title",
+    [
+        "Visit evil.example://x.org",
+        "Email evil.example://bob@x.org",
+        "Visit evil.example://www.x.org",
+        "Open javascript://x.org",
+        "Visit evil.example://docs.example.org/plan",
+    ],
+)
+def test_a_detail_hidden_in_an_unusual_scheme_is_dropped(title):
+    text = "Can you email bob@x.org about docs.example.org/plan please"
+    result = run(text, cand("request", title, "email bob@x.org"))
+    assert result.tasks == [] and result.skipped_ungrounded == 1
+
+
+def test_a_plain_web_link_from_the_text_is_still_kept():
+    text = "Please read https://docs.example.org/plan before Friday"
+    title = "Read https://docs.example.org/plan"
+    result = run(text, cand("request", title, "read https://docs.example.org/plan"))
+    assert [task.title for task in result.tasks] == [title]
+
+
+@pytest.mark.parametrize(
     "text",
     [
         " ".join("7" for _ in range(1000)),  # 2,000 code points of single digits
