@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Workspaces · FlowPilot</title>
   <link rel="stylesheet" href="/api/v2/workspace.css">
+  <script src="/api/v2/workspace-ai.js" defer></script>
   <script src="/api/v2/workspace-inbox.js" defer></script>
   <script src="/api/v2/workspace-notes.js" defer></script>
   <script src="/api/v2/workspace-events.js" defer></script>
@@ -450,6 +451,23 @@
           <button id="add-source" type="button" hidden>Add source</button>
           <button id="refresh-inbox" type="button">Refresh inbox</button>
         </div>
+        <section id="ai-panel" aria-labelledby="ai-heading" hidden>
+          <h3 id="ai-heading">Suggest tasks from text</h3>
+          <p id="ai-disclosure">Sends this text to Anthropic, the AI provider, to suggest tasks. Nothing becomes a task until you accept it. Suggestions can be wrong.</p>
+          <p id="ai-write-hint" hidden>This session or role cannot request suggestions in this workspace.</p>
+          <div class="actions">
+            <button id="ai-consent-on" type="button" hidden>Turn on AI suggestions</button>
+            <button id="ai-consent-off" type="button" hidden>Turn off AI suggestions</button>
+          </div>
+          <form id="ai-form" aria-labelledby="ai-heading" hidden>
+            <label for="ai-text">Text to check for tasks</label>
+            <textarea id="ai-text" rows="5" maxlength="2000" dir="auto" aria-describedby="ai-count ai-disclosure"></textarea>
+            <p id="ai-count">0 of 2,000 characters</p>
+            <p id="ai-usage"></p>
+            <button id="ai-suggest" type="submit" aria-describedby="ai-disclosure">Suggest tasks</button>
+          </form>
+          <p id="ai-status" role="status"></p>
+        </section>
         <form id="source-form" aria-labelledby="source-form-heading" hidden>
           <h3 id="source-form-heading">Add a manual source</h3>
           <fieldset id="source-fields">

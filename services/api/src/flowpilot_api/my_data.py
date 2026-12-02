@@ -13,6 +13,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import OperationalError
 
 from flowpilot_api.access import EvidenceVisibility, visible_evidence
+from flowpilot_api.ai_suggestions import export_rows
 from flowpilot_api.erasure import preview_member
 from flowpilot_api.feedback import STORED_PER_USER
 from flowpilot_api.member_context import resolve_member
@@ -196,6 +197,8 @@ class MyDataService:
             params,
             STORED_PER_USER,
         )
+        # AI consent and usage metadata also belong to the account; never any text.
+        ai = export_rows(connection, member.user_id, ROW_LIMIT)
         return {
             "format_version": 1,
             "exported_at": datetime.now(UTC).isoformat(),
@@ -211,6 +214,7 @@ class MyDataService:
             "sources": sources,
             "notes": notes,
             "feedback": feedback,
+            "ai": ai,
         }
 
 

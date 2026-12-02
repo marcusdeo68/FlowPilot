@@ -73,6 +73,20 @@ You can send 10 messages a day and keep up to 50. A draft is cleared when you
 sign out or your sign-in ends, so send it first. Don't include anything
 sensitive.
 
+### Suggest tasks from text (if the owner turned it on)
+
+1. Open **Private inbox** and read the note under **Suggest tasks from text**.
+2. Choose **Turn on AI suggestions** once.
+3. Paste text, such as meeting notes, and choose **Suggest tasks**. Only then is
+   that text sent to Anthropic.
+4. Each suggestion appears in the inbox list. Open it, fix the title or date,
+   then **Accept and create task** or **Dismiss suggestion**. Suggestions can be
+   wrong, and nothing becomes a task until you accept it.
+
+You can make 20 requests a day. If a request seems lost, choose **Suggest
+tasks** again with the same text; FlowPilot will not add the suggestions twice.
+Choose **Turn off AI suggestions** to stop sending anything.
+
 ## Owner runbook
 
 ### Add a friend
@@ -136,6 +150,12 @@ To delete a person's account data:
    python -m flowpilot_api.delete_feedback --subject 'auth0|<user id from Auth0>'
    ```
    Expect `Deleted N feedback message(s).`
+5. Delete their AI suggestion consent and usage records in the same shell
+   (needed even if the feature is now off):
+   ```
+   python -m flowpilot_api.delete_ai_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N AI consent(s) and M AI usage record(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

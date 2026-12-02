@@ -68,6 +68,9 @@ nav [aria-pressed="false"] { background: #fff; color: #275745; }
 .checklist form { margin-top: .5rem; }
 .checklist form label { margin-top: 0; }
 .checklist .actions > input { flex: 1 1 14rem; min-width: 0; }
+/* 0068: suggest tasks from text. */
+#ai-panel { border: 1px solid #60796d; border-radius: .35rem; padding: 0 .75rem .5rem; margin: .75rem 0; }
+#ai-text { width: min(100%, 35rem); display: block; }
 /* 0065: pilot feedback. */
 #feedback-message { width: min(100%, 35rem); }
 #feedback-items p { white-space: pre-wrap; margin: 0; }

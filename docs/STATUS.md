@@ -6,6 +6,49 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0068](implementation/0068-ai-task-suggestions.md) adds optional AI task
+  suggestions from pasted text, off by default (`FLOWPILOT_AI_SUGGESTIONS=0`).
+  When the operator enables it with an Anthropic key, both prices, and a
+  monthly budget, each person opts in under **Private inbox** and clicks
+  **Suggest tasks** next to the disclosure for every request. The model
+  (Claude Haiku 5.5 by default, official SDK `anthropic` 2.15.x) answers
+  through one forced tool; a pure `postprocess` keeps only grounded
+  commitments and requests, each stored as a private source with the ordinary
+  pending proposal, so nothing is a task until accepted. Caps: 20 calls per
+  person per rolling day (429) and a UTC-month budget with worst-case
+  reservations (503), checked under an advisory lock; a reused `request_id` is
+  409. Migration `0020_ai_usage` adds `ai_consents` and `ai_usage` (metadata
+  only, 90-day retention, exported under `ai`) and refuses to downgrade while
+  rows exist. Decision 0035. Evaluation harness
+  `python -m flowpilot_api.eval_suggestions` (fake run 33/33; live run not yet
+  done). Builder: full suite in batches, Ruff, format check, Pyright 1.1.407,
+  build, `node --check`, `uv lock --check`, and the fake evaluation passed
+  locally. The route's body limit is 32 KiB in `request_limits.py`. The
+  independent audit of PR #71 signed off conditionally; its follow-up fixes:
+  scheme-less links and separated phone numbers in titles are now rejected
+  (M1); `ANTHROPIC_CUSTOM_HEADERS` is refused and the SDK's HTTP client ignores
+  proxy, CA, and base-URL variables (M2); a filter drops SDK debug records even
+  from child loggers set to DEBUG (L2); `delete_ai_data` removes a person's AI
+  rows on account removal (L4); the reservation covers 4 tokens per code
+  point (L5); reservations are stamped with the checked clock (L6); numeric
+  settings are ASCII-only and a budget below one reservation is refused (L7);
+  due quotes are documented as presence-only (L1, accepted). The re-audit of
+  `f62a81b` (904 tests, CI green) confirmed those and withheld sign-off on one
+  medium finding: Unicode look-alikes, invisible characters, and other link
+  and phone forms still slipped past grounding. Its fixes: title and text are
+  compared in one canonical form (NFKC, IDNA dots, Cf removed, dashes unified,
+  defanged separators restored) by one tokenizer that also covers punycode,
+  `host:port`, IP addresses, and `local@domain` (F1); details match whole
+  tokens, never substrings (F2); a test builds the real HTTP client and finds
+  no proxy mounts (F3); the SDK retries at most once and the reservation
+  covers both attempts (F4). The third audit (958 passed, CI green) found
+  digit grounding cubic in the run count (about 3 s and 200 MB for 2,000
+  single digits, inside the write transaction): it is now linear: a few
+  milliseconds for digit-heavy text and under 50 ms in the worst case.
+  A link written as an empty scheme (`evil.example://.`) is now dropped. The
+  forms grounding still misses are listed in the 0068 Limitations. Pending:
+  re-audit and CI on that commit, and an owner live check.
+
 - FP-062 makes two catalog checks in `tests/test_login_transactions.py` look only at
   the test's own schema or blocker, so concurrent or interrupted runs no longer
   break the index migration test. FP-063 records the remaining shared
@@ -32,7 +75,11 @@ verification for each revision. Update this file when an item's state changes.
   details) are fixed. Known limits: the legacy loopback API is
   unchanged, header size and slow-body timeouts are left to uvicorn and
   Railway's edge, and sign-in completion above 16 KiB now gets the JSON 413
-  instead of its 400 page.
+  instead of its 400 page. Live check on Railway (2026-12-01): a 70 KB POST
+  with a declared `Content-Length` and a 70 KB chunked POST both returned 413,
+  and a small POST returned 401 (no credentials). Railway's edge rewrites the
+  client-facing `Connection` header to `keep-alive`, so clients do not see
+  the app's `Connection: close` on the 413.
 
 - [0067](implementation/0067-week-agenda.md) adds a week agenda to Schedule.
   **Show schedule as** offers **List** (the default, unchanged) and **Week**:

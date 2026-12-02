@@ -69,6 +69,7 @@ authentication ([0069](implementation/0069-request-body-limits.md)):
 | `POST /api/v2/workspaces/{workspace_id}/notes` | 32,768 bytes |
 | `PATCH /api/v2/workspaces/{workspace_id}/notes/{note_id}` | 32,768 bytes |
 | `POST /api/v2/feedback` | 32,768 bytes |
+| `POST /api/v2/workspaces/{workspace_id}/ai/task-suggestions` | 32,768 bytes |
 | Any other method and path | 16,384 bytes |
 
 A larger body gets `413` with `{"detail": "Request body is too large"}` and
@@ -234,6 +235,29 @@ send 10 messages a day; try again later.` with `Retry-After` in seconds (1 to
 86400). Fifty stored messages return 409 `You have 50 saved messages; delete some
 first.` A lock wait over 5 seconds returns 503 `Feedback is temporarily
 unavailable`. See [0065](implementation/0065-pilot-feedback.md).
+
+### AI task suggestions (increment 0068)
+
+Off unless `FLOWPILOT_AI_SUGGESTIONS=1`. Consent belongs to the account;
+suggestions are private sources with pending proposals in the caller's inbox.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/v2/ai/settings` | Read scope. A cookie request needs `X-CSRF-Token` (401 otherwise). Off: `{"available": false}`. On: `{available: true, consented, disclosure_version, daily_limit, used_today, provider: "Anthropic", model}` |
+| `PUT /api/v2/ai/consent` | Write scope plus Origin and CSRF for cookies. Body `{disclosure_version}` (strict integer). 204. A version other than the current one is 409. Off: 404 |
+| `POST /api/v2/ai/consent/withdraw` | Write scope plus Origin and CSRF for cookies. 204, also when there was no consent. Off: 404 |
+| `POST /api/v2/workspaces/{workspace_id}/ai/task-suggestions` | Owner or member, write scope plus Origin and CSRF for cookies. Body `{text, local_date, request_id}`: `text` 1–2,000 code points, not blank, no NUL or lone surrogates (stored trimmed); `local_date` `YYYY-MM-DD` within one day of the server's UTC date; `request_id` a client UUID. 200 `{proposed, skipped_duplicate, skipped_ungrounded, skipped_not_task, abstained}` |
+
+| Status | Meaning |
+| --- | --- |
+| 401 | No or invalid credentials, or a cookie settings read without CSRF |
+| 403 | Observer, read-only session, non-member, or membership revoked during the call (nothing saved) |
+| 404 | The feature is off |
+| 409 | Consent missing or for an older disclosure (`Turn on AI suggestions first`), or the `request_id` was already used (`This request was already sent`; no second model call) |
+| 422 | `Invalid AI suggestion request` for every invalid body, path ID, or local date; never echoes the text |
+| 429 | 20 requests per person in the rolling 24 hours; `Retry-After` in seconds (1–86400) |
+| 502 | The model's reply was unusable (truncated, refused, not exactly one tool call, schema failure) or the provider refused the request; nothing saved |
+| 503 | With `Retry-After`: the monthly budget is used up, until the next UTC month. Without: provider timeout, rate limit, overload, server error or configuration error, or the reservation lock waited over 5 seconds |
 
 ## Optional browser session contract (increment 0012)
 

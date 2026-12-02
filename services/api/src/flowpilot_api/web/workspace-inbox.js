@@ -55,6 +55,18 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
     lockWorkNavigation(value);
   }
 
+  // Suggest tasks from text (AI). It shares the inbox's navigation lock and
+  // reloads the list when suggestions arrive.
+  const ai = createWorkspaceAi({
+    request,
+    expired,
+    lock(value) {
+      setSaving(value);
+      syncControls();
+    },
+    reload: () => void loadInbox(),
+  });
+
   function write(active, path, method, payload) {
     return request(active.base + path, {
       method,
@@ -108,6 +120,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
 
   function clear() {
     context = listRequest = nextCursor = undefined;
+    ai.clear();
     setSaving(false);
     sourceNeedsRefresh = false;
     sourceForm.reset();
@@ -138,6 +151,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
     const source = selected?.entry.id === entry.id ? selected : { entry };
     Object.assign(source, { button, badge });
     button.type = "button";
+    button.dir = "auto";
     button.textContent = entry.summary;
     const date = document.createElement("time");
     date.dateTime = entry.created_at;
@@ -393,6 +407,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
     clear,
     show(workspaceId, csrf, canWrite, review) {
       context = { base: "workspaces/" + encodeURIComponent(workspaceId), csrf, canWrite };
+      ai.show(context);
       const target = review && { entry: { id: review.source_id, review: { id: review.id } } };
       void loadInbox(false, "", target);
     },

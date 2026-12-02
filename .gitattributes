@@ -1,1 +1,3 @@
 tests/vendor/** -text
+# The evaluation report records the dataset's SHA-256, so keep its bytes identical on every OS.
+evals/*.jsonl text eol=lf

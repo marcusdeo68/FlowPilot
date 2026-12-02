@@ -485,3 +485,19 @@ memory? Then explain why the declared-length check still matters: run
 client never had to send. Finally, take the 2,000-character note limit and
 work out why the notes route needs 32 KiB rather than 2 KiB. See
 [0069](implementation/0069-request-body-limits.md).
+
+## Grounding a model's answer
+
+A model reads untrusted text, so a hostile paste can steer what it returns.
+FlowPilot does not try to detect "bad" answers; it accepts only what the text
+itself supports. Read `postprocess` in `ai_suggestions.py`, then run
+`python -m flowpilot_api.eval_suggestions --client fake --check`. In a scratch
+copy of `evals/task_suggestions_v1.jsonl`, change case `injection-3`'s title to
+"Read the onboarding guide" and rerun: why does it now pass grounding? Then put
+the URL back and make `_invented_detail` return `False`: which case fails, and
+what would a pilot user have been offered? Then remove `_canonical`'s NFKC step
+and run `tests/test_ai_suggestions_unit.py`: which look-alike titles get
+through, and why must the text and the title be normalized the same way? Finally explain why
+the reservation in `_reserve` uses the worst-case cost instead of the expected
+one, and why a lost response must be retried with the same `request_id`. See
+[0068](implementation/0068-ai-task-suggestions.md).
