@@ -190,6 +190,9 @@ ongoing and upcoming events by start time. The view includes events beyond
 Today’s seven-day window. See [increment 0041](docs/implementation/0041-workspace-schedule.md).
 Choose **Week** in Schedule to see seven local days of events and unfinished
 due tasks. See [increment 0067](docs/implementation/0067-week-agenda.md).
+In All, Shared, or private work, choose **Unfinished** in **Task status** and
+**Due date** or **Priority** in **Sort by** to put tasks in order. See
+[increment 0070](docs/implementation/0070-tidy-work-items.md).
 **Task deadlines** in Schedule starts from today. Choose a date and use
 **Load more deadlines** to browse unfinished tasks from that date.
 See [increment 0043](docs/implementation/0043-schedule-deadline-browsing.md).

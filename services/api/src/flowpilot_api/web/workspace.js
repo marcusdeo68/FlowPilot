@@ -61,6 +61,7 @@ const savedTaskOption = new Option("Saved task", "saved-task");
 const taskStatusFilter = document.querySelector("#task-status-filter");
 const workTaskStatus = document.querySelector("#work-task-status");
 const workPriority = document.querySelector("#work-priority");
+const workSort = document.querySelector("#work-sort");
 const projectFilter = document.querySelector("#project-filter");
 const workProject = document.querySelector("#work-project");
 const createProject = document.querySelector("#create-project");
@@ -509,7 +510,7 @@ function syncWorkControls() {
   dueFromDate.disabled = applyDueDate.disabled = clearDueDate.disabled =
     workView.disabled || workspaceSelectionBusy;
   taskStatusFilter.hidden = !supportsTaskStatus();
-  workTaskStatus.disabled = workPriority.disabled = submitWorkSearch.disabled;
+  workTaskStatus.disabled = workPriority.disabled = workSort.disabled = submitWorkSearch.disabled;
   projectFilter.hidden = !supportsTaskStatus();
   createProject.hidden = !canWriteWork();
   workProject.disabled = saveProject.disabled = projectName.disabled =
@@ -867,6 +868,11 @@ function selectedPriority() {
   return supportsTaskStatus() ? workPriority.value : "";
 }
 
+// "" (newest first), "due", or "priority" (0070). Kept only in this tab.
+function selectedSort() {
+  return supportsTaskStatus() ? workSort.value : "";
+}
+
 function selectTaskProject(id) {
   taskProject.querySelector("[data-current-project]")?.remove();
   if (id && !projects.some(project => project.id === id)) {
@@ -920,6 +926,7 @@ function resetWorkFilters() {
   dueFilterDate = dueFromDate.value = "";
   workTaskStatus.value = "";
   workPriority.value = "";
+  workSort.value = "";
   week.reset();
   clearProjectCatalog();
   projectSaving = false;
@@ -950,10 +957,9 @@ function overlapsLoadedRows(list, incoming) {
   return incoming.some(item => loadedIds.has(item.id));
 }
 
-function restartWorkList(schedule) {
+function restartWorkList(listLabel) {
   clearWork();
-  workStatus.textContent = (schedule ? "The schedule" : "The due task list")
-    + " changed. Retry to start from the first page.";
+  workStatus.textContent = listLabel + " changed. Retry to start from the first page.";
   retryWork.hidden = false;
 }
 
@@ -1006,11 +1012,16 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   const taskStatus = selectedTaskStatus();
   const projectId = selectedProject();
   const priority = selectedPriority();
+  const sort = selectedSort();
+  // A list whose later pages can repeat a row after an edit restarts instead (FP-051, FP-052).
+  const listLabel = schedule ? "The schedule" : dueTasks ? "The due task list" : sort ? "The work list" : "";
   const version = ++workVersion;
   const active = sessionVersion;
   const path = "workspaces/" + encodeURIComponent(select.value)
-    + (schedule ? "/work-schedule" : dueTasks ? "/work-due-page" : today ? "/work-due" : "/work-page");
+    + (schedule ? "/work-schedule" : dueTasks ? "/work-due-page" : today ? "/work-due"
+      : sort ? "/work-page/sorted" : "/work-page");
   const query = { limit: today ? 21 : 20 };
+  if (sort) query.sort = sort;
   if (dueFrom) query.from_date = dueFrom;
   if (eventsOnly && !schedule) query.kind = "event";
   if (visibility) query.visibility = visibility;
@@ -1034,18 +1045,20 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       : request(path + "?" + new URLSearchParams(query));
     const [page] = await Promise.all([listing, !eventsOnly && loadProjects()]);
     if (version !== workVersion || !session) return;
-    if (append && (dueTasks || schedule) && overlapsLoadedRows(items, page.items)) {
-      restartWorkList(schedule);
+    if (append && listLabel && overlapsLoadedRows(items, page.items)) {
+      restartWorkList(listLabel);
       return;
     }
     // The due endpoint sorts by date, so later rows cannot qualify after a future date.
     const visible = today ? page.items.filter(item => item.data.due_date <= today) : page.items;
     items.append(...visible.slice(0, 20).map(item => renderItem(item, today)));
     newTask.hidden = !canWriteWork() || eventsOnly || sharedOnly;
-    events.showCreate(!dueOnly && !sharedOnly && !taskStatus && !projectId && !priority && canWriteWork());
+    events.showCreate(!dueOnly && !sharedOnly && !taskStatus && !projectId && !priority && !sort
+      && canWriteWork());
     loadingDueMore = false;
     syncWorkControls();
-    nextCursor = page.next_after ? { after: page.next_after } : undefined;
+    if (sort) nextCursor = page.next_cursor ? { cursor: page.next_cursor } : undefined;
+    else nextCursor = page.next_after ? { after: page.next_after } : undefined;
     if ((schedule || dueTasks) && nextCursor) nextCursor.after_version = page.items.at(-1).version;
     more.hidden = !nextCursor;
     more.disabled = false;
@@ -1058,6 +1071,11 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       workStatus.textContent = items.childElementCount ? "" : empty;
     } else if (schedule) {
       workStatus.textContent = items.childElementCount ? "" : "No ongoing or upcoming events.";
+    } else if (sort) {
+      workStatus.textContent = items.childElementCount
+        ? sort === "due" ? "Tasks sorted by due date." : "Tasks sorted by priority, then due date."
+        : taskStatus || projectId || priority || titleQuery || visibility
+          ? "No tasks match the current filters." : "No tasks yet.";
     } else {
       workStatus.textContent = items.childElementCount ? ""
         : taskStatus || projectId || priority ? "No tasks match the current filters."
@@ -1071,15 +1089,17 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       return;
     }
     if (status === 403) clearProjectCatalog();
-    if (append && status !== 403 && status !== 404) {
+    // A sorted page refuses a cursor its list no longer matches with 422.
+    const staleCursor = status === 404 || (sort && status === 422);
+    if (append && status !== 403 && !staleCursor) {
       workStatus.textContent = "Could not load more work items. Try again.";
       more.disabled = false;
       loadingDueMore = false;
       syncWorkControls();
       return;
     }
-    if ((schedule || dueTasks) && append && status === 404) {
-      restartWorkList(schedule);
+    if (listLabel && append && staleCursor) {
+      restartWorkList(listLabel);
       return;
     }
     clearWork();
@@ -1557,7 +1577,7 @@ retryEvents.addEventListener("click", loadTodayEvents);
 function openWorkItems(status, workId) {
   workView.value = "all";
   resetWorkSearch();
-  workPriority.value = workProject.value = "";
+  workPriority.value = workProject.value = workSort.value = "";
   workTaskStatus.value = status;
   if (workId) {
     savedTaskOption.textContent = "Saved task";
@@ -1630,6 +1650,7 @@ clearDueDate.addEventListener("click", () => {
 });
 workTaskStatus.addEventListener("change", () => loadWork());
 workPriority.addEventListener("change", () => loadWork());
+workSort.addEventListener("change", () => loadWork());
 workProject.addEventListener("change", () => loadWork());
 createProject.addEventListener("submit", async (event) => {
   event.preventDefault();

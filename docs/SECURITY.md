@@ -264,6 +264,15 @@ active writers to cancel events visible to them, including shared events.
 Cookie writes require CSRF. Changes and metadata-only audit events commit together.
 See [0025](implementation/0025-manual-workspace-events.md).
 
+## Sorted work pages
+
+Sorted cursors carry only the sort values of a row already returned to the
+caller, and every page re-applies membership and visibility, so a forged
+cursor only repositions the reader within the rows they are authorized to see.
+The fingerprint in a cursor binds it to its workspace, sort, and filters to
+catch mistakes; it is not a secret or a MAC. See
+[0070](implementation/0070-tidy-work-items.md).
+
 ## Workspace sharing
 
 Authors with write capability can review a private work item and the exact

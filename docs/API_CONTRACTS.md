@@ -318,6 +318,25 @@ membership are required; private work remains creator-only. Inaccessible/unknown
 pivots return 404, invalid limit/UUID 422. The existing `/work` list is preserved.
 See [work pagination](implementation/0014-work-pagination.md) for live-traversal limits.
 
+Sorted work pages: `GET /api/v2/workspaces/{workspace_id}/work-page/sorted?sort=due|priority`
+and `POST /api/v2/workspaces/{workspace_id}/work-page/sorted/search` (JSON body
+with the same fields plus `q`, at most 200 characters) return
+`{items, next_cursor}` with tasks only. `sort` is required. Optional: `limit`
+(1–100, default 50), `cursor` (the previous `next_cursor`, at most 120
+characters), `visibility`, `task_status`, `project_id`, and `priority`. Unknown
+body fields, including `after` and `kind`, are 422. `due` orders dated tasks by
+date, then undated ones; `priority` orders High, Normal, then Low, each in due
+order; ties are newest first, then by ID, descending. A null `next_cursor`
+ends traversal. A well-formed cursor from another sort, other filters,
+another search term, the other route, or another workspace, or one holding an
+impossible date or time, is 422 `{"detail": "Page cursor is invalid for this
+sort and filters; start from the first page."}`. A cursor that does not match
+the cursor pattern or is over 120 characters gets the standard validation 422
+instead. Read scope and active membership are required; private tasks
+stay creator-only, and nothing is written. `task_status=unfinished` (open,
+active, or blocked tasks) is accepted on `work-page`, `work-page/search`, and
+both sorted routes. See [0070](implementation/0070-tidy-work-items.md).
+
 `work-page` accepts an optional `visibility=private|workspace`. It applies the
 filter before pagination and requires the cursor to match the filter as well as
 the current authorization boundary. `GET /api/v2/workspaces/{workspace_id}/work/{work_id}/share-preview`

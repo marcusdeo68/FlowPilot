@@ -1,10 +1,27 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-01. This file records implementation evidence, known issues, and
+Updated: 2026-12-02. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0070](implementation/0070-tidy-work-items.md) tidies Work items: an
+  **Unfinished** task status (open, active, or blocked tasks) on every
+  work-page route, and **Sort by** Due date or Priority (tasks only, undated
+  last, ties newest first) through new `work-page/sorted` routes that page by
+  value cursors bound to their workspace, sort, and filters (decision 0036).
+  The default list's requests and `{items, next_after}` contract are
+  unchanged. A repeated row or a refused cursor on **Load more** restarts the
+  list. No migration, dependency, setting, or index. Builder: the new unit,
+  PostgreSQL, and Chromium suites, the existing page, event, project,
+  priority, sharing, reopen, recurrence, checklist, week, request-limit,
+  sign-in, and phone suites (unedited), Ruff, the format check, Pyright
+  1.1.407, and `node --check` passed locally. The independent audit of
+  `d697ac2` signed off (1,064 passed, CI green; randomized traversal, filter
+  and hidden-row cursor probes found no defect). Its one low finding, that
+  pattern-failing cursors get the standard validation 422 rather than the
+  fixed detail, is resolved by correcting API_CONTRACTS and the note.
 
 - [0068](implementation/0068-ai-task-suggestions.md) adds optional AI task
   suggestions from pasted text, off by default (`FLOWPILOT_AI_SUGGESTIONS=0`).

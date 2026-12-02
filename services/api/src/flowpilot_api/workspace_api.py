@@ -86,10 +86,16 @@ from flowpilot_api.work import (
     TaskDetails,
     TaskPriority,
     TaskRepeat,
-    TaskStatus,
+    TaskStatusFilter,
     WorkBase,
     WorkDetails,
     WorkItem,
+)
+from flowpilot_api.work_cursor import (
+    CURSOR_MAX_LENGTH,
+    CURSOR_PATTERN,
+    InvalidPageCursor,
+    WorkSort,
 )
 from flowpilot_api.work_service import (
     DueTasks,
@@ -99,6 +105,7 @@ from flowpilot_api.work_service import (
     ReminderCategory,
     ReminderTaskPriority,
     SharePreview,
+    SortedWorkPage,
     SourceNotFound,
     StoredWork,
     TransitionResult,
@@ -157,7 +164,20 @@ class SearchWork(Command):
     after: UUID | None = None
     kind: Literal["event"] | None = None
     visibility: Visibility | None = None
-    task_status: TaskStatus | None = None
+    task_status: TaskStatusFilter | None = None
+    project_id: UUID | None = None
+    priority: TaskPriority | None = None
+
+
+class SortedSearchWork(Command):
+    """Search tasks in due-date or priority order (0070). No `after` and no `kind`."""
+
+    q: str = Field("", max_length=200, pattern=r"^[^\x00]*$")
+    sort: WorkSort
+    limit: int = Field(default=50, ge=1, le=100, strict=True)
+    cursor: str | None = Field(None, max_length=CURSOR_MAX_LENGTH, pattern=CURSOR_PATTERN)
+    visibility: Visibility | None = None
+    task_status: TaskStatusFilter | None = None
     project_id: UUID | None = None
     priority: TaskPriority | None = None
 
@@ -357,6 +377,11 @@ def create_workspace_app(
         (VersionConflict, 409, "Work changed; reload its current version"),
         (InvalidTransition, 409, "Invalid work transition"),
         (InvalidRepeat, 422, "A repeating task needs a due date"),
+        (
+            InvalidPageCursor,
+            422,
+            "Page cursor is invalid for this sort and filters; start from the first page.",
+        ),
         (
             SeriesContinued,
             409,
@@ -578,7 +603,7 @@ def create_workspace_app(
         after: UUID | None = None,
         kind: Literal["event"] | None = None,
         visibility: Visibility | None = None,
-        task_status: TaskStatus | None = None,
+        task_status: TaskStatusFilter | None = None,
         project_id: UUID | None = None,
         priority: TaskPriority | None = None,
     ):
@@ -606,6 +631,53 @@ def create_workspace_app(
             limit=payload.limit,
             after=payload.after,
             kind=payload.kind,
+            visibility=payload.visibility,
+            q=payload.q,
+            task_status=payload.task_status,
+            project_id=payload.project_id,
+            priority=payload.priority,
+        )
+
+    @app.get("/api/v2/workspaces/{workspace_id}/work-page/sorted", response_model=SortedWorkPage)
+    def sorted_work_page(
+        workspace_id: UUID,
+        user: Annotated[AccessIdentity, Depends(read_identity)],
+        sort: WorkSort,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        cursor: Annotated[
+            str | None, Query(max_length=CURSOR_MAX_LENGTH, pattern=CURSOR_PATTERN)
+        ] = None,
+        visibility: Visibility | None = None,
+        task_status: TaskStatusFilter | None = None,
+        project_id: UUID | None = None,
+        priority: TaskPriority | None = None,
+    ):
+        return service.list_sorted_work_page(
+            user.principal,
+            workspace_id,
+            sort=sort,
+            limit=limit,
+            cursor=cursor,
+            visibility=visibility,
+            task_status=task_status,
+            project_id=project_id,
+            priority=priority,
+        )
+
+    @app.post(
+        "/api/v2/workspaces/{workspace_id}/work-page/sorted/search", response_model=SortedWorkPage
+    )
+    def search_sorted_work_page(
+        workspace_id: UUID,
+        payload: SortedSearchWork,
+        user: Annotated[AccessIdentity, Depends(read_identity)],
+    ):
+        return service.list_sorted_work_page(
+            user.principal,
+            workspace_id,
+            sort=payload.sort,
+            limit=payload.limit,
+            cursor=payload.cursor,
             visibility=payload.visibility,
             q=payload.q,
             task_status=payload.task_status,

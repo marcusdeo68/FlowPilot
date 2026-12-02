@@ -240,6 +240,7 @@
           <label for="work-task-status">Task status</label>
           <select id="work-task-status" disabled>
             <option value="">Any status</option>
+            <option value="unfinished">Unfinished</option>
             <option value="open">Open</option>
             <option value="active">Active</option>
             <option value="blocked">Blocked</option>
@@ -253,6 +254,13 @@
             <option value="normal">Normal</option>
             <option value="low">Low</option>
           </select>
+          <label for="work-sort">Sort by</label>
+          <select id="work-sort" aria-describedby="work-sort-help" disabled>
+            <option value="">Newest first</option>
+            <option value="due">Due date</option>
+            <option value="priority">Priority</option>
+          </select>
+          <p id="work-sort-help">Due date and Priority list tasks only. Tasks without a due date come last.</p>
         </div>
         <div id="project-filter" hidden>
           <label for="work-project">Project filter</label>

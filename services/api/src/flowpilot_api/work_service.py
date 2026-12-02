@@ -10,7 +10,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator
-from sqlalchemy import Connection, Engine, bindparam, text
+from sqlalchemy import Connection, Engine, TextClause, bindparam, text
 
 from flowpilot_api.access import (
     AccessDenied,
@@ -36,11 +36,12 @@ from flowpilot_api.work import (
     TaskDetails,
     TaskPriority,
     TaskRepeat,
-    TaskStatus,
+    TaskStatusFilter,
     WorkDetails,
     WorkItem,
     can_change_work_status,
 )
+from flowpilot_api.work_cursor import WorkSort, decode, encode, filter_fingerprint
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,14 @@ class WorkspaceProject:
 class WorkPage:
     items: list[StoredWork]
     next_after: UUID | None
+
+
+@dataclass(frozen=True)
+class SortedWorkPage:
+    """A page of tasks in due-date or priority order (0070). A null cursor ends the list."""
+
+    items: list[StoredWork]
+    next_cursor: str | None
 
 
 @dataclass(frozen=True)
@@ -215,6 +224,58 @@ def _repeat_day(repeat: TaskRepeat | None, due_date: date | None) -> int | None:
     if due_date is None:
         raise InvalidRepeat("A repeating task needs a due date")
     return due_date.day if repeat.unit == "monthly" else None
+
+
+def _page_filters(
+    *,
+    visibility: Visibility | None,
+    task_status: TaskStatusFilter | None,
+    project_id: UUID | None,
+    priority: TaskPriority | None,
+    q: str,
+) -> tuple[str, dict[str, object], bool]:
+    """The optional work-page filters as fixed SQL with bound values.
+
+    Returns the SQL, its parameters, and whether it uses the expanding
+    ``:unfinished`` parameter (see ``_filtered_text``).
+    """
+    sql, params, unfinished = "", {}, False
+    if visibility is not None:
+        sql += " AND visibility = :visibility"
+        params["visibility"] = visibility
+    if task_status == "unfinished":
+        sql += " AND kind = 'task' AND status IN :unfinished"
+        params["unfinished"] = UNFINISHED_TASK_STATUSES
+        unfinished = True
+    elif task_status is not None:
+        sql += " AND kind = 'task' AND status = :task_status"
+        params["task_status"] = task_status
+    if project_id is not None:
+        sql += " AND project_id = :project"
+        params["project"] = project_id
+    if priority is not None:
+        sql += " AND kind = 'task' AND COALESCE(task_priority, 'normal') = :priority"
+        params["priority"] = priority
+    title_query = q.strip()
+    if title_query:
+        sql += " AND strpos(lower(title), lower(:title_query)) > 0"
+        params["title_query"] = title_query
+    return sql, params, unfinished
+
+
+def _filtered_text(sql: str, unfinished: bool) -> TextClause:
+    statement = text(sql)
+    return (
+        statement.bindparams(bindparam("unfinished", expanding=True)) if unfinished else statement
+    )
+
+
+# Sort keys for sorted work pages (0070). ORDER BY and the cursor condition both use
+# these exact expressions, so a page continues where the last one stopped. Dated tasks
+# come first (false sorts before true), and a missing due date compares as 9999-12-31.
+_DUE_KEY = "due_date IS NULL, COALESCE(due_date, DATE '9999-12-31')"
+_PRIORITY_RANK = "CASE task_priority WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END"
+_SORT_KEYS: dict[str, str] = {"due": _DUE_KEY, "priority": _PRIORITY_RANK + ", " + _DUE_KEY}
 
 
 def _has_successor(connection: Connection, workspace_id: UUID, work_id: UUID) -> bool:
@@ -456,7 +517,7 @@ class WorkService:
         kind: Literal["event"] | None = None,
         visibility: Visibility | None = None,
         q: str = "",
-        task_status: TaskStatus | None = None,
+        task_status: TaskStatusFilter | None = None,
         project_id: UUID | None = None,
         priority: TaskPriority | None = None,
     ) -> WorkPage:
@@ -464,24 +525,15 @@ class WorkService:
             raise ValueError("Limit must be between 1 and 100")
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id)
-            params = {"workspace": workspace_id, "user": member.user_id, "limit": limit + 1}
-            boundary = " AND kind = 'event'" if kind == "event" else ""
-            if visibility is not None:
-                boundary += " AND visibility = :visibility"
-                params["visibility"] = visibility
-            if task_status is not None:
-                boundary += " AND kind = 'task' AND status = :task_status"
-                params["task_status"] = task_status
-            if project_id is not None:
-                boundary += " AND project_id = :project"
-                params["project"] = project_id
-            if priority is not None:
-                boundary += " AND kind = 'task' AND COALESCE(task_priority, 'normal') = :priority"
-                params["priority"] = priority
-            title_query = q.strip()
-            if title_query:
-                boundary += " AND strpos(lower(title), lower(:title_query)) > 0"
-                params["title_query"] = title_query
+            filters, params, unfinished = _page_filters(
+                visibility=visibility,
+                task_status=task_status,
+                project_id=project_id,
+                priority=priority,
+                q=q,
+            )
+            params.update(workspace=workspace_id, user=member.user_id, limit=limit + 1)
+            boundary = (" AND kind = 'event'" if kind == "event" else "") + filters
             if after is not None:
                 pivot = self._work(connection, member, after)
                 if (kind is not None and pivot.data.kind != kind) or (
@@ -492,11 +544,12 @@ class WorkService:
                 params.update(created=pivot.created_at, after=pivot.id)
             rows = (
                 connection.execute(
-                    text(
+                    _filtered_text(
                         """SELECT * FROM work_items WHERE workspace_id=:workspace
                     AND (visibility='workspace' OR creator_id=:user)"""
                         + boundary
-                        + " ORDER BY created_at DESC, id DESC LIMIT :limit"
+                        + " ORDER BY created_at DESC, id DESC LIMIT :limit",
+                        unfinished,
                     ),
                     params,
                 )
@@ -505,6 +558,95 @@ class WorkService:
             )
             items = [_stored(row) for row in rows[:limit]]
             return WorkPage(items, items[-1].id if len(rows) > limit else None)
+
+    def list_sorted_work_page(
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        *,
+        sort: WorkSort,
+        limit: int = 50,
+        cursor: str | None = None,
+        visibility: Visibility | None = None,
+        q: str = "",
+        task_status: TaskStatusFilter | None = None,
+        project_id: UUID | None = None,
+        priority: TaskPriority | None = None,
+    ) -> SortedWorkPage:
+        """Tasks in due-date or priority order, continued by a value cursor (0070).
+
+        Due: dated tasks by date, then undated ones. Priority: High, Normal, Low, each in
+        due order. Ties: newest first, then ID. The ORDER BY and the cursor condition use
+        the same key expressions, so every eligible row appears once in a traversal that
+        nothing changes. Read-only: no lock and no audit.
+        """
+        if sort not in _SORT_KEYS:
+            raise ValueError("Unknown sort")
+        if not 1 <= limit <= 100:
+            raise ValueError("Limit must be between 1 and 100")
+        with self.engine.begin() as connection:
+            # Membership first: a non-member learns nothing about cursors or filters.
+            member = self._member(connection, principal, workspace_id)
+            fingerprint = filter_fingerprint(
+                workspace_id,
+                sort,
+                visibility=visibility.value if visibility is not None else None,
+                task_status=task_status,
+                project_id=project_id,
+                priority=priority,
+                q=q,
+            )
+            filters, params, unfinished = _page_filters(
+                visibility=visibility,
+                task_status=task_status,
+                project_id=project_id,
+                priority=priority,
+                q=q,
+            )
+            params.update(workspace=workspace_id, user=member.user_id, limit=limit + 1)
+            key = _SORT_KEYS[sort]
+            boundary = filters
+            if cursor is not None:
+                position = decode(cursor, sort, fingerprint)
+                values = ":c_missing, :c_due"
+                if sort == "priority":
+                    values = ":c_rank, " + values
+                    params["c_rank"] = position.priority_rank
+                boundary += f""" AND (({key}) > ({values}) OR (({key}) = ({values})
+                    AND (created_at, id) < (:c_created, :c_id)))"""
+                params.update(
+                    c_missing=position.due_missing,
+                    c_due=position.due_key,
+                    c_created=position.created_at,
+                    c_id=position.id,
+                )
+            rows = (
+                connection.execute(
+                    _filtered_text(
+                        """SELECT * FROM work_items WHERE workspace_id = :workspace
+                        AND (visibility = 'workspace' OR creator_id = :user) AND kind = 'task'"""
+                        + boundary
+                        + f" ORDER BY {key}, created_at DESC, id DESC LIMIT :limit",
+                        unfinished,
+                    ),
+                    params,
+                )
+                .mappings()
+                .all()
+            )
+            items = [_stored(row) for row in rows[:limit]]
+            next_cursor = None
+            if len(rows) > limit:
+                last = items[-1]
+                next_cursor = encode(
+                    sort,
+                    fingerprint,
+                    priority=last.priority,
+                    due_date=None if isinstance(last.data, Event) else last.data.due_date,
+                    created_at=last.created_at,
+                    work_id=last.id,
+                )
+            return SortedWorkPage(items, next_cursor)
 
     def list_due_tasks(
         self,

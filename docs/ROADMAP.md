@@ -84,6 +84,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Repeat tasks daily, weekly, or monthly; completing one creates the next (0064b).
 - [x] Reopen completed or canceled tasks and undo a completion (0066).
 - [x] See a week agenda of events and due tasks in Schedule (0067).
+- [x] Show only unfinished tasks and sort Work items by due date or priority (0070).
 - Unified Inbox with source evidence and review/edit/confirm/dispute actions.
 - Tasks & Projects and a schedule view.
 - Action review UI that makes sender account, recipients, target, and content visible before approval.
