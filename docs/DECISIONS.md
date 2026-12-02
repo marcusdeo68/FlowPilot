@@ -1,5 +1,22 @@
 # Architecture decisions
 
+## 0036 - Sorted work pages use value cursors bound to their sort and filters; Unfinished is an explicit filter
+
+Work items can be sorted by due date or priority on new routes
+(`work-page/sorted` and `work-page/sorted/search`) that return
+`{items, next_cursor}`, so the exact `{items, next_after}` contract of the
+existing routes is unchanged. The cursor carries the last row's sort values
+(priority rank, whether the due date is missing, the due date, creation time,
+and ID), not a pivot ID: a sort key can change between pages, so a pivot lookup
+would give a moved or missing position, and it would need a lock. A
+fingerprint of the workspace, sort, and filters makes a cursor reused with
+other filters fail with one 422 detail; it is a hash, not a MAC, because a
+forged cursor can only reposition the reader within rows already authorized.
+The sorts list tasks only. "Unfinished" is a value of the status filter mapped
+to `UNFINISHED_TASK_STATUSES`, not a new task status. No index until a
+workspace nears 5,000 items or a sorted page exceeds 200 ms at p95. See
+[0070](implementation/0070-tidy-work-items.md).
+
 ## 0035 - AI suggestions reuse the private review pipeline, behind opt-in and cost caps
 
 An optional Anthropic model suggests tasks from pasted text. It is off unless

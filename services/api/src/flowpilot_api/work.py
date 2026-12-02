@@ -203,6 +203,10 @@ TASK_TRANSITIONS: dict[str, tuple[str, ...]] = {
 # statuses because those can be reopened.
 UNFINISHED_TASK_STATUSES: tuple[str, ...] = ("open", "active", "blocked")
 
+# A work-list status filter: one task status, or "unfinished" for any of the
+# UNFINISHED_TASK_STATUSES (0070). It is a filter value, never a task's status.
+TaskStatusFilter = TaskStatus | Literal["unfinished"]
+
 
 def can_change_work_status(item: Commitment | Task | Event, target: str) -> bool:
     if isinstance(item, Commitment):

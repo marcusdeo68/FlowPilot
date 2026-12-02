@@ -471,6 +471,22 @@ does `starts_at < window_end AND ends_at > window_start` include an ongoing
 event but exclude one that ends exactly at `window_start`? See
 [0067](implementation/0067-week-agenda.md).
 
+## Keyset paging over a nullable, mutable sort key
+
+Sorted Work items continue from the last row's values, not its ID. Read
+`_SORT_KEYS` and `list_sorted_work_page` in `work_service.py`. Why does the due
+key start with `due_date IS NULL` instead of relying on PostgreSQL's
+`NULLS LAST`, and why must the ORDER BY and the cursor condition use exactly
+the same expressions? In a scratch copy, change the cursor condition to
+compare only `COALESCE(due_date, DATE '9999-12-31')` and run
+`tests/test_work_sorting.py::test_sorted_traversal_matches_the_order_rules_for_every_limit`:
+which tasks are lost when a page ends on a task really due 9999-12-31? Then run
+`test_key_changes_between_pages` and explain why moving a task before the
+cursor hides it while moving one after the cursor repeats it, and how the
+browser's repeated-row check turns the second case into a restart. Finally,
+decode a `next_cursor` by hand: why is a forged cursor harmless? See
+[0070](implementation/0070-tidy-work-items.md).
+
 ## Why Content-Length is not enough
 
 `RequestBodyLimit` rejects a request whose `Content-Length` is over the
