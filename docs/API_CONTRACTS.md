@@ -327,10 +327,12 @@ characters), `visibility`, `task_status`, `project_id`, and `priority`. Unknown
 body fields, including `after` and `kind`, are 422. `due` orders dated tasks by
 date, then undated ones; `priority` orders High, Normal, then Low, each in due
 order; ties are newest first, then by ID, descending. A null `next_cursor`
-ends traversal. A cursor from another sort, other filters, another search
-term, the other route, or another workspace, or a malformed one, is 422
-`{"detail": "Page cursor is invalid for this sort and filters; start from the
-first page."}`. Read scope and active membership are required; private tasks
+ends traversal. A well-formed cursor from another sort, other filters,
+another search term, the other route, or another workspace, or one holding an
+impossible date or time, is 422 `{"detail": "Page cursor is invalid for this
+sort and filters; start from the first page."}`. A cursor that does not match
+the cursor pattern or is over 120 characters gets the standard validation 422
+instead. Read scope and active membership are required; private tasks
 stay creator-only, and nothing is written. `task_status=unfinished` (open,
 active, or blocked tasks) is accepted on `work-page`, `work-page/search`, and
 both sorted routes. See [0070](implementation/0070-tidy-work-items.md).

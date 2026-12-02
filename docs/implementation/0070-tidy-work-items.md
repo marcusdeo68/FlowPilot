@@ -61,9 +61,10 @@ letter `h`, `n`, or `l` after the fingerprint (`p1.<fingerprint>.h.…`).
    match the cursor pattern. The search body forbids unknown fields such as
    `after` and `kind`. Errors: 401 without credentials, 403 for a missing
    scope or a non-member or inactive member, 413 over 16 KiB, 422 for
-   validation, invalid Unicode, or a cursor that does not fit (one fixed
-   detail: "Page cursor is invalid for this sort and filters; start from the
-   first page.").
+   validation (including a cursor that does not match the cursor pattern),
+   invalid Unicode, or a well-formed cursor that does not fit its sort,
+   filters, term, route or workspace (one fixed detail: "Page cursor is
+   invalid for this sort and filters; start from the first page.").
 3. **Service** (`WorkService.list_sorted_work_page`). It resolves active
    membership first, then computes the filter fingerprint and decodes the
    cursor (`work_cursor.py`). The SELECT uses the usual visibility rule

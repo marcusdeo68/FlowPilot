@@ -17,8 +17,11 @@ verification for each revision. Update this file when an item's state changes.
   PostgreSQL, and Chromium suites, the existing page, event, project,
   priority, sharing, reopen, recurrence, checklist, week, request-limit,
   sign-in, and phone suites (unedited), Ruff, the format check, Pyright
-  1.1.407, and `node --check` passed locally. Pending: independent audit and
-  CI.
+  1.1.407, and `node --check` passed locally. The independent audit of
+  `d697ac2` signed off (1,064 passed, CI green; randomized traversal, filter
+  and hidden-row cursor probes found no defect). Its one low finding, that
+  pattern-failing cursors get the standard validation 422 rather than the
+  fixed detail, is resolved by correcting API_CONTRACTS and the note.
 
 - [0068](implementation/0068-ai-task-suggestions.md) adds optional AI task
   suggestions from pasted text, off by default (`FLOWPILOT_AI_SUGGESTIONS=0`).
