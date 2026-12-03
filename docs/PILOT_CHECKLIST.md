@@ -158,7 +158,8 @@ secrets or personal details here.
 > under **Feedback**, your account is removed, or the pilot ends; only I read
 > it. FlowPilot also counts how many changes each account makes per minute and
 > per day (a count and start time, no content) to keep the shared app
-> responsive; counts are removed at the next cleanup after a day.
+> responsive; each count is removed at the next cleanup
+> once a day has passed since its daily window ended.
 >
 > **Optional AI suggestions.** If I turn this on, **Private inbox** offers
 > "Suggest tasks from text". Nothing is sent unless you turn it on and then
