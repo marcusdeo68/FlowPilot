@@ -562,3 +562,11 @@ provider. Change the expected dark background in a scratch copy. Which
 assertion fails, and which parts of the sign-in and task workflow still run?
 Explain what this small test can establish about an engine and what remains
 for Safari, real phones, and assistive technology.
+
+## Measuring usage between billing snapshots
+
+In [0080](implementation/0080-pilot-measurements.md), calculate each service's
+seven-day change before combining the totals. Try another pair with an app
+charge of $0.21 followed by $0.03 and a new billing period at the second
+reading. What evidence would you need to measure that week, and why does
+subtracting these two numbers give the wrong result?
