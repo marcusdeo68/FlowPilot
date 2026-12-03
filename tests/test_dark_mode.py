@@ -155,14 +155,49 @@ def test_dark_block_overrides_every_light_token():
     assert tokens(dark)["header-focus"] == "#fff"
 
 
+COLOR_PROPERTY = re.compile(
+    r"(?:color|background(?:-color)?|border(?:-(?:top|right|bottom|left))?(?:-color)?|"
+    r"outline(?:-color)?|box-shadow|text-decoration(?:-color)?|caret-color|"
+    r"accent-color|column-rule(?:-color)?|fill|stroke)",
+    re.IGNORECASE,
+)
+NON_COLOR_WORDS = {"none", "solid", "dashed", "dotted", "double", "inherit", "initial", "unset"}
+
+
+def color_literals(css: str) -> list[str]:
+    """Declarations that set a color by anything other than a --fp- token.
+
+    Any property: hex, color functions, or common keywords. Color-bearing
+    properties: any identifier left after removing var(), lengths, and
+    style keywords, so named colors such as rebeccapurple are caught too.
+    """
+    found = []
+    stripped = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    for body in re.findall(r"\{([^{}]*)\}", stripped):
+        for prop, value in re.findall(r"([a-zA-Z-]+)\s*:\s*([^;]+)", body):
+            if COLOR_LITERAL.search(value):
+                found.append(f"{prop}: {value.strip()}")
+                continue
+            if not COLOR_PROPERTY.fullmatch(prop.strip()):
+                continue
+            rest = re.sub(r"var\(--fp-[a-z-]+\)", "", value)
+            rest = re.sub(r"-?\d*\.?\d+[a-z%]*", "", rest, flags=re.I)
+            words = {w.lower() for w in re.findall(r"[a-zA-Z-]+", rest)} - NON_COLOR_WORDS
+            if words:
+                found.append(f"{prop}: {value.strip()}")
+    return found
+
+
+def test_color_literal_check_catches_named_colors():
+    sample = "section { background-color: rebeccapurple; border: 1px solid var(--fp-divider); }"
+    assert color_literals(sample) == ["background-color: rebeccapurple"]
+    assert color_literals("a { color: var(--fp-link); outline: 2px solid var(--fp-focus); }") == []
+    assert color_literals("li { border-top: 1px solid #abc; }") == ["border-top: 1px solid #abc"]
+
+
 def test_no_color_literal_outside_the_token_blocks():
     _, _, rest = token_blocks()
-    declarations = [
-        value
-        for body in re.findall(r"\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", rest, flags=re.S))
-        for value in re.findall(r":\s*([^;]+)", body)
-    ]
-    literals = [value for value in declarations if COLOR_LITERAL.search(value)]
+    literals = color_literals(rest)
     assert not literals, literals
     used = set(re.findall(r"var\(--fp-([a-z-]+)\)", rest))
     assert used == set(tokens(token_blocks()[0])), "Every token should be used"
