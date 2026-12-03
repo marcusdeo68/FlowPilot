@@ -78,6 +78,20 @@ def token_tools():
     return config, verifier, sign
 
 
+def require_test_database(connection) -> None:
+    """Fail unless the database PostgreSQL actually selected ends in _test.
+
+    The URL check below runs first, but connection options (for example a
+    `dbname` query parameter) can still change the effective database, so this
+    runs on each live connection before a schema is created, migrated or
+    dropped. The function is schema-qualified so a search_path option cannot
+    substitute another current_database().
+    """
+    actual = connection.execute(text("SELECT pg_catalog.current_database()")).scalar_one()
+    if not actual.endswith("_test"):
+        pytest.fail("Integration tests require a PostgreSQL database ending in _test")
+
+
 @pytest.fixture
 def pg():
     url = os.environ.get("FLOWPILOT_TEST_DATABASE_URL")
@@ -88,23 +102,32 @@ def pg():
         pytest.fail("Integration tests require a PostgreSQL database ending in _test")
     schema = "fp_test_" + uuid4().hex
     root = create_engine(parsed, hide_parameters=True)
-    with root.begin() as connection:
-        connection.execute(CreateSchema(schema))
+    try:
+        with root.begin() as connection:
+            require_test_database(connection)
+            connection.execute(CreateSchema(schema))
+    except BaseException:
+        root.dispose()
+        raise
     engine = create_engine(
         parsed, connect_args={"options": f"-csearch_path={schema}"}, hide_parameters=True
     )
     config = Config("alembic.ini")
     try:
         with engine.begin() as connection:
+            require_test_database(connection)
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
         yield engine, config
     finally:
-        engine.dispose()
-        # The target is the exact random schema created above, never public/user schemas.
-        with root.begin() as connection:
-            connection.execute(DropSchema(schema, cascade=True))
-        root.dispose()
+        try:
+            engine.dispose()
+            # The target is the exact random schema created above, never public/user schemas.
+            with root.begin() as connection:
+                require_test_database(connection)
+                connection.execute(DropSchema(schema, cascade=True))
+        finally:
+            root.dispose()
 
 
 @pytest.fixture
