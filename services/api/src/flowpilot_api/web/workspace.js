@@ -145,6 +145,7 @@ const inbox = createWorkspaceInbox({
   request,
   expired,
   writeLimitProblem,
+  writeAdmitted,
   lockWorkNavigation(locked) {
     inboxSaving = locked;
     syncWorkControls();
@@ -311,6 +312,7 @@ const pilotFeedback = createWorkspaceFeedback({
   request,
   expired,
   writeLimitProblem,
+  writeAdmitted,
   currentScreen: () => (select.value ? workspaceView : "start"),
 });
 
@@ -335,6 +337,11 @@ async function writeLimitProblem(response) {
   return `You're making changes faster than FlowPilot allows. Wait ${wait}, then try again.`;
 }
 
+// A successful counted change ends the account-wide limit notice.
+function writeAdmitted() {
+  writeLimitStatus.textContent = "";
+}
+
 async function request(path, options, onProblem) {
   const headers = new Headers(options?.headers);
   if (session && !headers.has("X-CSRF-Token")) headers.set("X-CSRF-Token", session.csrf_token);
@@ -351,8 +358,9 @@ async function request(path, options, onProblem) {
   if (response.status === 429) {
     const limited = await writeLimitProblem(response);
     if (limited) writeLimitStatus.textContent = limited;
-  } else if (response.ok && (options?.method ?? "GET") !== "GET") {
-    writeLimitStatus.textContent = "";
+  } else if (response.ok && (options?.method ?? "GET") !== "GET" && !path.endsWith("/search")) {
+    // The title searches are read-only POSTs that the limit does not count.
+    writeAdmitted();
   }
   if (!response.ok) throw response.status;
   if (response.status !== 204) return response.json();

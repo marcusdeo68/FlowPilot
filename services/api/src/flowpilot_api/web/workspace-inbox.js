@@ -4,6 +4,7 @@ function createWorkspaceInbox({
   request,
   expired,
   writeLimitProblem,
+  writeAdmitted,
   openWork,
   lockWorkNavigation,
   denyWrites,
@@ -68,6 +69,7 @@ function createWorkspaceInbox({
     request,
     expired,
     writeLimitProblem,
+    writeAdmitted,
     lock(value) {
       setSaving(value);
       syncControls();

@@ -57,7 +57,8 @@ checking it.
 In the browser, a refused change shows a polite status line under the
 Workspaces heading, such as "You're making changes faster than FlowPilot
 allows. Wait about 37 seconds, then try again." It clears after the next
-successful change. The task editor keeps the draft and re-enables Save. The
+successful counted change, including a feedback send or an AI request; the
+read-only title search does not clear it. The task editor keeps the draft and re-enables Save. The
 feedback and AI panels show the same general message for this 429, and keep
 their own messages ("You can send 10 messages a day…", "You can request 20
 suggestions a day…") for their own limits; they tell the two apart by the
@@ -203,7 +204,8 @@ automatically; they are removed when the operator runs the command.
   purge and its output line; the migration round trip with rows present.
 - `tests/test_write_limits_browser.py` (Chromium): a limited task create shows
   the status line, keeps the draft and re-enables Save, and the next success
-  clears it; the feedback and AI panels show the general message for the
+  clears it; a title search leaves it, and a successful feedback send or AI
+  request clears it; the feedback and AI panels show the general message for the
   general 429; no Content Security Policy violations.
 - The only existing test changed is the schema head literal in
   `tests/test_feedback.py` (`0020_ai_usage` → `0021_write_limits`), as in

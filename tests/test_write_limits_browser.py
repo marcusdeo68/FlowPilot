@@ -122,3 +122,65 @@ def test_ai_shows_the_general_message_for_the_account_limit(ai_browser):
     expect(page.get_by_role("button", name="Suggest tasks", exact=True)).to_be_enabled()
     assert model.requests == []
     assert csp == []
+
+
+def show_limit_notice(page, origin, work_path, engine):
+    """Refuse a task create at the limit, then close the editor with the notice shown."""
+    from playwright.sync_api import expect
+
+    limit_now(engine)
+    page.get_by_role("button", name="New task", exact=True).click()
+    page.get_by_label("Task title", exact=True).fill("Refused while limited")
+    with page.expect_response(
+        lambda r: r.url == origin + work_path and r.request.method == "POST"
+    ) as refused:
+        page.get_by_role("button", name="Create task", exact=True).click()
+    assert refused.value.status == 429
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    expect(page.locator("#write-limit-status")).to_have_text(FRIENDLY)
+
+
+def test_title_search_keeps_the_notice_and_a_feedback_send_clears_it(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    csp = fb.watch_csp(page)
+    lb.open_workspace(page, origin, provider)
+    workspace_id = lb.create_workspace_in_browser(page, origin, "Notice workspace")
+    status = page.locator("#write-limit-status")
+    show_limit_notice(page, origin, f"/api/v2/workspaces/{workspace_id}/work", pg[0])
+
+    # A title search is a read-only POST the limit does not count.
+    page.get_by_role("searchbox", name="Search work titles").fill("anything")
+    with page.expect_response(lambda r: r.url.endswith("/work-page/search")) as searched:
+        page.get_by_role("button", name="Search", exact=True).click()
+    assert searched.value.ok
+    expect(page.get_by_text("No work titles match your search.", exact=True)).to_be_visible()
+    expect(status).to_have_text(FRIENDLY)
+
+    # A feedback send is a counted change, so its success ends the notice.
+    limit_now(pg[0], 1)
+    fb.open_feedback(page)
+    fb.send_ui(page, origin, "Sent after the limit ended")
+    expect(status).to_have_text("")
+    assert csp == []
+
+
+def test_a_successful_ai_request_clears_the_notice(ai_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _, _ = ai_browser
+    csp = fb.watch_csp(page)
+    workspace_id = ai.open_inbox(page, origin, provider)
+    ai.turn_on(page)
+    page.get_by_role("button", name="Work items", exact=True).click()
+    show_limit_notice(page, origin, f"/api/v2/workspaces/{workspace_id}/work", pg[0])
+
+    limit_now(pg[0], 1)
+    page.get_by_role("button", name="Private inbox", exact=True).click()
+    page.get_by_label("Text to check for tasks", exact=True).fill(ai.TEXT)
+    with page.expect_response(lambda r: r.url.endswith("/ai/task-suggestions")) as sent:
+        page.get_by_role("button", name="Suggest tasks", exact=True).click()
+    assert sent.value.status == 200
+    expect(page.locator("#write-limit-status")).to_have_text("")
+    assert csp == []

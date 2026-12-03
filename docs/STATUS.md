@@ -34,7 +34,12 @@ verification for each revision. Update this file when an item's state changes.
   skips the update on refusal, and a same-transaction read computes
   `Retry-After`), fixed 60 s and 86,400 s windows, and UTC-normalized
   timestamps, with two new tests. The DST test fails against the old SQL.
-  Open: re-audit.
+  The re-audit of `564fcf3` signed off (1,119 passed, 0 skipped, CI green)
+  with one low: the browser notice cleared on the read-only title search but
+  not after a successful feedback send or AI request. It now clears only on a
+  successful counted change; two new browser tests cover both. After rebasing
+  onto SQLAlchemy 2.1.9, the limit suites (41) and the feedback and AI browser
+  suites (18) passed.
 
 - [0074](implementation/0074-sqlalchemy-upgrade.md) upgrades the locked
   SQLAlchemy dependency from 2.0.57 to 2.1.9, following Dependabot #40.
