@@ -21,6 +21,11 @@ explicitly and tests on Python 3.11 and 3.12. Updating the package and
 lock entry keeps the connection and authorization logic in one place.
 See the [upstream migration guide](https://docs.sqlalchemy.org/en/21/changelog/migration_21.html).
 
+SQLAlchemy 2.1 also decodes percent escapes in the database name. In a
+local parse probe, `team%2Fpilot` resolves to `team/pilot` on 2.1.9.
+The previous release treated `%2F` as literal text. Operators with an
+encoded database name should confirm which name PostgreSQL expects.
+
 ## Verification and limits
 
 The targeted lock update changed the SQLAlchemy entry and FlowPilot
