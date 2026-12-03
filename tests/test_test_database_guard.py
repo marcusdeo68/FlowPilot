@@ -28,7 +28,9 @@ def test_guard_accepts_the_configured_test_database():
 
 def test_guard_rejects_a_database_name_overridden_by_query_options():
     # The URL still names a *_test database, but psycopg's dbname option makes
-    # PostgreSQL connect to the maintenance database instead.
+    # PostgreSQL connect to the maintenance database instead. This test only
+    # reads current_database(); it connects to the `postgres` maintenance
+    # database of the disposable local or CI test server and writes nothing.
     url = configured_url().update_query_dict({"dbname": "postgres"})
     assert (url.database or "").endswith("_test")
     engine = create_engine(url, hide_parameters=True)

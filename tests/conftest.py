@@ -83,9 +83,11 @@ def require_test_database(connection) -> None:
 
     The URL check below runs first, but connection options (for example a
     `dbname` query parameter) can still change the effective database, so this
-    runs on the live connection before any schema is created or migrated.
+    runs on each live connection before a schema is created, migrated or
+    dropped. The function is schema-qualified so a search_path option cannot
+    substitute another current_database().
     """
-    actual = connection.execute(text("SELECT current_database()")).scalar_one()
+    actual = connection.execute(text("SELECT pg_catalog.current_database()")).scalar_one()
     if not actual.endswith("_test"):
         pytest.fail("Integration tests require a PostgreSQL database ending in _test")
 
@@ -121,6 +123,7 @@ def pg():
         engine.dispose()
         # The target is the exact random schema created above, never public/user schemas.
         with root.begin() as connection:
+            require_test_database(connection)
             connection.execute(DropSchema(schema, cascade=True))
         root.dispose()
 

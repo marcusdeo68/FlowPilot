@@ -16,8 +16,9 @@ New-Item -ItemType Directory -Force -Path .tools | Out-Null
 ```
 
 The preview uses `flowpilot_test` from `compose.test.yaml` unless
-`FLOWPILOT_TEST_DATABASE_URL` already names another `*_test` database, as in
-CI or a [parallel runner](0013-local-postgres-tests.md#run-tests-in-parallel).
+`FLOWPILOT_TEST_DATABASE_URL` already names a configured disposable `*_test`
+database, as in CI or a
+[parallel runner](0013-local-postgres-tests.md#run-tests-in-parallel).
 Since 0078 the CI browser job also runs it headless, so a fixture change that
 breaks it fails CI (FP-064).
 
@@ -44,8 +45,9 @@ The explicit pytest entry point starts the same local workspace and synthetic
 sign-in servers as the Chromium suite. It signs in, creates a workspace,
 and submits sample data over the authenticated API with its CSRF token.
 The PostgreSQL fixture applies migrations in a unique schema on a `*_test`
-database and drops that schema at teardown. Before creating the schema, it
-checks that the database PostgreSQL actually selected ends in `_test`. An
+database and drops that schema at teardown. Before creating, migrating or
+dropping the schema, it checks with `pg_catalog.current_database()` that the
+database PostgreSQL actually selected ends in `_test`. An
 unset `FLOWPILOT_TEST_DATABASE_URL` means the loopback `flowpilot_test`; an
 empty one is an error. Normal test discovery and the deployed application do
 not include the preview entry point, which is why CI runs it explicitly.

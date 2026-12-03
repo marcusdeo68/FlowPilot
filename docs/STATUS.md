@@ -18,7 +18,10 @@ verification for each revision. Update this file when an item's state changes.
   actually selected ends in `_test`. A URL naming a `*_test` database with a
   `dbname` query option pointing elsewhere is refused
   (`tests/test_test_database_guard.py`). These three points come from the Codex
-  audit of `be59a73`. No app behavior changes. Builder: the preview passed
+  audit of `be59a73`. Its re-audit asked for a schema-qualified
+  `pg_catalog.current_database()`, the same check before the teardown
+  `DropSchema`, and a note that the negative test only reads the disposable
+  server's maintenance database. All three are done. No app behavior changes. Builder: the preview passed
   headless against a separate `flowpilot_preview_test` database and with the
   default; the guard tests and `test_postgres.py` passed (37).
 
