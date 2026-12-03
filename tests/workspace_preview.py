@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 from test_login_browser import create_workspace_in_browser, fetch, open_workspace
 from test_login_browser import login_browser as login_browser
+from test_login_browser import login_browser_context as login_browser_context
+from test_login_browser import login_browser_provider_logout as login_browser_provider_logout
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
@@ -108,15 +110,22 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
 
     capture = os.environ.get("FLOWPILOT_CAPTURE_PREVIEW") == "1"
     output = Path(__file__).resolve().parents[1] / ".tools" / "preview-images"
+
+    def snap(locator, name):
+        # Capture each panel in both color schemes (0072), ending in light.
+        for scheme, suffix in (("dark", "-dark"), ("light", "")):
+            page.emulate_media(color_scheme=scheme)
+            locator.screenshot(path=output / f"{name}{suffix}.png")
+
     if capture:
         output.mkdir(parents=True, exist_ok=True)
-        page.locator("#work-panel").screenshot(path=output / "today.png")
+        snap(page.locator("#work-panel"), "today")
     review.click()
     expect(page.get_by_text(excerpt, exact=True)).to_be_visible()
     accept = page.get_by_role("button", name="Accept and create task", exact=True)
     expect(accept).to_be_enabled()
     if capture:
-        page.locator("#source-detail").screenshot(path=output / "review.png")
+        snap(page.locator("#source-detail"), "review")
     with page.expect_response("**/review") as accepted:
         accept.click()
     assert accepted.value.status == 200
@@ -135,4 +144,4 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
     row.get_by_role("button", name="View source evidence").click()
     expect(row.get_by_role("list", name="Source evidence").get_by_text(excerpt)).to_be_visible()
     if capture:
-        row.screenshot(path=output / "task.png")
+        snap(row, "task")
