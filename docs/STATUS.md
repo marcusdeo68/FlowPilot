@@ -17,7 +17,7 @@ verification for each revision. Update this file when an item's state changes.
   cites a note, decision, test, or workflow for each claim. Counts are taken
   from this revision: 20 migrations, 54 test modules, 73 numbered notes, 37
   decisions, and 63 tracked issues (57 resolved, 6 open); the test total is
-  the 1,064 recorded at the `f35a9a7` audit. Limitations list no provider
+  the 1,079 recorded at the `e0e6d50` (0072) audit. Limitations list no provider
   integrations, no live AI evaluation, undelivered invitations, no backups,
   the unstarted friend pilot, FP-009, FP-061, and FP-044. The README's
   **Verify changes** list gains `workspace-data.js`, which CI already checks;
@@ -38,7 +38,12 @@ verification for each revision. Update this file when an item's state changes.
   phone and axe suites with new `360-dark` cases (all views, week, AI panel,
   checklist, feedback), the sign-in browser suite (unedited), Ruff, the
   format check, Pyright 1.1.407, and `node --check` passed locally.
-  Independent audit pending. Sign-in interstitials and the legacy dashboard
+  The independent audit (Codex) of `e0e6d50` signed off: 1,079 passed, 0
+  skipped (545 ordinary, 378 PostgreSQL, 156 browser), CI green. Light
+  captures at 360 and 1280 px were identical to the base. Its one low finding,
+  that the literal check missed named colors such as `rebeccapurple`, was fixed
+  in `14904bd` with a property-aware check and a regression test. Merged as
+  `e8a5f14` (#76) and live. Sign-in interstitials and the legacy dashboard
   stay light; forced-colors mode is untested.
 
 - 0071 refreshes dependencies, replacing open Dependabot PRs #2, #3, #18,

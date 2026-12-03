@@ -107,8 +107,8 @@ private work.
   Playwright Chromium workflows, and a hosted container-image rehearsal. A
   daily scheduled run is configured
   ([CI workflow](../.github/workflows/ci.yml)).
-- **Suite size.** 1,064 tests passed in the independent audit of `f35a9a7`
-  (0071, [tracker](STATUS.md)). The repository has 54 test modules under
+- **Suite size.** 1,079 tests passed in the independent audit of `e0e6d50`
+  (0072, [tracker](STATUS.md)). The repository has 54 test modules under
   `tests/` at this revision.
 - **Accessibility baseline.** Chromium checks 360 and 414 px layouts, 44 px tap
   targets, a keyboard-only core path, and axe-core 4.14.1 with zero serious or

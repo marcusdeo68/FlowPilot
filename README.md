@@ -125,7 +125,7 @@ mode, before later features).
   3.11 and 3.12. Separate jobs run the PostgreSQL 17 integration tests, the
   Playwright Chromium workflows, and a hosted container-image rehearsal
   ([workflow](.github/workflows/ci.yml)).
-- 1,064 tests passed in the independent audit of `f35a9a7`
+- 1,079 tests passed in the independent audit of `e0e6d50`
   ([tracker](docs/STATUS.md)). The suites cover unit and HTTP behavior, real
   PostgreSQL, and Playwright Chromium workflows, including phone widths and an
   axe-core 4.14.1 scan per view
