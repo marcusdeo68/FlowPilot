@@ -101,8 +101,7 @@ mode, before later features).
 ## Security and privacy
 
 - Access to existing workspace data is authorized on the server from stored
-  membership, which only workspace creation or an accepted invitation can
-  establish; a role claimed in a token or request grants nothing by itself
+  membership; a role claimed in a token or request grants nothing by itself
   ([0007](docs/implementation/0007-verified-workspace-api.md),
   [0008](docs/implementation/0008-workspace-onboarding.md)).
 - Revocable sessions with CSRF checks, lasting at most a configured number of

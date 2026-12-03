@@ -66,8 +66,7 @@ private work.
 ## Security and privacy
 
 - **Authorization on the server.** Access to existing workspace data is
-  checked against stored membership, which only workspace creation or an
-  accepted invitation can establish; a role claimed in a token does not grant
+  checked against stored membership; a role claimed in a token does not grant
   access
   ([0007](implementation/0007-verified-workspace-api.md),
   [0008](implementation/0008-workspace-onboarding.md), decision 0015).
