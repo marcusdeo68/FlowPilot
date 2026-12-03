@@ -23,7 +23,12 @@ verification for each revision. Update this file when an item's state changes.
   `DropSchema`, and a note that the negative test only reads the disposable
   server's maintenance database. All three are done. No app behavior changes. Builder: the preview passed
   headless against a separate `flowpilot_preview_test` database and with the
-  default; the guard tests and `test_postgres.py` passed (37).
+  default; the guard tests and `test_postgres.py` passed (37). A fresh-context
+  audit of `8445a6b` found no high or medium issues and passed every check, but
+  host memory pressure killed its full suite. Its one low is fixed: the root
+  engine is now always disposed at teardown. The builder's full run of
+  `d096a2d` passed 1,122 with one unrelated, unreproduced browser timeout
+  (FP-065).
 
 - [0077](implementation/0077-write-rate-limits.md) limits how fast each
   account can make changes (decision 0038) and resolves FP-061. Every request
@@ -825,6 +830,7 @@ verification for each revision. Update this file when an item's state changes.
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Cold public checks 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Still verify first signed-in request latency and a week of combined app and database usage. |
 | FP-063 | Concurrent runs sharing one test database / documented limitation | The sign-in timeout test holds `_START_LOCK` for about 5 s. A concurrent retention test can fail when it tries to acquire the same lock in another schema, and another suite's sign-in start can raise `LoginStorageUnavailable` if it exceeds the 5 s lock timeout. The AI reservation lock test also holds the database-wide `_RESERVE_LOCK`, which can cause a concurrent AI request in another schema to return 503. | Run one suite at a time per database. For parallel verification, follow the [separate database setup](implementation/0013-local-postgres-tests.md#run-tests-in-parallel). Test-only lock keys scoped to each schema are a possible future approach. |
+| FP-065 | Intermittent browser test timeout / testing gap | On 2026-12-03, the local full run of `d096a2d` (Windows, about 2.6 GB of free memory) failed one test: `test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict` timed out after 30 s in `expect_response` for `GET /api/v2/workspaces/{id}` after Accept invitation (`tests/test_login_browser.py:3325`); 1,122 passed. The same test passed 3 of 3 times alone, and `tests/test_login_browser.py` passed 73 of 73. CI for that SHA was green. It has not been reproduced. The likely cause is slowness under host memory pressure, which is unconfirmed. Impact: a full run can fail spuriously. | If it recurs, capture a Playwright trace and the server log for that step. Close after 10 clean full runs or a root-caused fix. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
 New confirmed defects get a stable FP identifier, reproduction steps or a failing
