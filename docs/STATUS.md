@@ -6,6 +6,20 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0071 refreshes dependencies, replacing open Dependabot PRs #2, #3, #18,
+  #38, #39 and #41: FastAPI 0.165.0, httpx2 and httpcore2 2.16.2, Playwright
+  1.65.2, Ruff 0.17.6, `actions/checkout` v7.0.1 and `actions/setup-python`
+  v7.1.0 (pinned by commit SHA). FastAPI 0.164 adds its own optional body
+  size limit (`max_body_size`), which FlowPilot leaves unset, so the 0069
+  middleware remains the only active limit; its tests are unchanged. SQLAlchemy stays on 2.0.x (`<2.1`): #40 (2.1.9) is a
+  minor-version upgrade with removed deprecations, deferred to its own
+  deliverable. No code, migration, or setting changes. Builder: request-limit
+  and AI suites (285 passed), Ruff, the format check, and Pyright 1.1.407
+  passed locally. The independent audit of `f35a9a7` signed off (1,064
+  passed, CI green; all 33 new lock hashes match PyPI; the action SHAs match
+  their tags). Its one low finding, this entry's middleware-order wording, is
+  corrected here.
+
 - FP-063 documents how concurrent local runners use separate PostgreSQL test
   databases in the existing Compose project. A login migration test passed
   against `flowpilot_codex_test`. A live advisory-lock probe confirmed that a
