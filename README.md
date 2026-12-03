@@ -196,6 +196,8 @@ due tasks. See [increment 0067](docs/implementation/0067-week-agenda.md).
 In All, Shared, or private work, choose **Unfinished** in **Task status** and
 **Due date** or **Priority** in **Sort by** to put tasks in order. See
 [increment 0070](docs/implementation/0070-tidy-work-items.md).
+The workspace turns dark when your device or browser is set to dark mode. See
+[increment 0072](docs/implementation/0072-dark-mode.md).
 **Task deadlines** in Schedule starts from today. Choose a date and use
 **Load more deadlines** to browse unfinished tasks from that date.
 See [increment 0043](docs/implementation/0043-schedule-deadline-browsing.md).

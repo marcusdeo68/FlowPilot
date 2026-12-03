@@ -37,6 +37,7 @@ MOBILE = {
         "locale": "en-US",
     },
 }
+MOBILE_DARK = {**MOBILE["360"], "color_scheme": "dark"}
 LONG = "x" * 200
 TAP_TARGETS = (
     "header button, main button, main select, main textarea, main summary, #sign-in, "
@@ -109,7 +110,9 @@ def view(page, name):
 
 
 @pytest.mark.parametrize(
-    "login_browser_context", [MOBILE["360"], MOBILE["414"]], ids=["360", "414"]
+    "login_browser_context",
+    [MOBILE["360"], MOBILE["414"], MOBILE_DARK],
+    ids=["360", "414", "360-dark"],
 )
 def test_mobile_views_fit_and_pass_axe(login_browser, login_browser_context):
     from playwright.sync_api import expect

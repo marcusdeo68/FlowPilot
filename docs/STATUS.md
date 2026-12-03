@@ -6,6 +6,23 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0072](implementation/0072-dark-mode.md) makes the workspace follow the
+  device's dark mode (decision 0037). Every color in `workspace.css` is now a
+  `--fp-*` token: `:root` keeps the previous light values exactly, and one
+  `@media (prefers-color-scheme: dark)` block overrides them. The CSS sets
+  `color-scheme: light dark` and `workspace.html` adds the matching meta tag
+  before the stylesheet, so native controls follow. No toggle, JavaScript,
+  dependency, migration, API, setting, or CSP change. Contrast in both
+  schemes meets 4.5:1 for text and 3:1 for focus rings and control borders
+  (lowest dark text pair: button text 6.02:1; lowest dark non-text pair:
+  control border on the reminder popup 4.29:1). Builder: the new
+  `test_dark_mode.py` (9) and `test_dark_mode_browser.py` (1) suites, the
+  phone and axe suites with new `360-dark` cases (all views, week, AI panel,
+  checklist, feedback), the sign-in browser suite (unedited), Ruff, the
+  format check, Pyright 1.1.407, and `node --check` passed locally.
+  Independent audit pending. Sign-in interstitials and the legacy dashboard
+  stay light; forced-colors mode is untested.
+
 - 0071 refreshes dependencies, replacing open Dependabot PRs #2, #3, #18,
   #38, #39 and #41: FastAPI 0.165.0, httpx2 and httpcore2 2.16.2, Playwright
   1.65.2, Ruff 0.17.6, `actions/checkout` v7.0.1 and `actions/setup-python`

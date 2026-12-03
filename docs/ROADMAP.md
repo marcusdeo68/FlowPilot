@@ -167,6 +167,7 @@ See [Railway's free plan](https://docs.railway.com/pricing/free-plan).
 - [x] Keep one sign-in for a working day, with operator revocation. See [0059](implementation/0059-all-day-sign-in.md).
 - [x] Guide first run, copy the user ID for joining, and publish the pilot guide. See [0060](implementation/0060-first-run-onboarding-and-joining.md).
 - [x] Make the workspace usable on phones and add an automated accessibility baseline. See [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md).
+- [x] Follow the device's dark mode in the workspace. See [0072](implementation/0072-dark-mode.md).
 - [x] Let members download their data and leave a workspace. See [0062a](implementation/0062a-export-and-leave.md).
 - [x] Delete a workspace when you are its only member. See [0062b](implementation/0062b-delete-workspace.md).
 - [x] Apply retention to sign-in records and sessions. See [0063](implementation/0063-sign-in-retention.md).

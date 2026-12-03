@@ -517,3 +517,21 @@ through, and why must the text and the title be normalized the same way? Finally
 the reservation in `_reserve` uses the worst-case cost instead of the expected
 one, and why a lost response must be retried with the same `request_id`. See
 [0068](implementation/0068-ai-task-suggestions.md).
+
+## Custom properties and the device's color scheme
+
+A custom property such as `--fp-surface` is a variable the browser resolves
+when it computes styles, so one media query can swap a whole palette. Open
+`workspace.css` and find the two token blocks. In Chromium DevTools, open the
+Rendering panel and switch **Emulate CSS media feature prefers-color-scheme**
+between light and dark: which computed values change on a `section`, and why
+does no rule outside the token blocks need to change? Then compute a contrast
+ratio by hand: convert `#a9bfb5` (dark muted text) and `#1a2622` (dark
+surface) to relative luminance (linearize each sRGB channel, then
+0.2126 R + 0.7152 G + 0.0722 B) and take (L1 + 0.05) / (L2 + 0.05). Check
+your answer against `tests/test_dark_mode.py`. In a scratch copy, change
+`--fp-muted` in the dark block to `#5f7369` and rerun the file: which pairs
+fail, and which WCAG threshold applies to each? Finally, remove
+`color-scheme: light dark` and the meta tag and look at a text box and a
+scrollbar in dark mode: what does `color-scheme` tell the browser about its
+own native controls? See [0072](implementation/0072-dark-mode.md).
