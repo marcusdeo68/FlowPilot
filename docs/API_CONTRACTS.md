@@ -79,6 +79,16 @@ body is cut off when it crosses the limit. A wrong host or missing HTTPS
 header is still answered first (404 or 400). Sign-in completion keeps its own
 400 page from 8,193 to 16,384 bytes.
 
+Every route that needs the write scope, and `POST /api/v2/session`, also
+counts one change for the signed-in account
+([0077](implementation/0077-write-rate-limits.md)): 120 a minute and 2,000 a
+day by default. Over either limit, the request gets `429` with
+`{"detail": "Too many changes in a short time. Wait a moment and try again."}`
+and an integer `Retry-After` from 1 to 86400, before the route runs. If the
+limit cannot be checked, it gets `503` with
+`{"detail": "Changes are temporarily unavailable"}`. Reads, the read-only
+searches, `GET` and `DELETE /api/v2/session`, and sign-in are not counted.
+
 Base: `/api/v2/workspaces/{workspace_id}`.
 
 | Method and suffix | Purpose |

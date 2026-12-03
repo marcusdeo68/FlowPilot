@@ -2,6 +2,7 @@
 
 import hmac
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Annotated
 
@@ -77,7 +78,7 @@ class BrowserAuth:
                 raise InvalidSession from exc
         return user
 
-    def routes(self, bearer_identity) -> APIRouter:
+    def routes(self, bearer_identity, count_write: Callable[[AccessIdentity], None]) -> APIRouter:
         router = APIRouter()
 
         @router.post("/api/v2/session", status_code=201)
@@ -89,6 +90,8 @@ class BrowserAuth:
             self.check_origin(request, required=True)
             if "flowpilot:read" not in user.scopes:
                 raise HTTPException(403, "Missing API read scope")
+            # Starting a session writes a row, so it counts toward the write limit.
+            count_write(user)
             issued = self.sessions.start(user)
             response.set_cookie(
                 COOKIE_NAME,

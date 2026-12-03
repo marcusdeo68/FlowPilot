@@ -535,3 +535,20 @@ fail, and which WCAG threshold applies to each? Finally, remove
 `color-scheme: light dark` and the meta tag and look at a text box and a
 scrollbar in dark mode: what does `color-scheme` tell the browser about its
 own native controls? See [0072](implementation/0072-dark-mode.md).
+
+## Lost updates and the atomic upsert
+
+Under PostgreSQL's default READ COMMITTED isolation, "read the count, compare,
+then write" is a race: two requests can both read 119 before either writes,
+and both are admitted past a limit of 120. Open `write_limits.py` and read
+`_ADMIT_SQL`. In a scratch Python session against the test database, write a
+read-then-write version (`SELECT minute_writes`, compare with 5 in Python,
+then `UPDATE … SET minute_writes = :new`) and run it from 12 threads behind a
+`threading.Barrier`, as `test_parallel_writes_never_pass_the_limit` does: how
+many are admitted, and what count is stored? Then run the same race against
+`WriteLimiter.admit`: why can `INSERT … ON CONFLICT DO UPDATE` never admit a
+sixth, even when no row exists yet? (Hint: what does a second inserter wait
+on, and which row version does it see when it continues?) Finally, explain
+why the limiter commits its own transaction instead of joining the route's,
+and what a fixed window allows across a minute boundary. See
+[0077](implementation/0077-write-rate-limits.md).

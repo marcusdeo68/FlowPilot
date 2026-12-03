@@ -80,9 +80,13 @@ too large"}` with `Connection: close` and the usual security headers. It never
 echoes the input, states no limit, and is not logged. The check runs before
 authentication, so an anonymous caller cannot make the app buffer a large
 body, but after the ingress and host checks, which still answer first.
-Per-user write rates are not limited (FP-061): sign-up is closed and per-object
-caps bound storage. Header size and slow-body timeouts are left to uvicorn and
-Railway's edge. See [0069](implementation/0069-request-body-limits.md).
+Each account's writes are limited to 120 a minute and 2,000 a day by default,
+counted in PostgreSQL with one atomic upsert after authentication, CSRF and
+scope checks; a refusal is 429 with `Retry-After` before the route runs, and a
+limiter failure is 503 (fail closed). Rows hold counts and times only
+([0077](implementation/0077-write-rate-limits.md), decision 0038). Header size
+and slow-body timeouts are left to uvicorn and Railway's edge. See
+[0069](implementation/0069-request-body-limits.md).
 
 ## Required before multi-user or real provider data
 
@@ -108,8 +112,8 @@ Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention and provider revocation remain deployment gaps.
 Request bodies are bounded per route ([0069](implementation/0069-request-body-limits.md)),
-and sign-in starts are capped ([0056](implementation/0056-bounded-sign-in-starts.md)),
-but per-user write rates are not limited (FP-061). Tests use a vendored, hash-pinned axe-core file
+sign-in starts are capped ([0056](implementation/0056-bounded-sign-in-starts.md)),
+and each account's writes are rate-limited ([0077](implementation/0077-write-rate-limits.md)). Tests use a vendored, hash-pinned axe-core file
 (MPL-2.0, unmodified, with its license) that is never served ([0061](implementation/0061-mobile-layout-and-accessibility-baseline.md)).
 A user ID is not a credential: it only lets an owner
 offer an invitation, which the recipient must accept. Sign-in completion
@@ -124,8 +128,8 @@ Increment 0007's separate API verifies configured RS256 access tokens and resolv
 stored memberships. The Railway pilot uses Auth0; see [0057](implementation/0057-auth0-pilot-identity.md).
 The legacy dashboard remains unauthenticated. Signing-key refresh is throttled
 and request bodies are bounded ([0069](implementation/0069-request-body-limits.md));
-per-user write rate limits (FP-061), live invitation delivery, retention, and
-operational controls remain open. See implementation
+each account's writes are rate-limited ([0077](implementation/0077-write-rate-limits.md));
+live invitation delivery, retention, and operational controls remain open. See implementation
 0007 for the accepted token profile, trusted key endpoint, and provider review.
 
 Increment 0005 implements internal PostgreSQL service checks for active stored

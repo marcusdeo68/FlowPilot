@@ -1,6 +1,13 @@
 "use strict";
 
-function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, denyWrites }) {
+function createWorkspaceInbox({
+  request,
+  expired,
+  writeLimitProblem,
+  openWork,
+  lockWorkNavigation,
+  denyWrites,
+}) {
   const addSource = document.querySelector("#add-source");
   const refresh = document.querySelector("#refresh-inbox");
   const sourceForm = document.querySelector("#source-form");
@@ -60,6 +67,7 @@ function createWorkspaceInbox({ request, expired, openWork, lockWorkNavigation, 
   const ai = createWorkspaceAi({
     request,
     expired,
+    writeLimitProblem,
     lock(value) {
       setSaving(value);
       syncControls();

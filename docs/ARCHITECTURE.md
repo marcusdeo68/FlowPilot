@@ -47,6 +47,13 @@ operator HTTP route: the operator uses the `list_feedback` and
 `delete_feedback` commands inside the container
 ([0065](implementation/0065-pilot-feedback.md)).
 
+Write rate limits are also keyed to the account, not a workspace.
+`write_rate_limits` holds one row per verified issuer and subject, with no
+foreign key, because a first write can come before the `users` row exists.
+`write_identity` and session starts call `WriteLimiter.admit`, one upsert in
+its own committed transaction, before the route runs
+([0077](implementation/0077-write-rate-limits.md)).
+
 Optional AI task suggestions (`ai_suggestions.py`, `ai_anthropic.py`,
 `ai_routes.py`) are the first model call. They sit in front of the existing
 private review pipeline rather than beside it: the model answers through one

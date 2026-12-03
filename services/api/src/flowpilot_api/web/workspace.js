@@ -1,6 +1,10 @@
 "use strict";
 
 const sessionStatus = document.querySelector("#session-status");
+const writeLimitStatus = document.querySelector("#write-limit-status");
+// The server's exact detail for the account-wide write limit (0077). Feedback
+// and AI keep their own messages for their own 429 limits.
+const WRITE_LIMIT_DETAIL = "Too many changes in a short time. Wait a moment and try again.";
 const signIn = document.querySelector("#sign-in");
 const signOut = document.querySelector("#sign-out");
 const resetSession = document.querySelector("#reset-session");
@@ -140,6 +144,7 @@ let projectSaving = false;
 const inbox = createWorkspaceInbox({
   request,
   expired,
+  writeLimitProblem,
   lockWorkNavigation(locked) {
     inboxSaving = locked;
     syncWorkControls();
@@ -305,12 +310,29 @@ const invitations = createWorkspaceInvitations({
 const pilotFeedback = createWorkspaceFeedback({
   request,
   expired,
+  writeLimitProblem,
   currentScreen: () => (select.value ? workspaceView : "start"),
 });
 
 function clearWorkspaceWriteHint() {
   const option = select.selectedOptions[0];
   if (option) delete option.dataset.role;
+}
+
+function waitText(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "a moment";
+  const [size, unit] = seconds < 60 ? [1, "second"] : seconds < 3600 ? [60, "minute"] : [3600, "hour"];
+  const count = Math.ceil(seconds / size);
+  return `about ${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+// The friendly text when a response is the account-wide write limit, else undefined.
+async function writeLimitProblem(response) {
+  if (response.status !== 429) return undefined;
+  const error = await response.clone().json().catch(() => null);
+  if (error?.detail !== WRITE_LIMIT_DETAIL) return undefined;
+  const wait = waitText(Number(response.headers.get("Retry-After")));
+  return `You're making changes faster than FlowPilot allows. Wait ${wait}, then try again.`;
 }
 
 async function request(path, options, onProblem) {
@@ -325,6 +347,12 @@ async function request(path, options, onProblem) {
   if ((response.status === 409 || response.status === 422) && onProblem) {
     const error = await response.json().catch(() => null);
     onProblem(error?.detail);
+  }
+  if (response.status === 429) {
+    const limited = await writeLimitProblem(response);
+    if (limited) writeLimitStatus.textContent = limited;
+  } else if (response.ok && (options?.method ?? "GET") !== "GET") {
+    writeLimitStatus.textContent = "";
   }
   if (!response.ok) throw response.status;
   if (response.status !== 204) return response.json();
@@ -367,6 +395,7 @@ function clearSession() {
   session = undefined;
   ownId = undefined;
   workspaceSelectionBusy = false;
+  writeLimitStatus.textContent = "";
   clearTimeout(expiresTimer);
   inbox.clear();
   notes.clear();
@@ -1528,6 +1557,10 @@ taskEditor.addEventListener("submit", async (event) => {
     } else if (status === 403 || status === 404) {
       clearDeniedWork(status);
       taskFeedback.textContent = "You no longer have permission to save this task.";
+    } else if (status === 429) {
+      // Refused before the route ran, so nothing was saved and the same save is safe to retry.
+      taskFeedback.textContent = "Not saved yet. Wait a moment, then save again.";
+      saveTask.disabled = false;
     } else {
       taskFeedback.textContent = status === 422
         ? "Check the title, description, due date, and repeat. A repeating task needs a due date."
