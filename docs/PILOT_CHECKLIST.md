@@ -43,8 +43,9 @@ secrets or personal details here.
   2026-11-30). The database service does not sleep.
 - [ ] Measure pilot latency and usage (FP-044). On 2026-11-30, three runs after
   15 idle minutes took 5.5 s, 4.8 s and 5.3 s for the whole check, against 2.4 s
-  and 2.9 s warm, so waking adds about 2.5 s. Signed-in latency and a week of
-  usage are still open. Follow the [pilot measurement procedure](implementation/0080-pilot-measurements.md)
+  and 2.9 s warm. Sleep was unconfirmed. Signed-in latency and a week of
+  usage are still open. Follow the
+  [pilot measurement procedure](implementation/0080-pilot-measurements.md)
   for paired public checks, the signed-in trial, and seven-day usage snapshots.
 - [x] Teardown rehearsal (2026-11-30, Railway CLI):
   1. Create a throwaway Railway environment that includes a Postgres service

@@ -7,11 +7,12 @@ and PostgreSQL consumed together over seven days.
 
 ## Public wake and warm checks
 
-Use the pilot HTTPS origin from the [launch checklist](../PILOT_CHECKLIST.md)
-and a local environment already prepared with `uv sync --locked`. Run three
-pairs from the same machine and network. For each pair, leave the service
-without intentional traffic for 15 minutes. Coordinate the quiet period with
-other testers. Run the check, then repeat it immediately for the warm sample.
+Use the pilot HTTPS origin in the example and a local environment prepared
+with `uv sync --locked` from the [README setup](../../README.md#run-locally).
+Run three pairs from the same machine and network. For each pair, leave the
+service without intentional traffic for 15 minutes. Coordinate the quiet
+period with other testers. Run the check, then repeat it immediately for the
+warm sample.
 
 ```powershell
 $origin = 'https://flowpilot-production-c03bef64.up.railway.app'
@@ -61,7 +62,8 @@ out of the shared record.
    period and the **current** cumulative resource charge for the app and for
    PostgreSQL, including its volume charges. An authorized operator can also
    read the service breakdown with
-   `railway usage projects --project <project-name-or-id> --period current`.
+   `railway usage projects --project 'FlowPilot' --period current`. If another
+   project has the same name, supply the pilot project ID.
    [Railway project usage](https://docs.railway.com/projects/project-usage) ·
    [Railway CLI usage](https://docs.railway.com/cli/usage)
 3. Check that both snapshots have the same billing period start and contain
