@@ -6,6 +6,13 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- FP-063 documents how concurrent local runners use separate PostgreSQL test
+  databases in the existing Compose project. A login migration test passed
+  against `flowpilot_codex_test`. A live advisory-lock probe confirmed that a
+  held lock blocks a second connection in the same database, while the other
+  database can acquire the same lock key. See
+  [parallel test setup](implementation/0013-local-postgres-tests.md#run-tests-in-parallel).
+
 - [0070](implementation/0070-tidy-work-items.md) tidies Work items: an
   **Unfinished** task status (open, active, or blocked tasks) on every
   work-page route, and **Sort by** Due date or Priority (tasks only, undated
@@ -673,7 +680,7 @@ verification for each revision. Update this file when an item's state changes.
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Cold public checks 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Still verify first signed-in request latency and a week of combined app and database usage. |
 | FP-061 | Per-user write rate limits / accepted gap | Apart from sign-in starts (0056) and feedback sends (0065), a signed-in member can send writes as fast as the server answers; [0069](implementation/0069-request-body-limits.md) bounds only each request's size. Impact: one invited account could fill storage or slow the shared app. Mitigation: sign-up is closed, so every user is invited and can be revoked (`revoke_sessions`, Auth0 block); per-object caps bound storage (50 checklist steps per task, 50 stored feedback messages); an in-memory counter would reset whenever the app wakes from sleep (decision 0034). | Revisit before opening sign-up, adding any metered endpoint, admitting users beyond the invited group, or after observed abuse. Close with a durable per-user limit and tests for its window, concurrency, and `Retry-After`. |
-| FP-063 | Concurrent test runs / testing gap | Advisory locks are per database, so `_START_LOCK` (login_transactions.py) is shared by every `fp_test_` schema (so will any later deployment-wide lock, such as a pending AI reservation lock). `test_start_lock_wait_times_out_as_unavailable` holds the start lock for about 5 s, so another suite's sign-in start waits and fails with `LoginStorageUnavailable` only if its wait passes the 5 s `lock_timeout`. In reverse, `test_retention.py` asserts `pg_try_advisory_lock(_START_LOCK)` succeeds, which fails if another suite holds the lock at that moment. Test-only: production has one schema per database. | Run concurrent suites against separate databases, or key test-only locks per schema, in a separate deliverable. Until then, run one full suite at a time per database. |
+| FP-063 | Concurrent runs sharing one test database / documented limitation | The sign-in timeout test holds a database-wide advisory lock for about 5 s. A retention test in another schema can fail when it tries to acquire the same lock. | Run one suite at a time per database. For parallel verification, follow the [separate database setup](implementation/0013-local-postgres-tests.md#run-tests-in-parallel). |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
 New confirmed defects get a stable FP identifier, reproduction steps or a failing

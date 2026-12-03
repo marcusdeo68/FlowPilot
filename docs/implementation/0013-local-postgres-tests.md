@@ -45,7 +45,37 @@ absolute directory when using that installation. Do not mix custom and default
 browser installation paths. Verification results are recorded in
 [STATUS](../STATUS.md).
 
-Stop only this project after testing:
+## Run tests in parallel
+
+Each concurrent runner needs its own database ending in `_test`. Pytest
+creates a fresh schema for each test, but PostgreSQL advisory locks are shared
+across schemas in the same database. For example, the sign-in timeout test
+holds a database-wide lock for about five seconds, which can make a concurrent
+retention test fail when it tries to take that lock (FP-063).
+
+Keep the first runner on `flowpilot_test`. After the test project is running,
+create the second database once per test volume. Skip the creation command if
+the database already exists.
+
+```powershell
+docker compose -f compose.test.yaml exec -T postgres createdb -U flowpilot flowpilot_codex_test
+```
+
+In the second runner's shell, set the URL before running pytest:
+
+```powershell
+$env:FLOWPILOT_TEST_DATABASE_URL = 'postgresql+psycopg://flowpilot:synthetic-test-only@127.0.0.1:5433/flowpilot_codex_test'
+uv run --no-sync pytest -q tests/test_login_transactions.py::test_login_start_index_migration_roundtrip
+```
+
+The migration test exercises connection, schema creation, and cleanup on the
+second database. A live probe on the shared test container held a synthetic
+advisory lock in `flowpilot_test`. A second connection to that database could
+not acquire the lock, while a connection to `flowpilot_codex_test` acquired the
+same key.
+
+Both databases use the same container and volume. Check that all runners have
+finished before stopping this project:
 
 ```powershell
 docker compose -f compose.test.yaml stop
