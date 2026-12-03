@@ -45,7 +45,7 @@ a title to open it.
 
 ### Join a shared workspace
 
-1. Under **Invitations**, choose **Copy user ID** and send the ID to the
+1. Under **Invitations**, at the bottom of the page, choose **Copy user ID** and send the ID to the
    workspace owner. It is not a password. It only lets them offer you an
    invitation.
 2. When they say it is sent, choose **Refresh invitations**, then **Accept

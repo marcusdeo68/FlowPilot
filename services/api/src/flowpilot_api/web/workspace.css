@@ -77,6 +77,7 @@ li p { white-space: pre-wrap; }
 #task-title, #task-description, #event-title, #event-description { width: min(100%, 35rem); }
 #event-fields { padding: 0; margin: 0; border: 0; min-width: 0; }
 nav [aria-pressed="false"] { background: var(--fp-surface); color: var(--fp-accent); }
+#toggle-reminders[aria-pressed="false"] { background: var(--fp-surface); color: var(--fp-accent); }
 #source-fields { padding: 0; margin: 0 0 .55rem; border: 0; min-width: 0; }
 #source-fields input, #source-fields textarea, #proposal-title { width: min(100%, 35rem); }
 #source-fields button { display: block; margin-top: .55rem; }
@@ -157,3 +158,9 @@ summary { display: list-item; padding: .55rem 0; cursor: pointer; }
 .week-title { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 .week-empty, .week-note { margin: 0; color: var(--fp-muted); }
 .week-note { margin-top: .35rem; font-style: italic; }
+
+/* 0079: compact Work filters; two columns on phones, one row on wide screens. */
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: 0 .75rem; align-items: end; }
+.filter-grid > div { min-width: 0; }
+.filter-grid select { width: 100%; }
+.filter-grid > p { grid-column: 1 / -1; margin: .35rem 0 0; }

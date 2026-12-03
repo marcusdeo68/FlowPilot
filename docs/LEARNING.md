@@ -595,3 +595,18 @@ rebase one onto the other. What does git keep, and what does it drop? Now edit
 the same existing line differently on both branches and rebase again: why is
 the result wrong for a file like `PORTFOLIO.md`, and which review step catches
 it?
+## Responsive grids that never overflow
+
+Open `workspace.css` and find `.filter-grid`. `repeat(auto-fill,
+minmax(min(100%, 8.5rem), 1fr))` asks for as many columns as fit, each at
+least 8.5rem wide. In Chromium DevTools' device toolbar, set the width to 360
+px, then 414 px, then 1280 px: how many filter columns do you get at each, and
+why? Now select the 100-character project in **Project filter** and, in a
+scratch copy, delete `.filter-grid > div { min-width: 0; }`. What happens to
+the page width, and why does a grid item's default `min-width: auto` let long
+content push it wider? Finally, replace `min(100%, 8.5rem)` with `8.5rem` and
+narrow the window below 8.5rem of content width: which value stops the
+overflow? Check your answers against
+`tests/test_workspace_layout_browser.py`. See
+[0079](implementation/0079-workspace-ux-polish.md).
+

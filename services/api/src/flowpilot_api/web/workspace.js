@@ -34,6 +34,7 @@ const notesPanel = document.querySelector("#notes-panel");
 const accessPanel = document.querySelector("#access-panel");
 const invitationsPanel = document.querySelector("#invitations-panel");
 const workPanel = document.querySelector("#work-panel");
+const viewNav = document.querySelector("#workspace-views");
 const workHeading = document.querySelector("#work-heading");
 const todayReviews = document.querySelector("#today-reviews");
 const todayEvents = document.querySelector("#today-events");
@@ -67,6 +68,7 @@ const workTaskStatus = document.querySelector("#work-task-status");
 const workPriority = document.querySelector("#work-priority");
 const workSort = document.querySelector("#work-sort");
 const projectFilter = document.querySelector("#project-filter");
+const projectCreate = document.querySelector("#project-create");
 const workProject = document.querySelector("#work-project");
 const createProject = document.querySelector("#create-project");
 const projectName = document.querySelector("#project-name");
@@ -136,6 +138,8 @@ let accessSaving = false;
 let invitationSaving = false;
 let dataSaving = false;
 let workspaceSelectionBusy = false;
+// True only after a successful load finds no workspace: show only the setup (0079).
+let noWorkspaces = false;
 let projects = [];
 let projectsWorkspace = "";
 let projectVersion = 0;
@@ -283,7 +287,8 @@ const data = createWorkspaceData({
     await loadWorkspaces();
     if (version !== sessionVersion) return;
     workspaceStatus.textContent = message;
-    select.focus();
+    // With no workspace left the select is disabled; focus the create form instead.
+    (select.disabled ? nameInput : select).focus();
   },
 });
 
@@ -403,6 +408,7 @@ function clearSession() {
   session = undefined;
   ownId = undefined;
   workspaceSelectionBusy = false;
+  noWorkspaces = false;
   writeLimitStatus.textContent = "";
   clearTimeout(expiresTimer);
   inbox.clear();
@@ -455,11 +461,12 @@ function canWriteWork() {
 
 function syncWorkspaceNavigation() {
   const today = workspaceView === "today";
-  workPanel.hidden = !today && workspaceView !== "work";
-  inboxPanel.hidden = workspaceView !== "inbox";
-  notesPanel.hidden = workspaceView !== "notes";
-  accessPanel.hidden = workspaceView !== "access";
-  dataPanel.hidden = workspaceView !== "data";
+  viewNav.hidden = noWorkspaces;
+  workPanel.hidden = noWorkspaces || (!today && workspaceView !== "work");
+  inboxPanel.hidden = noWorkspaces || workspaceView !== "inbox";
+  notesPanel.hidden = noWorkspaces || workspaceView !== "notes";
+  accessPanel.hidden = noWorkspaces || workspaceView !== "access";
+  dataPanel.hidden = noWorkspaces || workspaceView !== "data";
   workHeading.textContent = today ? "Today" : "Work items";
   todayReviews.hidden = !today;
   openBlockedTasks.hidden = !today;
@@ -548,7 +555,7 @@ function syncWorkControls() {
     workView.disabled || workspaceSelectionBusy;
   taskStatusFilter.hidden = !supportsTaskStatus();
   workTaskStatus.disabled = workPriority.disabled = workSort.disabled = submitWorkSearch.disabled;
-  projectFilter.hidden = !supportsTaskStatus();
+  projectFilter.hidden = projectCreate.hidden = !supportsTaskStatus();
   createProject.hidden = !canWriteWork();
   workProject.disabled = saveProject.disabled = projectName.disabled =
     submitWorkSearch.disabled || !projectsWorkspace;
@@ -1396,6 +1403,8 @@ async function loadWorkspaces(created, preferredId) {
     if (options.length && !ownId) {
       workspaceStatus.textContent += " Could not load your profile. Refresh workspaces to edit tasks.";
     }
+    noWorkspaces = !options.length;
+    syncWorkspaceNavigation();
     invitations.show(ownId, session.can_write, unregistered);
     loadSelectedWorkspaceView();
   } catch (status) {
