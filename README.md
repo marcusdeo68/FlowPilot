@@ -152,7 +152,9 @@ Chromium on 2026-12-02 for the
 - The AI feature has no live evaluation yet.
 - The pilot database has no backups
   ([checklist](docs/PILOT_CHECKLIST.md)).
-- Browser coverage is Chromium only, with no manual screen-reader pass (FP-009).
+- CI runs the full browser suite in Chromium, with sign-in and task smoke tests
+  in Firefox and WebKit. Real Safari, iOS, and manual screen-reader checks
+  remain open (FP-009).
 - The app sleeps when idle; a cold check took about 5 seconds (FP-044).
 
 ## Documentation map

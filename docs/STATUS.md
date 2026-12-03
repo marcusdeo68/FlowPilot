@@ -13,9 +13,11 @@ verification for each revision. Update this file when an item's state changes.
   Chromium. Builder: the Chromium smoke and existing cross-site sign-in
   regression passed together. The WebKit smoke passed independently. Ruff,
   formatting, and the locked dependency check passed. A local headless
-  Firefox startup timed out in the managed Windows session. Linux CI
-  supplies the Firefox check. FP-009 remains partial. Independent audit
-  and CI pending.
+  Firefox startup timed out in the builder's managed Windows session.
+  The independent audit of `ae1a263` passed 1,081 tests with no skips, plus
+  both alternate-engine smoke cases on Windows. CI run `47076531289`
+  passed all eight jobs, including 157 Chromium tests and the Firefox and
+  WebKit cases on Linux. FP-009 remains partial.
 
 - 0078 keeps the [workspace preview](implementation/0040-local-workspace-preview.md)
   working. It follows up on FP-064 and the 0076 audit's two lows. The CI

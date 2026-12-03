@@ -174,8 +174,9 @@ private work.
 - The AI feature has no live evaluation.
 - The pilot database has no backups ([launch checklist](PILOT_CHECKLIST.md)).
 - The friend pilot has not started.
-- Browser coverage is Chromium only, without a manual screen-reader pass
-  (FP-009).
+- CI runs the full browser suite in Chromium and a focused smoke test in
+  Firefox and WebKit. Real Safari, iOS, and manual screen-reader checks remain
+  open (FP-009).
 - Cold starts add a few seconds after idle (FP-044).
 
 Once the pilot runs, record the dates, the number of people who actually

@@ -8,7 +8,7 @@ the existing full browser suite, including the same smoke test as a baseline.
 
 Each engine opens the workspace in dark mode and completes the normal
 sign-in flow through the synthetic HTTPS identity provider. The test
-creates a workspace and a private task through the browser. It checks the
+creates a workspace and a task through the browser. It checks the
 task creation response and sees the task after a reload. It then changes the
 browser preference to light and checks the computed page background.
 
@@ -40,8 +40,9 @@ uv run --no-sync pytest -q tests/test_workspace_browser_smoke.py
 
 The Ubuntu job also installs the operating system dependencies with
 `playwright install --with-deps firefox webkit`. The Chromium baseline runs
-when `FLOWPILOT_ALT_BROWSER_SMOKE` is unset. The verification results are
-recorded in [STATUS](../STATUS.md).
+when `FLOWPILOT_ALT_BROWSER_SMOKE` is unset. In that mode pytest collects
+only the Chromium case, so it reports no skipped Firefox or WebKit cases.
+The verification results are recorded in [STATUS](../STATUS.md).
 
 ## Coverage limits
 

@@ -57,7 +57,9 @@ def login_browser(
     login_browser_engine,
 ):
     if os.environ.get("FLOWPILOT_BROWSER_TESTS") != "1":
-        pytest.skip("Enable FLOWPILOT_BROWSER_TESTS=1 and install Playwright Chromium")
+        pytest.skip(
+            f"Enable FLOWPILOT_BROWSER_TESTS=1 and install Playwright {login_browser_engine}"
+        )
     from playwright.sync_api import sync_playwright
 
     sockets = [socket.socket(), socket.socket()]
