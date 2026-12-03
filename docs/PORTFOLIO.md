@@ -65,8 +65,10 @@ private work.
 
 ## Security and privacy
 
-- **Authorization on the server.** Every workspace operation is checked against
-  stored membership; a role claimed in a token does not grant access
+- **Authorization on the server.** Access to existing workspace data is
+  checked against stored membership, which only workspace creation or an
+  accepted invitation can establish; a role claimed in a token does not grant
+  access
   ([0007](implementation/0007-verified-workspace-api.md),
   [0008](implementation/0008-workspace-onboarding.md), decision 0015).
 - **Sessions and CSRF.** Browser credentials are opaque and revocable, carry
@@ -79,12 +81,14 @@ private work.
   version the author reviewed ([0030](implementation/0030-workspace-sharing.md)).
 - **Abuse limits.** Anonymous sign-in starts are capped per hour
   ([0056](implementation/0056-bounded-sign-in-starts.md)). Request bodies are
-  limited per route and refused with 413 before they are read; a live Railway
+  limited per route: a declared oversize body is refused with 413 before it is
+  read, and a streamed one is cut off with 413 when it crosses the limit; a live Railway
   check on 2026-12-01 returned 413 for both declared and chunked 70 KB bodies
   ([0069](implementation/0069-request-body-limits.md), [tracker](STATUS.md)).
 - **Data lifecycle.** People can export their data, leave a workspace, and
-  delete a sole-member workspace. Sign-in attempts are deleted 7 days after
-  they expire, and browser sessions 30 days after they end
+  delete a sole-member workspace. Sign-in attempts become eligible for
+  deletion 7 days after they expire, and browser sessions 30 days after they
+  end; a batched cleanup then purges them
   ([0062a](implementation/0062a-export-and-leave.md),
   [0062b](implementation/0062b-delete-workspace.md),
   [0063](implementation/0063-sign-in-retention.md)).

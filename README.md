@@ -6,7 +6,8 @@ request or note into a task only after a person accepts it. It is a Python
 (FastAPI) and PostgreSQL app with a dependency-free JavaScript front end, built
 as a portfolio project and deployed on Railway with Auth0 sign-in. The longer-term
 [product direction](docs/PRODUCT.md) is to bring permitted email, chat, and
-calendar signals into the same view; no provider integration exists yet.
+calendar signals into the same view; no email, chat, or calendar integration
+exists yet.
 
 ## Status
 
@@ -99,8 +100,9 @@ mode, before later features).
 
 ## Security and privacy
 
-- Every workspace operation is authorized on the server from stored
-  membership; a role claimed in a token or request grants nothing by itself
+- Access to existing workspace data is authorized on the server from stored
+  membership, which only workspace creation or an accepted invitation can
+  establish; a role claimed in a token or request grants nothing by itself
   ([0007](docs/implementation/0007-verified-workspace-api.md),
   [0008](docs/implementation/0008-workspace-onboarding.md)).
 - Revocable sessions with CSRF checks, lasting at most a configured number of
@@ -111,7 +113,8 @@ mode, before later features).
   [0018](docs/implementation/0018-manual-task-editing.md)).
 - Anonymous sign-in starts are capped per hour
   ([0056](docs/implementation/0056-bounded-sign-in-starts.md)), and request
-  bodies are limited per route, answered with 413 before they are read
+  bodies are limited per route: a declared oversize body gets 413 before it is
+  read, and a streamed one is cut off with 413 when it crosses the limit
   ([0069](docs/implementation/0069-request-body-limits.md)).
 - AI output is checked against the pasted text, needs a person's acceptance,
   and is capped per person per day and by a monthly budget
