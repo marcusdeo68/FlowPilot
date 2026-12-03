@@ -6,6 +6,24 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0073 rewrites the [README](../README.md) top section and the
+  [portfolio summary](PORTFOLIO.md) for reviewers. Docs only; no note, because
+  no behavior changes. The README now opens with the pitch, status, the 0049
+  Today screenshot, features, architecture, security, testing, limitations,
+  and a documentation map; the old list is relabelled "Legacy loopback
+  dashboard (early prototype, local only)", because its "SQLite" and "No
+  authentication" bullets read as describing the signed-in workspace. The
+  portfolio no longer says model inference is future work (0068 shipped) and
+  cites a note, decision, test, or workflow for each claim. Counts are taken
+  from this revision: 20 migrations, 54 test modules, 73 numbered notes, 37
+  decisions, and 63 tracked issues (57 resolved, 6 open); the test total is
+  the 1,079 recorded at the `e0e6d50` (0072) audit. Limitations list no email, chat,
+  or calendar integration, no live AI evaluation, undelivered invitations, no backups,
+  the unstarted friend pilot, FP-009, FP-061, and FP-044. The README's
+  **Verify changes** list gains `workspace-data.js`, which CI already checks;
+  everything from **Run locally** down is otherwise unchanged. A one-off
+  link and anchor check over both files passed.
+
 - [0072](implementation/0072-dark-mode.md) makes the workspace follow the
   device's dark mode (decision 0037). Every color in `workspace.css` is now a
   `--fp-*` token: `:root` keeps the previous light values exactly, and one
@@ -20,7 +38,13 @@ verification for each revision. Update this file when an item's state changes.
   phone and axe suites with new `360-dark` cases (all views, week, AI panel,
   checklist, feedback), the sign-in browser suite (unedited), Ruff, the
   format check, Pyright 1.1.407, and `node --check` passed locally.
-  Independent audit pending. Sign-in interstitials and the legacy dashboard
+  The independent audit (Codex) of `e0e6d50` signed off: 1,079 passed, 0
+  skipped (545 ordinary, 378 PostgreSQL, 156 browser), CI green. Light
+  captures at 360 and 1280 px were identical to the base. Its one low finding,
+  that the literal check missed named colors such as `rebeccapurple`, was fixed
+  in `14904bd` with a property-aware check and a regression test; the final
+  rebased head `bd24bb2` passed CI (run 47052445822). Merged as
+  `e8a5f14` (#76) and live. Sign-in interstitials and the legacy dashboard
   stay light; forced-colors mode is untested.
 
 - 0071 refreshes dependencies, replacing open Dependabot PRs #2, #3, #18,

@@ -1,14 +1,175 @@
 # FlowPilot
 
-**From conversation to completion.** FlowPilot is a unified work coordination hub for bringing permitted signals from email, chat, notes, and calendars into a shared view of tasks, commitments, events, and approved follow-up actions.
+**From conversation to completion.** FlowPilot is a shared workspace for tasks,
+projects, events, private notes, and reminders. Its review inbox turns a pasted
+request or note into a task only after a person accepts it. It is a Python
+(FastAPI) and PostgreSQL app with a dependency-free JavaScript front end, built
+as a portfolio project and deployed on Railway with Auth0 sign-in. The longer-term
+[product direction](docs/PRODUCT.md) is to bring permitted email, chat, and
+calendar signals into the same view; no email, chat, or calendar integration
+exists yet.
 
-The signed-in PostgreSQL workspace supports manual inbox review, tasks, projects, private notes, events, reminders, and work sharing. You can exercise these workflows with synthetic accounts. The Railway pilot signs in through Auth0 ([0057](docs/implementation/0057-auth0-pilot-identity.md)). Live provider integrations remain planned. Pilot participants: see the [pilot guide](docs/PILOT_GUIDE.md). Owner: see the [launch checklist](docs/PILOT_CHECKLIST.md).
+## Status
 
-[See a workshop request become a private task in three screenshots.](docs/implementation/0049-workspace-demo.md)
+- **Invite-only portfolio pilot.** The Railway deployment signs in through
+  Auth0, and two synthetic test accounts could not see each other's work in a
+  live check ([0057](docs/implementation/0057-auth0-pilot-identity.md)). The
+  friend pilot has not started; the [launch checklist](docs/PILOT_CHECKLIST.md)
+  still has open items. Participants: see the [pilot guide](docs/PILOT_GUIDE.md).
+- **Synthetic or low-stakes data only.** No email, chat, or calendar account is
+  connected.
+- **Evidence:** the [portfolio summary](docs/PORTFOLIO.md) cites a note, test,
+  or workflow for each claim, and the [tracker](docs/STATUS.md) records each
+  increment, its verification, and every known issue.
 
-## Legacy loopback dashboard
+![Today view with synthetic data: an agenda task, a planning session, and a pending room request.](docs/demo/today.png)
 
-- Same-origin local dashboard served at `/` for Today, inbox, tasks, schedule, and review/send workflow previews.
+The Today view with synthetic data, captured in Chromium for the
+[three-screen walkthrough](docs/implementation/0049-workspace-demo.md) (light
+mode, before later features).
+
+## Features
+
+- **Tasks** with status, priority, due dates, and projects
+  ([0018](docs/implementation/0018-manual-task-editing.md),
+  [0019](docs/implementation/0019-task-lifecycle-and-due-view.md),
+  [0039](docs/implementation/0039-task-priority.md),
+  [0038](docs/implementation/0038-workspace-projects.md)); checklists and
+  repeating tasks ([0064a](docs/implementation/0064a-task-checklists.md),
+  [0064b](docs/implementation/0064b-recurring-tasks.md)); reopen or undo a
+  completion ([0066](docs/implementation/0066-reopen-finished-tasks.md)).
+- **Events and schedule**, including a week agenda
+  ([0025](docs/implementation/0025-manual-workspace-events.md),
+  [0041](docs/implementation/0041-workspace-schedule.md),
+  [0067](docs/implementation/0067-week-agenda.md)).
+- **Private notes** ([0024](docs/implementation/0024-private-sticky-notes.md)).
+- **Private inbox review:** a pasted request or a note becomes a pending
+  suggestion, and accepting it creates a task that keeps its source as evidence
+  ([0020](docs/implementation/0020-signed-in-private-inbox.md),
+  [0053](docs/implementation/0053-task-source-evidence.md),
+  [0055](docs/implementation/0055-review-private-note-as-task.md)).
+- **Optional AI task suggestions, off by default:** when the operator enables
+  it and a person opts in, Anthropic's Claude suggests tasks from pasted text
+  into the same review inbox; nothing becomes a task until accepted
+  ([0068](docs/implementation/0068-ai-task-suggestions.md),
+  [evaluation](docs/evals/task-suggestions.md)).
+- **Sharing:** recipient-consented invitations, owner/member/observer roles, and
+  author-reviewed, version-bound sharing of tasks and events
+  ([0028](docs/implementation/0028-workspace-access.md),
+  [0029](docs/implementation/0029-workspace-invitations.md),
+  [0030](docs/implementation/0030-workspace-sharing.md)).
+- **Find work:** title search, status filters (including Unfinished), and sort
+  by due date or priority
+  ([0036](docs/implementation/0036-work-title-search.md),
+  [0037](docs/implementation/0037-task-status-filter.md),
+  [0070](docs/implementation/0070-tidy-work-items.md)).
+- **In-app reminders** ([0026](docs/implementation/0026-in-app-reminders.md),
+  [0027](docs/implementation/0027-reminder-settings.md),
+  [0051](docs/implementation/0051-individual-reminders.md)) and in-app
+  feedback ([0065](docs/implementation/0065-pilot-feedback.md)).
+- **Your data:** download an export, leave a workspace, delete a sole-member
+  workspace, and time-limited sign-in records
+  ([0062a](docs/implementation/0062a-export-and-leave.md),
+  [0062b](docs/implementation/0062b-delete-workspace.md),
+  [0063](docs/implementation/0063-sign-in-retention.md)).
+- **Phone layout** at 360 and 414 px
+  ([0061](docs/implementation/0061-mobile-layout-and-accessibility-baseline.md))
+  and **dark mode** that follows the device
+  ([0072](docs/implementation/0072-dark-mode.md)).
+
+## Architecture
+
+- **Server:** a Python modular monolith on FastAPI, with SQLAlchemy and
+  Alembic migrations on PostgreSQL (17 in CI and Compose)
+  ([0005](docs/implementation/0005-postgres-work-storage.md),
+  [architecture](docs/ARCHITECTURE.md)).
+- **Browser:** same-origin HTML, CSS, and dependency-free JavaScript
+  ([0017](docs/implementation/0017-workspace-screen.md)), served under a strict
+  Content Security Policy with `script-src 'self'`
+  ([`workspace_ui.py`](services/api/src/flowpilot_api/workspace_ui.py)).
+- **Sign-in:** OAuth authorization code with PKCE, live against Auth0, then an
+  opaque server-side browser session
+  ([0016](docs/implementation/0016-browser-login.md),
+  [0012](docs/implementation/0012-browser-sessions.md),
+  [0057](docs/implementation/0057-auth0-pilot-identity.md)).
+- **Hosting:** a non-root Docker image on Railway
+  ([0031](docs/implementation/0031-hosted-workspace.md),
+  [0032](docs/implementation/0032-railway-pilot.md)).
+- **AI (optional):** the official `anthropic` SDK with one forced tool, behind
+  the existing review step ([0068](docs/implementation/0068-ai-task-suggestions.md)).
+
+## Security and privacy
+
+- Access to existing workspace data is authorized on the server from stored
+  membership; a role claimed in a token or request grants nothing by itself
+  ([0007](docs/implementation/0007-verified-workspace-api.md),
+  [0008](docs/implementation/0008-workspace-onboarding.md)).
+- Revocable sessions with CSRF checks, lasting at most a configured number of
+  hours ([0012](docs/implementation/0012-browser-sessions.md),
+  [0059](docs/implementation/0059-all-day-sign-in.md)).
+- Append-only audit events and version checks that reject stale edits
+  ([0005](docs/implementation/0005-postgres-work-storage.md),
+  [0018](docs/implementation/0018-manual-task-editing.md)).
+- Anonymous sign-in starts are capped per hour
+  ([0056](docs/implementation/0056-bounded-sign-in-starts.md)), and request
+  bodies are limited per route: a declared oversize body gets 413 before it is
+  read, and a streamed one is cut off with 413 when it crosses the limit
+  ([0069](docs/implementation/0069-request-body-limits.md)).
+- AI output is checked against the pasted text, needs a person's acceptance,
+  and is capped per person per day and by a monthly budget
+  ([0068](docs/implementation/0068-ai-task-suggestions.md)).
+- See [security boundaries](docs/SECURITY.md) for the threat model and open gaps.
+
+## Testing
+
+- GitHub Actions runs Ruff, the format check, Pyright 1.1.407, pytest, the
+  package build, and JavaScript syntax checks on Windows and Linux with Python
+  3.11 and 3.12. Separate jobs run the PostgreSQL 17 integration tests, the
+  Playwright Chromium workflows, and a hosted container-image rehearsal
+  ([workflow](.github/workflows/ci.yml)).
+- 1,079 tests passed in the independent audit of `e0e6d50`
+  ([tracker](docs/STATUS.md)). The suites cover unit and HTTP behavior, real
+  PostgreSQL, and Playwright Chromium workflows, including phone widths and an
+  axe-core 4.14.1 scan per view
+  ([0061](docs/implementation/0061-mobile-layout-and-accessibility-baseline.md)).
+  The scan is an automated baseline, not a WCAG conformance claim.
+- The AI evaluation harness has 33 synthetic cases; the recorded-reply run
+  passes 33 of 33. No live model run has been recorded
+  ([evaluation](docs/evals/task-suggestions.md)).
+- Each change gets an independent audit before merge. The
+  [tracker](docs/STATUS.md) lists defects by stable ID.
+
+## Limitations
+
+- No email, chat, or calendar integration; invitations are not delivered by
+  email.
+- The AI feature has no live evaluation yet.
+- The pilot database has no backups
+  ([checklist](docs/PILOT_CHECKLIST.md)).
+- Browser coverage is Chromium only, with no manual screen-reader pass (FP-009).
+- Per-user write rate limits are an accepted gap for the invite-only pilot
+  (FP-061).
+- The app sleeps when idle; a cold check took about 5 seconds (FP-044).
+
+## Documentation map
+
+- [Product](docs/PRODUCT.md), [roadmap](docs/ROADMAP.md), and
+  [decisions](docs/DECISIONS.md)
+- [Architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), and
+  [API contracts](docs/API_CONTRACTS.md)
+- [Implementation notes](docs/implementation/) and
+  [learning exercises](docs/LEARNING.md)
+- [Tracker](docs/STATUS.md) and [portfolio summary](docs/PORTFOLIO.md)
+- [Pilot guide](docs/PILOT_GUIDE.md) and
+  [launch checklist](docs/PILOT_CHECKLIST.md)
+
+## Legacy loopback dashboard (early prototype, local only)
+
+The first prototype is separate from the signed-in workspace above. It runs
+only on your own machine at `/`, has no sign-in, and stores sample records in
+SQLite.
+
+- Same-origin local dashboard for Today, inbox, tasks, schedule, and review/send workflow previews.
 - Dashboard task capture and lifecycle changes use the existing local API; the task view distinguishes loading, empty, failed, and saved results. Inbox, schedule, and draft previews remain labeled samples.
 - FastAPI service with separate liveness and database-readiness endpoints.
 - SQLite-backed commitment records for local development.
@@ -84,6 +245,7 @@ node --check services/api/src/flowpilot_api/web/workspace-checklist.js
 node --check services/api/src/flowpilot_api/web/workspace-feedback.js
 node --check services/api/src/flowpilot_api/web/workspace-week.js
 node --check services/api/src/flowpilot_api/web/workspace-ai.js
+node --check services/api/src/flowpilot_api/web/workspace-data.js
 ```
 
 GitHub Actions runs these checks on Windows and Linux with Python 3.11 and 3.12.
