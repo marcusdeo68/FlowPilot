@@ -25,7 +25,12 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
     # Default to the database provided by compose.test.yaml; a runner that set
     # its own *_test database (CI, or a parallel local runner, see 0013) keeps
     # it. The pg fixture migrates and removes a unique schema for each run.
-    if not os.environ.get("FLOWPILOT_TEST_DATABASE_URL"):
+    configured = os.environ.get("FLOWPILOT_TEST_DATABASE_URL")
+    if configured is not None and not configured.strip():
+        pytest.fail(
+            "FLOWPILOT_TEST_DATABASE_URL is set but empty; unset it or name a *_test database"
+        )
+    if configured is None:
         monkeypatch.setenv(
             "FLOWPILOT_TEST_DATABASE_URL",
             "postgresql+psycopg://flowpilot:synthetic-test-only@127.0.0.1:5433/flowpilot_test"
