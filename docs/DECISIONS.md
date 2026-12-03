@@ -11,8 +11,9 @@ row of two window starts and two counts per principal, and one
 refuses each request, so parallel requests never pass the limit and a route's
 rollback cannot undo the count. Counting runs after authentication, CSRF and
 scope checks, so anonymous and cross-site callers create no rows. A refusal
-answers 429 with `Retry-After` and changes only the refusing window's count,
-capped at its limit plus one. If the statement fails, the write is refused
+answers 429 with `Retry-After` and leaves the stored row unchanged (the
+upsert's `WHERE` clause skips the update). Windows are fixed 60- and
+86,400-second spans, independent of the session time zone. If the statement fails, the write is refused
 with 503 (fail closed). Rows hold no content, are not exported, and are
 purged two days after their day window started; the downgrade drops the
 table because the rows are disposable. Rejected: an in-memory counter (resets

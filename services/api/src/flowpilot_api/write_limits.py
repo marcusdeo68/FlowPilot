@@ -5,9 +5,11 @@ principal: one minute and one day. The count lives in PostgreSQL, so it
 survives restarts and sleeping replicas, and one atomic upsert decides each
 request, so parallel requests can never be admitted past the limit.
 
-A refused request consumes no quota and never moves a window: the window that
-refused it is stored at its limit plus one, and every other value stays as it
-was. Rows hold counts and times only, never content.
+A refused request changes nothing: the upsert's WHERE clause skips the update,
+so counts and window starts stay exactly as stored, and the refusal and its
+Retry-After are read from those stored windows. Windows have fixed lengths
+(60 and 86,400 seconds), independent of the session time zone. Rows hold
+counts and times only, never content.
 """
 
 import math
@@ -15,7 +17,7 @@ import os
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -81,45 +83,44 @@ class WriteWindows:
     now: datetime
 
 
-def admitted(row: WriteWindows, limits: WriteLimits) -> bool:
-    return row.minute_writes <= limits.per_minute and row.day_writes <= limits.per_day
-
-
 def retry_after(row: WriteWindows, limits: WriteLimits) -> int:
-    """Whole seconds until every exceeded window has ended, from 1 to 86400."""
+    """Whole seconds until every full, unexpired window has ended, from 1 to 86400."""
     waits = [
         (start + length - row.now).total_seconds()
         for start, length, count, limit in (
             (row.minute_start, MINUTE, row.minute_writes, limits.per_minute),
             (row.day_start, DAY, row.day_writes, limits.per_day),
         )
-        if count > limit
+        if count >= limit and start + length > row.now
     ]
     return min(86400, max(1, math.ceil(max(waits, default=1))))
 
 
 _NOW = "COALESCE(CAST(:now AS timestamptz), statement_timestamp())"
 # In ON CONFLICT DO UPDATE, `w` is the stored row and EXCLUDED carries this
-# statement's time in both start columns.
-_MINUTE_ENDED = "w.minute_start <= EXCLUDED.minute_start - interval '1 minute'"
-_DAY_ENDED = "w.day_start <= EXCLUDED.day_start - interval '1 day'"
-_MINUTE = f"(CASE WHEN {_MINUTE_ENDED} THEN 1 ELSE w.minute_writes + 1 END)"
-_DAY = f"(CASE WHEN {_DAY_ENDED} THEN 1 ELSE w.day_writes + 1 END)"
-_ADMIT = f"({_MINUTE} <= :per_minute AND {_DAY} <= :per_day)"
+# statement's time in both start columns. Fixed second counts keep a "day"
+# 86,400 seconds long even where the session time zone observes DST.
+_MINUTE_ENDED = "w.minute_start <= EXCLUDED.minute_start - interval '60 seconds'"
+_DAY_ENDED = "w.day_start <= EXCLUDED.day_start - interval '86400 seconds'"
 _ADMIT_SQL = text(f"""
     INSERT INTO write_rate_limits AS w
         (issuer, subject, minute_start, minute_writes, day_start, day_writes)
     VALUES (:issuer, :subject, {_NOW}, 1, {_NOW}, 1)
     ON CONFLICT (issuer, subject) DO UPDATE SET
-        minute_start = CASE WHEN {_ADMIT} AND {_MINUTE_ENDED}
+        minute_start = CASE WHEN {_MINUTE_ENDED}
             THEN EXCLUDED.minute_start ELSE w.minute_start END,
-        minute_writes = CASE WHEN {_ADMIT} THEN {_MINUTE}
-            WHEN {_MINUTE} > :per_minute THEN :per_minute + 1 ELSE w.minute_writes END,
-        day_start = CASE WHEN {_ADMIT} AND {_DAY_ENDED}
-            THEN EXCLUDED.day_start ELSE w.day_start END,
-        day_writes = CASE WHEN {_ADMIT} THEN {_DAY}
-            WHEN {_DAY} > :per_day THEN :per_day + 1 ELSE w.day_writes END
-    RETURNING w.minute_start, w.minute_writes, w.day_start, w.day_writes, {_NOW} AS now
+        minute_writes = CASE WHEN {_MINUTE_ENDED} THEN 1 ELSE w.minute_writes + 1 END,
+        day_start = CASE WHEN {_DAY_ENDED} THEN EXCLUDED.day_start ELSE w.day_start END,
+        day_writes = CASE WHEN {_DAY_ENDED} THEN 1 ELSE w.day_writes + 1 END
+    WHERE ({_MINUTE_ENDED} OR w.minute_writes < :per_minute)
+        AND ({_DAY_ENDED} OR w.day_writes < :per_day)
+    RETURNING 1
+""")
+# Read only after a refusal, in the same transaction: the stored windows
+# decide how long to wait.
+_REFUSED_SQL = text(f"""
+    SELECT minute_start, minute_writes, day_start, day_writes, {_NOW} AS now
+    FROM write_rate_limits WHERE issuer = :issuer AND subject = :subject
 """)
 
 
@@ -147,10 +148,21 @@ class WriteLimiter:
         try:
             # Its own short transaction, committed before the route runs, so a
             # route's rollback cannot undo the count and no lock is held long.
+            # The upsert locks the row, so concurrent requests see each
+            # other's counts; a skipped update (no row returned) is a refusal.
             with self.engine.begin() as connection:
-                row = WriteWindows(**connection.execute(_ADMIT_SQL, parameters).mappings().one())
+                if connection.execute(_ADMIT_SQL, parameters).first() is not None:
+                    return
+                stored = connection.execute(_REFUSED_SQL, parameters).mappings().one()
         except SQLAlchemyError as exc:
             # The engine hides parameters; nothing about the request is logged.
             raise WriteLimitUnavailable from exc
-        if not admitted(row, self.limits):
-            raise WriteRateLimited(retry_after(row, self.limits))
+        # Absolute UTC instants, whatever the session time zone.
+        row = WriteWindows(
+            minute_start=stored["minute_start"].astimezone(UTC),
+            minute_writes=stored["minute_writes"],
+            day_start=stored["day_start"].astimezone(UTC),
+            day_writes=stored["day_writes"],
+            now=stored["now"].astimezone(UTC),
+        )
+        raise WriteRateLimited(retry_after(row, self.limits))

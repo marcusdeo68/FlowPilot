@@ -23,11 +23,18 @@ verification for each revision. Update this file when an item's state changes.
   than FlowPilot allows" line; feedback and AI keep their own cap messages and
   the task editor re-enables Save after a 429. The only existing test edit is
   the schema head literal in `test_feedback.py`. Builder: the new
-  `test_write_limits.py` (34 passed) and `test_write_limits_browser.py`
+  `test_write_limits.py` (34 passed, 36 after the audit fix below) and `test_write_limits_browser.py`
   (3 passed), Ruff, the format check, Pyright 1.1.407, `node --check` and a
   link check passed locally. The wider affected-suite run and the hosted image
   rehearsal were stopped by host memory pressure and are left to CI and the
-  independent audit. Open: independent audit.
+  independent audit. The Codex audit of `38ecbdd` withheld sign-off with a
+  medium finding: refusals stored limit + 1, which could overwrite admitted
+  counts if limits were lowered mid-window, and `interval '1 day'` changes
+  length across DST in a non-UTC session. Fixed: a conditional upsert (`WHERE`
+  skips the update on refusal, and a same-transaction read computes
+  `Retry-After`), fixed 60 s and 86,400 s windows, and UTC-normalized
+  timestamps, with two new tests. The DST test fails against the old SQL.
+  Open: re-audit.
 
 - [0074](implementation/0074-sqlalchemy-upgrade.md) upgrades the locked
   SQLAlchemy dependency from 2.0.57 to 2.1.9, following Dependabot #40.

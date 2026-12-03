@@ -20,7 +20,7 @@ from flowpilot_api.write_limits import (
     WriteWindows,
     retry_after,
 )
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 
 ISSUER = "https://identity.example"
 ORIGIN = "http://127.0.0.1"
@@ -89,17 +89,17 @@ def windows(minute_at, minute_writes, day_at, day_writes, now):
 def test_retry_after_waits_for_every_exceeded_window():
     limits = WriteLimits(per_minute=3, per_day=10)
     # Only the minute window is exceeded: 23 seconds remain of it.
-    assert retry_after(windows(T0, 4, T0, 4, T0 + timedelta(seconds=37)), limits) == 23
+    assert retry_after(windows(T0, 3, T0, 4, T0 + timedelta(seconds=37)), limits) == 23
     # Fractions round up so a client never retries early.
-    assert retry_after(windows(T0, 4, T0, 4, T0 + timedelta(seconds=59.5)), limits) == 1
+    assert retry_after(windows(T0, 3, T0, 4, T0 + timedelta(seconds=59.5)), limits) == 1
     # Only the day window: the rest of the day.
     later = T0 + timedelta(hours=1)
-    assert retry_after(windows(later, 1, T0, 11, later), limits) == 23 * 3600
+    assert retry_after(windows(later, 1, T0, 10, later), limits) == 23 * 3600
     # Both windows: the later of the two.
-    assert retry_after(windows(later, 4, T0, 11, later), limits) == 23 * 3600
+    assert retry_after(windows(later, 3, T0, 10, later), limits) == 23 * 3600
     # Clamped to 1..86400 even for odd clocks.
-    assert retry_after(windows(T0, 4, T0, 4, T0 + timedelta(minutes=5)), limits) == 1
-    assert retry_after(windows(T0, 1, T0, 11, T0 - timedelta(days=3)), limits) == 86400
+    assert retry_after(windows(T0, 3, T0, 4, T0 + timedelta(minutes=5)), limits) == 1
+    assert retry_after(windows(T0, 1, T0, 10, T0 - timedelta(days=3)), limits) == 86400
 
 
 # PostgreSQL ---------------------------------------------------------------------
@@ -195,7 +195,8 @@ def test_fourth_write_in_a_minute_is_refused_without_running(limited_app):
     assert work_count(engine) == before
     stored = row(engine)
     assert stored is not None
-    assert (stored["minute_writes"], stored["day_writes"]) == (4, 3)
+    # A refusal stores nothing: the counts are still the three admitted writes.
+    assert (stored["minute_writes"], stored["day_writes"]) == (3, 3)
 
 
 @pytest.mark.postgres
@@ -211,12 +212,12 @@ def test_minute_window_rolls_over_and_refusals_do_not_move_it(limited_app):
     now[0] = T0 + timedelta(seconds=30)
     refused = create_task(client, workspace, auth(sign))
     assert (refused.status_code, refused.headers["retry-after"]) == (429, "30")
-    assert row(engine) == {**first, "minute_writes": 4}
+    assert row(engine) == first
 
     now[0] = T0 + timedelta(seconds=59.5)
     refused = create_task(client, workspace, auth(sign))
     assert (refused.status_code, refused.headers["retry-after"]) == (429, "1")
-    assert row(engine) == {**first, "minute_writes": 4}
+    assert row(engine) == first
 
     now[0] = T0 + timedelta(seconds=60)
     assert create_task(client, workspace, auth(sign)).status_code == 201
@@ -245,13 +246,66 @@ def test_daily_limit_refuses_until_the_day_window_ends(setup):
     assert stored is not None
     # The minute window had ended but the request was refused, so it did not move.
     assert stored["minute_start"] == T0 + timedelta(minutes=2)
-    assert (stored["minute_writes"], stored["day_writes"]) == (1, 4)
+    assert (stored["minute_writes"], stored["day_writes"]) == (1, 3)
 
     now[0] = T0 + timedelta(days=1)
     limiter.admit(member)
     stored = row(engine)
     assert stored is not None
     assert (stored["day_start"], stored["day_writes"], stored["minute_writes"]) == (now[0], 1, 1)
+
+
+@pytest.mark.postgres
+def test_a_refusal_preserves_the_row_when_limits_are_lowered(setup):
+    engine = setup[0].engine
+    now = [T0]
+    member = Principal(ISSUER, "member")
+    generous = WriteLimiter(engine, WriteLimits(per_minute=10, per_day=100), lambda: now[0])
+    for seconds in range(5):
+        now[0] = T0 + timedelta(seconds=seconds)
+        generous.admit(member)
+    before = row(engine)
+    assert before is not None and (before["minute_writes"], before["day_writes"]) == (5, 5)
+    # An operator lowers the limits mid-window: the next request is refused,
+    # and the admitted counts and window starts are kept exactly.
+    strict = WriteLimiter(engine, WriteLimits(per_minute=3, per_day=4), lambda: now[0])
+    with pytest.raises(WriteRateLimited) as refused:
+        strict.admit(member)
+    assert row(engine) == before
+    assert refused.value.retry_after == 86400 - 4
+    # Raising them again admits the next write on top of the real counts.
+    generous.admit(member)
+    after = row(engine)
+    assert after is not None and (after["minute_writes"], after["day_writes"]) == (6, 6)
+
+
+@pytest.mark.postgres
+def test_a_day_is_86400_seconds_in_any_session_time_zone(setup):
+    """Across the US spring DST change, interval '1 day' is 23 hours in that zone."""
+    engine = setup[0].engine
+    start = datetime(2030, 3, 9, 12, 0, tzinfo=UTC)  # the day before US DST starts
+    now = [start]
+    member = Principal(ISSUER, "member")
+    limiter = WriteLimiter(engine, WriteLimits(per_minute=1, per_day=1), lambda: now[0])
+
+    # Run the limiter on connections whose session zone observes DST.
+    def los_angeles(dbapi_connection, _record):
+        with dbapi_connection.cursor() as cursor:
+            cursor.execute("SET TIME ZONE 'America/Los_Angeles'")
+
+    event.listen(engine, "connect", los_angeles)
+    try:
+        engine.dispose()
+        limiter.admit(member)
+        now[0] = start + timedelta(hours=23, minutes=30)
+        with pytest.raises(WriteRateLimited) as refused:
+            limiter.admit(member)
+        assert refused.value.retry_after == 30 * 60
+        now[0] = start + timedelta(hours=24)
+        limiter.admit(member)
+    finally:
+        event.remove(engine, "connect", los_angeles)
+        engine.dispose()
 
 
 def race(limiter, principal, attempts):
@@ -286,7 +340,7 @@ def test_parallel_writes_never_pass_the_limit(setup, existing):
     assert race(limiter, Principal(ISSUER, "member"), 12) == 5 - existing
     stored = row(engine)
     assert stored is not None
-    assert (stored["minute_writes"], stored["day_writes"]) == (6, 5)
+    assert (stored["minute_writes"], stored["day_writes"]) == (5, 5)
 
 
 @pytest.mark.postgres
@@ -343,7 +397,7 @@ def test_a_limited_cookie_session_can_still_check_and_end_its_session(limited_ap
     assert COOKIE_NAME in ended.headers["set-cookie"] and "Max-Age=0" in ended.headers["set-cookie"]
     assert count(engine, "SELECT count(*) FROM browser_sessions WHERE revoked_at IS NULL") == 0
     stored = row(engine)
-    assert stored is not None and stored["minute_writes"] == 4
+    assert stored is not None and stored["minute_writes"] == 3
 
 
 @pytest.mark.postgres

@@ -70,9 +70,9 @@ started. Her 121st change, a task edit, reaches the server:
 
 1. The token and CSRF checks pass, and her session has the write scope.
 2. The limiter's upsert finds her row: the minute window started 23 seconds
-   ago and holds 120 changes, so this one would be the 121st. It stores the
-   minute count as 121 (the limit plus one) and leaves both window starts and
-   the day count alone.
+   ago and holds 120 changes, so this one would be the 121st. The upsert's
+   `WHERE` clause skips the update, so the row stays exactly as stored, and
+   the limiter reads the stored windows to work out the wait.
 3. The app answers 429 with `Retry-After: 37` (60 − 23). The edit route never
    runs, so the task is unchanged and no audit event is written.
 4. Ana's browser shows "Wait about 37 seconds". Thirty-seven seconds later her
@@ -116,19 +116,25 @@ The upsert is one statement:
 ```sql
 INSERT INTO write_rate_limits AS w (...) VALUES (:issuer, :subject, now, 1, now, 1)
 ON CONFLICT (issuer, subject) DO UPDATE SET
-  minute_start  = CASE WHEN admit AND minute ended THEN now ELSE w.minute_start END,
-  minute_writes = CASE WHEN admit THEN next minute count
-                       WHEN next minute count > :per_minute THEN :per_minute + 1
-                       ELSE w.minute_writes END,
-  -- day_start and day_writes the same way, with one day
-RETURNING minute_start, minute_writes, day_start, day_writes, now
+  minute_start  = CASE WHEN minute ended THEN now ELSE w.minute_start END,
+  minute_writes = CASE WHEN minute ended THEN 1 ELSE w.minute_writes + 1 END,
+  -- day_start and day_writes the same way
+WHERE (minute ended OR w.minute_writes < :per_minute)
+  AND (day ended OR w.day_writes < :per_day)
+RETURNING 1
 ```
 
-where "next minute count" is 1 if the stored window has ended and the stored
-count plus one otherwise, and "admit" means both next counts are within their
-limits. `now` is `statement_timestamp()`; tests pass a fixed time instead.
-Python admits the request when both returned counts are within the limits;
-otherwise it raises `WriteRateLimited` with the computed wait.
+where "minute ended" means the stored start is at least 60 seconds old and
+"day ended" at least 86,400 seconds old. The lengths are fixed second counts,
+not `interval '1 day'`, which is 23 or 25 hours across a DST change when the
+session time zone observes it. A returned row means admitted. No row means
+the `WHERE` clause refused the update; the stored row is unchanged, and a
+`SELECT` in the same transaction reads its windows to compute `Retry-After`.
+PostgreSQL locks the conflicting row and re-checks the `WHERE` clause against
+its latest version, so concurrent requests still cannot pass the limit.
+`now` is `statement_timestamp()`; tests pass a fixed time instead. On a
+refusal, Python converts the stored times to UTC, takes the later end of the
+full windows, and raises `WriteRateLimited` with that wait.
 
 ## Why it is structured this way
 
@@ -147,10 +153,11 @@ otherwise it raises `WriteRateLimited` with the computed wait.
 - **Its own short transaction.** The upsert commits before the route starts.
   A route that fails and rolls back cannot undo the count, and the row lock is
   held only for one statement, never across a slow route or an AI call.
-- **Refusals cost nothing.** A refused request changes only the refusing
-  window's count, to its limit plus one, so a person who retries while limited
-  does not push the window forward or spend tomorrow's quota. The cap at limit
-  plus one keeps counts bounded however often a script retries.
+- **Refusals cost nothing.** A refused request changes nothing in the row, so
+  a person who retries while limited does not push a window forward or spend
+  quota, and counts never exceed the limits. Lowering the limits mid-window
+  refuses the next request without rewriting the counts already admitted
+  (independent audit, medium finding).
 - **Fixed windows.** Two timestamps and two integers per account, with no
   history table to scan or purge on every request. The trade-off is the
   boundary burst described under Limitations.
@@ -182,7 +189,11 @@ automatically; they are removed when the operator runs the command.
   fourth write at a limit of 3 refused with the exact body, security headers
   and no new work item; minute rollover with an injected clock (refused at
   +30 s with `Retry-After: 30` and +59.5 s with `1`, admitted at +60 s with a
-  count of 1, the row otherwise unchanged by refusals); the daily window;
+  count of 1, the row unchanged by refusals); the daily window; a refusal
+  after the limits are lowered mid-window keeping the admitted counts, and
+  raising them again admitting on top of those counts; a day lasting 86,400
+  seconds when the session time zone is America/Los_Angeles across the spring
+  DST change (this test fails with `interval '1 day'`);
   12-thread races with and without an existing row; per-account isolation;
   reads, searches, `GET` and `DELETE /api/v2/session` while limited; session
   starts counted and refused; 401, 403 (scope, CSRF, Origin), 413 and
