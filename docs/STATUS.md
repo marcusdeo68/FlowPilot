@@ -1,10 +1,24 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-02. This file records implementation evidence, known issues, and
+Updated: 2026-12-03. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0074](implementation/0074-sqlalchemy-upgrade.md) upgrades the locked
+  SQLAlchemy dependency from 2.0.57 to 2.1.9, following Dependabot #40.
+  A targeted lock refresh preserves the other package versions. The
+  PostgreSQL workspace continues to select psycopg 3 explicitly and
+  Alembic's single head remains `0020_ai_usage`. The locked install,
+  package compatibility check, Ruff, formatting, and Pyright 1.1.407
+  passed. The storage, PostgreSQL, login transactions, and retention
+  suites passed 64 tests with real PostgreSQL and zero skips.
+  The independent audit of `7f57880` passed 1,080 tests with real PostgreSQL
+  and Chromium, with zero failures or skips. It verified all 72 SQLAlchemy
+  archive hashes against PyPI and checked the connection URL and pool modes.
+  [Candidate CI](https://github.com/marcusdeo68/FlowPilot/actions/runs/47060906988)
+  passed all seven jobs. The rebase kept the dependency files identical.
 
 - 0076 refreshes the [demo screenshots](implementation/0049-workspace-demo.md)
   from the current UI and adds dark-mode captures. With
