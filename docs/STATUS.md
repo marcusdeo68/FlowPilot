@@ -6,6 +6,16 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0074](implementation/0074-sqlalchemy-upgrade.md) upgrades the locked
+  SQLAlchemy dependency from 2.0.57 to 2.1.9, following Dependabot #40.
+  A targeted lock refresh preserves the other package versions. The
+  PostgreSQL workspace continues to select psycopg 3 explicitly and
+  Alembic's single head remains `0020_ai_usage`. The locked install,
+  package compatibility check, Ruff, formatting, and Pyright 1.1.407
+  passed. The storage, PostgreSQL, login transactions, and retention
+  suites passed 64 tests with real PostgreSQL and zero skips.
+  Independent audit and CI pending.
+
 - 0076 refreshes the [demo screenshots](implementation/0049-workspace-demo.md)
   from the current UI and adds dark-mode captures. With
   `FLOWPILOT_CAPTURE_PREVIEW=1`, `tests/workspace_preview.py` now captures each
