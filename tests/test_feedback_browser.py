@@ -225,7 +225,9 @@ def test_read_only_session_can_read_but_not_send(login_browser, pg):
 
 
 @pytest.mark.parametrize(
-    "login_browser_context", [mobile.MOBILE["360"], mobile.MOBILE["414"]], ids=["360", "414"]
+    "login_browser_context",
+    [mobile.MOBILE["360"], mobile.MOBILE["414"], mobile.MOBILE_DARK],
+    ids=["360", "414", "360-dark"],
 )
 def test_feedback_fits_phones_and_passes_axe(login_browser, login_browser_context):
     page, _, origin, provider, _, _ = login_browser

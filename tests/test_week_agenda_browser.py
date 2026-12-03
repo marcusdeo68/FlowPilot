@@ -426,7 +426,9 @@ def test_week_opens_items_and_reports_truncation(login_browser, login_browser_co
 
 
 @pytest.mark.parametrize(
-    "login_browser_context", [mobile.MOBILE["360"], mobile.MOBILE["414"]], ids=["360", "414"]
+    "login_browser_context",
+    [mobile.MOBILE["360"], mobile.MOBILE["414"], mobile.MOBILE_DARK],
+    ids=["360", "414", "360-dark"],
 )
 def test_week_fits_phones_and_passes_axe(login_browser, login_browser_context):
     from playwright.sync_api import expect

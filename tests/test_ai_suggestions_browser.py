@@ -260,7 +260,9 @@ def test_navigation_is_locked_while_a_request_is_pending(ai_browser):
 
 
 @pytest.mark.parametrize(
-    "login_browser_context", [mobile.MOBILE["360"], mobile.MOBILE["414"]], ids=["360", "414"]
+    "login_browser_context",
+    [mobile.MOBILE["360"], mobile.MOBILE["414"], mobile.MOBILE_DARK],
+    ids=["360", "414", "360-dark"],
 )
 def test_ai_panel_fits_phones_and_passes_axe(ai_browser, login_browser_context):
     from playwright.sync_api import expect

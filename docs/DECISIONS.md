@@ -1,5 +1,19 @@
 # Architecture decisions
 
+## 0037 - The workspace follows the device's color scheme; no toggle
+
+The workspace follows `prefers-color-scheme` with CSS only. Every color in
+`workspace.css` is a `--fp-*` custom property set in `:root` (the previous
+light values, unchanged) and overridden in one
+`@media (prefers-color-scheme: dark)` block. The page declares
+`color-scheme: light dark` in the CSS and a matching meta tag so native
+controls follow. There is no in-app toggle: it would need a stored preference
+and a script that runs before paint, which this pilot does not need. A unit
+test forbids color literals outside the token blocks and checks WCAG AA
+contrast for both schemes (4.5:1 text, 3:1 focus rings and control borders).
+Sign-in interstitials and the legacy dashboard stay light. See
+[0072](implementation/0072-dark-mode.md).
+
 ## 0036 - Sorted work pages use value cursors bound to their sort and filters; Unfinished is an explicit filter
 
 Work items can be sorted by due date or priority on new routes
