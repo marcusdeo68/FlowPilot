@@ -125,7 +125,8 @@ uvicorn
   characters) need 65,296 bytes, just under the 64 KiB ceiling.
 - **Constants, not settings.** The limits follow from the validation rules in
   the code, so they live next to them. There is no new environment variable.
-- **No per-user rate limit yet (FP-061).** Sign-up is closed, so everyone is
+- **No per-user rate limit yet (FP-061, since added by
+  [0077](0077-write-rate-limits.md)).** Sign-up is closed, so everyone is
   invited and can be revoked, and per-object caps already bound storage
   (50 checklist steps, 50 stored feedback messages, 10 sends a day). An
   in-memory counter would reset every time the app wakes from sleep. Revisit
@@ -178,7 +179,8 @@ No existing test was changed. See [STATUS](../STATUS.md) for the suite results.
 
 ## Limitations
 
-- **Per-user write rates** are not limited (FP-061, decision 0034).
+- **Per-user write rates** were not limited here (FP-061, decision 0034);
+  [0077](0077-write-rate-limits.md) adds them (decision 0038).
 - **The legacy loopback API** (`flowpilot_api.main`) is unchanged. It is
   loopback-only with synthetic data.
 - **Headers and slow senders.** Header size and how long a slow client may

@@ -3,15 +3,16 @@
     python -m flowpilot_api.purge_expired
 
 Prints only counts. Sign-in starts also purge a small batch automatically, and
-AI suggestion requests purge AI usage records older than 90 days. The AI line
-is printed only when some were deleted.
+AI suggestion requests purge AI usage records older than 90 days. Write-limit
+counters are deleted 2 days after their day window started. The AI and
+write-limit lines are printed only when some were deleted.
 """
 
 import sys
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from flowpilot_api.retention import purge_ai_usage_all, purge_all
+from flowpilot_api.retention import purge_ai_usage_all, purge_all, purge_write_limits_all
 from flowpilot_api.storage import create_database_engine
 
 
@@ -27,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         totals = purge_all(engine)
         ai_usage = purge_ai_usage_all(engine)
+        write_limits = purge_write_limits_all(engine)
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -41,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     if ai_usage:
         print(f"Deleted {ai_usage} AI usage record(s).")
+    if write_limits:
+        print(f"Deleted {write_limits} write-limit record(s).")
     return 0
 
 

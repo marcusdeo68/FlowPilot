@@ -1,5 +1,28 @@
 # Architecture decisions
 
+## 0038 - Limit each account's writes with one atomic PostgreSQL upsert over fixed minute and day windows
+
+Every request admitted by `write_identity`, and every `POST /api/v2/session`,
+counts one write for the verified principal (issuer and subject): by default
+120 a minute and 2,000 a day, set by `FLOWPILOT_WRITE_LIMIT_PER_MINUTE` and
+`FLOWPILOT_WRITE_LIMIT_PER_DAY`. The count lives in `write_rate_limits`, one
+row of two window starts and two counts per principal, and one
+`INSERT … ON CONFLICT DO UPDATE` in its own committed transaction admits or
+refuses each request, so parallel requests never pass the limit and a route's
+rollback cannot undo the count. Counting runs after authentication, CSRF and
+scope checks, so anonymous and cross-site callers create no rows. A refusal
+answers 429 with `Retry-After` and leaves the stored row unchanged (the
+upsert's `WHERE` clause skips the update). Windows are fixed 60- and
+86,400-second spans, independent of the session time zone. If the statement fails, the write is refused
+with 503 (fail closed). Rows hold no content, are not exported, and are
+purged two days after their day window started; the downgrade drops the
+table because the rows are disposable. Rejected: an in-memory counter (resets
+when the app sleeps, not shared between processes); counting each person's
+rows in the content tables (per table, slow, blind to edits); a global
+advisory lock (serializes every account's writes). Fixed windows allow a
+burst of about twice the minute limit across a boundary. Supersedes the
+deferral in 0034. See [0077](implementation/0077-write-rate-limits.md).
+
 ## 0037 - The workspace follows the device's color scheme; no toggle
 
 The workspace follows `prefers-color-scheme` with CSS only. Every color in
@@ -48,6 +71,8 @@ as duplicating the review, export, and erasure paths. See
 [0068](implementation/0068-ai-task-suggestions.md).
 
 ## 0034 - Bound request bodies per route in our own innermost ASGI middleware; defer per-user write rate limits
+
+The rate-limit deferral below is superseded by 0038; the body limits stand.
 
 Every request body to the workspace API has a per-route limit, set as code
 constants: 64 KiB for task and event writes, 48 KiB for sources, 32 KiB for

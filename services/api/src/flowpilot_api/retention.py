@@ -4,6 +4,7 @@ Retention (owner decision, 2026-11-30): login transactions are deleted 7 days
 after they expire; browser sessions and their audit 30 days after they end.
 The database trigger from migration 0016 refuses to delete anything younger.
 AI suggestion usage records are deleted 90 days after they were created.
+Write-limit counters are deleted 2 days after their day window started.
 """
 
 from sqlalchemy import Connection, Engine, text
@@ -77,6 +78,42 @@ def purge_ai_usage_all(engine: Engine, *, batch: int = 1000) -> int:
     while True:
         with engine.begin() as connection:
             deleted = purge_ai_usage(connection, batch=batch)
+        total += deleted
+        if not deleted:
+            return total
+
+
+_OLD_WRITE_LIMITS = """SELECT issuer, subject FROM write_rate_limits
+    WHERE day_start < statement_timestamp() - interval '2 days'
+    ORDER BY day_start LIMIT :batch"""
+
+
+def purge_write_limits(connection: Connection, *, batch: int = BATCH) -> int:
+    """Delete up to ``batch`` write-limit counters whose day window started over 2 days ago.
+
+    Such a row no longer limits anything; the next write starts fresh windows
+    (decision 0038). A row written again since the select keeps its new windows.
+    """
+    if not 1 <= batch <= 10_000:
+        raise ValueError("Batch must be between 1 and 10000")
+    keys = connection.execute(text(_OLD_WRITE_LIMITS), {"batch": batch}).all()
+    if not keys:
+        return 0
+    return connection.execute(
+        text("""DELETE FROM write_rate_limits
+            WHERE (issuer, subject) IN (
+                SELECT * FROM unnest(CAST(:issuers AS text[]), CAST(:subjects AS text[])))
+            AND day_start < statement_timestamp() - interval '2 days'"""),
+        {"issuers": [key.issuer for key in keys], "subjects": [key.subject for key in keys]},
+    ).rowcount
+
+
+def purge_write_limits_all(engine: Engine, *, batch: int = 1000) -> int:
+    """Operator helper: purge write-limit counters in batches until none is stale."""
+    total = 0
+    while True:
+        with engine.begin() as connection:
+            deleted = purge_write_limits(connection, batch=batch)
         total += deleted
         if not deleted:
             return total

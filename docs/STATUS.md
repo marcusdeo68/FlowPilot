@@ -6,6 +6,41 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0077](implementation/0077-write-rate-limits.md) limits how fast each
+  account can make changes (decision 0038) and resolves FP-061. Every request
+  admitted by `write_identity`, and every `POST /api/v2/session`, counts one
+  write for the verified issuer and subject against a one-minute and a one-day
+  window (defaults 120 and 2,000; optional `FLOWPILOT_WRITE_LIMIT_PER_MINUTE`
+  10 to 10,000 and `FLOWPILOT_WRITE_LIMIT_PER_DAY` 100 to 1,000,000, checked at
+  startup). Migration `0021_write_limits` adds `write_rate_limits` (counts and
+  window starts only, no foreign key, not exported); one
+  `INSERT … ON CONFLICT DO UPDATE` in its own committed transaction admits or
+  refuses each write, so parallel requests cannot pass the limit. A refusal is
+  429 with `Retry-After` before the route runs and consumes no quota; a
+  limiter failure is 503 (fail closed). Reads, searches, sign-out and sign-in
+  are not counted. `purge_expired` deletes counters 2 days after their day
+  window started. The browser shows a general "You're making changes faster
+  than FlowPilot allows" line; feedback and AI keep their own cap messages and
+  the task editor re-enables Save after a 429. The only existing test edit is
+  the schema head literal in `test_feedback.py`. Builder: the new
+  `test_write_limits.py` (34 passed, 36 after the audit fix below) and `test_write_limits_browser.py`
+  (3 passed), Ruff, the format check, Pyright 1.1.407, `node --check` and a
+  link check passed locally. The wider affected-suite run and the hosted image
+  rehearsal were stopped by host memory pressure and are left to CI and the
+  independent audit. The Codex audit of `38ecbdd` withheld sign-off with a
+  medium finding: refusals stored limit + 1, which could overwrite admitted
+  counts if limits were lowered mid-window, and `interval '1 day'` changes
+  length across DST in a non-UTC session. Fixed: a conditional upsert (`WHERE`
+  skips the update on refusal, and a same-transaction read computes
+  `Retry-After`), fixed 60 s and 86,400 s windows, and UTC-normalized
+  timestamps, with two new tests. The DST test fails against the old SQL.
+  The re-audit of `564fcf3` signed off (1,119 passed, 0 skipped, CI green)
+  with one low: the browser notice cleared on the read-only title search but
+  not after a successful feedback send or AI request. It now clears only on a
+  successful counted change; two new browser tests cover both. After rebasing
+  onto SQLAlchemy 2.1.9, the limit suites (41) and the feedback and AI browser
+  suites (18) passed.
+
 - [0074](implementation/0074-sqlalchemy-upgrade.md) upgrades the locked
   SQLAlchemy dependency from 2.0.57 to 2.1.9, following Dependabot #40.
   A targeted lock refresh preserves the other package versions. The
@@ -179,7 +214,8 @@ verification for each revision. Update this file when an item's state changes.
   large"}` with `Connection: close` and the security headers, never echoes
   input, and comes before authentication but after the ingress and host
   checks. No migration, dependency, setting, or Dockerfile change. This
-  narrows FP-010; per-user write rate limits are the accepted gap FP-061.
+  narrows FP-010; per-user write rate limits are the accepted gap FP-061
+  (resolved later by [0077](implementation/0077-write-rate-limits.md)).
   Builder: `tests/test_request_limits.py` (56 passed, including real uvicorn
   h11 and httptools servers and PostgreSQL worst-case bodies), the login,
   hosted, feedback, notes, event, and task-detail suites, the sign-in Chromium
@@ -769,7 +805,6 @@ verification for each revision. Update this file when an item's state changes.
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Sign-in starts are capped (0056), and request bodies are bounded per route before they are read ([0069](implementation/0069-request-body-limits.md): `tests/test_request_limits.py`, including real-server and hosted image checks). Invitation delivery and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Cold public checks 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Still verify first signed-in request latency and a week of combined app and database usage. |
-| FP-061 | Per-user write rate limits / accepted gap | Apart from sign-in starts (0056) and feedback sends (0065), a signed-in member can send writes as fast as the server answers; [0069](implementation/0069-request-body-limits.md) bounds only each request's size. Impact: one invited account could fill storage or slow the shared app. Mitigation: sign-up is closed, so every user is invited and can be revoked (`revoke_sessions`, Auth0 block); per-object caps bound storage (50 checklist steps per task, 50 stored feedback messages); an in-memory counter would reset whenever the app wakes from sleep (decision 0034). | Revisit before opening sign-up, adding any metered endpoint, admitting users beyond the invited group, or after observed abuse. Close with a durable per-user limit and tests for its window, concurrency, and `Retry-After`. |
 | FP-063 | Concurrent runs sharing one test database / documented limitation | The sign-in timeout test holds `_START_LOCK` for about 5 s. A concurrent retention test can fail when it tries to acquire the same lock in another schema, and another suite's sign-in start can raise `LoginStorageUnavailable` if it exceeds the 5 s lock timeout. The AI reservation lock test also holds the database-wide `_RESERVE_LOCK`, which can cause a concurrent AI request in another schema to return 503. | Run one suite at a time per database. For parallel verification, follow the [separate database setup](implementation/0013-local-postgres-tests.md#run-tests-in-parallel). Test-only lock keys scoped to each schema are a possible future approach. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
@@ -782,6 +817,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 | ID | Resolution | Evidence |
 | --- | --- | --- |
 | FP-064 | The explicitly selected preview `tests/workspace_preview.py` failed at setup with `fixture 'login_browser_provider_logout' not found`, because `login_browser` gained the `login_browser_provider_logout` (0058) and `login_browser_context` (0061) fixtures and the preview, outside normal test discovery and CI, never imported them. The interactive preview (0040) and demo capture (0049) could not run. It now imports both fixtures, as the other browser suites do. | Found by 0076: the capture run failed with that error on `824fc9a` and passes with the imports, both with and without `FLOWPILOT_CAPTURE_PREVIEW=1`. |
+| FP-061 | Per-user write rate limits were an accepted gap: apart from sign-in starts (0056), feedback sends (0065) and AI requests (0068), a signed-in account could send writes as fast as the server answered, and an in-memory counter would have reset whenever the app woke (decision 0034). [0077](implementation/0077-write-rate-limits.md) adds a durable limit (decision 0038): each request admitted by `write_identity`, and each `POST /api/v2/session`, counts against a one-minute and a one-day window per verified principal (defaults 120 and 2,000, `FLOWPILOT_WRITE_LIMIT_PER_MINUTE` and `FLOWPILOT_WRITE_LIMIT_PER_DAY`), stored in `write_rate_limits` and decided by one atomic upsert in its own transaction. A refusal is 429 with `Retry-After` before the route runs; a limiter failure is 503. | `tests/test_write_limits.py`: the window, rollover and daily tests (exact `Retry-After` with an injected clock), 12-thread races at a limit of 5 with and without an existing row admitting exactly 5, per-account isolation, no rows for 401/403/413 and malformed JSON, the 503 path, purge and the migration round trip; `tests/test_write_limits_browser.py` for the browser messages. |
 | FP-062 | The test-index migration check counted `pg_indexes` rows across every schema, so it failed with `assert 2 == 1` whenever another pytest run, or an `fp_test_` schema left by an interrupted run, held the same index. It now counts only `current_schema()`. The row-lock wait test also counted lock waiters across the whole cluster in `pg_stat_activity`, so another run's waiter could satisfy it; it now matches only sessions blocked by its own blocker (`pg_blocking_pids`). Every other catalog check already resolved names through search_path (`to_regclass`, `::regclass`, `inspect`) or filtered on `table_schema = current_schema()`. | A planted `fp_test_fp062_repro` schema holding `ix_login_transactions_created_at` makes `test_login_start_index_migration_roundtrip` fail on `ec77bc4` (`assert 2 == 1`) and pass after the fix. Leftover schemas are now harmless; remove them with `docker compose -f compose.test.yaml down -v` when no suite is running. |
 | FP-060 | A checklist tick sent while a task status change was pending could leave the work list locked (New task, row buttons, and navigation disabled, no message) until reload, because a write whose row was replaced never released its pending state. Checklist controls are now disabled while a status change, the task editor, or a dialog is pending; status changes wait for checklist writes; and every write releases its state, asking for a refresh if its row was replaced. Found by the 0064a audit before merge. | [0064a](implementation/0064a-task-checklists.md): `test_status_change_disables_checklist_and_releases_the_list` and `test_checklist_write_for_a_replaced_row_still_releases_the_list` fail on the first 0064a revision and pass now. |
 | FP-059 | The row-lock wait test polled `pg_stat_activity` inside one transaction, which returns a fixed snapshot, so CI could miss a waiter that arrived after the first poll. It now ends the transaction between polls. | Found when CI failed on `3171b98`. `test_expiry_is_rechecked_after_waiting_for_row_lock` now refreshes the snapshot. |

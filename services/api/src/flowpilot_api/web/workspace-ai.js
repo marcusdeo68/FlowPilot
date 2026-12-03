@@ -4,7 +4,7 @@
 // AI suggestions as available. Each request needs a click next to the
 // disclosure; results arrive as ordinary inbox suggestions to review. Text and
 // model output are only ever shown with textContent or form values.
-function createWorkspaceAi({ request, expired, lock, reload }) {
+function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted, lock, reload }) {
   const panel = document.querySelector("#ai-panel");
   const turnOn = document.querySelector("#ai-consent-on");
   const turnOff = document.querySelector("#ai-consent-off");
@@ -174,6 +174,7 @@ function createWorkspaceAi({ request, expired, lock, reload }) {
     unconfirmed = undefined;
     setBusy(false);
     if (result) {
+      writeAdmitted();
       input.value = "";
       syncCount();
       void loadSettings();
@@ -203,7 +204,10 @@ function createWorkspaceAi({ request, expired, lock, reload }) {
         : "Turn on AI suggestions first.";
       return;
     }
-    status.textContent = problem(response);
+    // The account-wide write limit is not the daily suggestion limit.
+    const limited = await writeLimitProblem(response);
+    if (owner !== generation) return;
+    status.textContent = limited ?? problem(response);
   });
 
   turnOn.addEventListener("click", () => changeConsent(true));

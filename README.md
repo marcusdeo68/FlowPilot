@@ -117,6 +117,10 @@ Chromium on 2026-12-02 for the
   bodies are limited per route: a declared oversize body gets 413 before it is
   read, and a streamed one is cut off with 413 when it crosses the limit
   ([0069](docs/implementation/0069-request-body-limits.md)).
+- Each account's changes are limited per minute and per day, counted in
+  PostgreSQL so the limit survives restarts; a refused change gets 429 with
+  `Retry-After` before it runs
+  ([0077](docs/implementation/0077-write-rate-limits.md)).
 - AI output is checked against the pasted text, needs a person's acceptance,
   and is capped per person per day and by a monthly budget
   ([0068](docs/implementation/0068-ai-task-suggestions.md)).
@@ -149,8 +153,6 @@ Chromium on 2026-12-02 for the
 - The pilot database has no backups
   ([checklist](docs/PILOT_CHECKLIST.md)).
 - Browser coverage is Chromium only, with no manual screen-reader pass (FP-009).
-- Per-user write rate limits are an accepted gap for the invite-only pilot
-  (FP-061).
 - The app sleeps when idle; a cold check took about 5 seconds (FP-044).
 
 ## Documentation map

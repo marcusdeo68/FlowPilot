@@ -40,7 +40,7 @@ private work.
 - **Server.** A Python modular monolith on FastAPI. SQLAlchemy and Alembic
   manage workspace-scoped PostgreSQL storage with transactional audit events
   ([0005](implementation/0005-postgres-work-storage.md),
-  [architecture](ARCHITECTURE.md)). The repository has 20 Alembic migrations
+  [architecture](ARCHITECTURE.md)). The repository has 21 Alembic migrations
   (`migrations/versions/`, at this revision).
 - **Browser.** Same-origin HTML, CSS, and dependency-free JavaScript
   ([0017](implementation/0017-workspace-screen.md)), served with a strict
@@ -84,6 +84,10 @@ private work.
   read, and a streamed one is cut off with 413 when it crosses the limit; a live Railway
   check on 2026-12-01 returned 413 for both declared and chunked 70 KB bodies
   ([0069](implementation/0069-request-body-limits.md), [tracker](STATUS.md)).
+  Each account's changes are limited to 120 a minute and 2,000 a day by
+  default, counted with one atomic PostgreSQL upsert so parallel requests
+  cannot pass the limit; a refused change gets 429 with `Retry-After` before
+  it runs ([0077](implementation/0077-write-rate-limits.md), decision 0038).
 - **Data lifecycle.** People can export their data, leave a workspace, and
   delete a sole-member workspace. Sign-in attempts become eligible for
   deletion 7 days after they expire, and browser sessions 30 days after they
@@ -111,7 +115,7 @@ private work.
   daily scheduled run is configured
   ([CI workflow](../.github/workflows/ci.yml)).
 - **Suite size.** 1,079 tests passed in the independent audit of `e0e6d50`
-  (0072, [tracker](STATUS.md)). The repository has 54 test modules under
+  (0072, [tracker](STATUS.md)). The repository has 56 test modules under
   `tests/` at this revision.
 - **Accessibility baseline.** Chromium checks 360 and 414 px layouts, 44 px tap
   targets, a keyboard-only core path, and axe-core 4.14.1 with zero serious or
@@ -124,9 +128,9 @@ private work.
   recorded ([evaluation](evals/task-suggestions.md)).
 - **Process.** Each change gets a written plan and an independent audit before
   merge ([engineering rules](ENGINEERING_GUARDRAILS.md)). At this revision the
-  [tracker](STATUS.md) lists 64 issues by stable ID (58 resolved, 6 open), the
-  repository has 73 numbered implementation notes, and
-  [decisions](DECISIONS.md) holds 37 records.
+  [tracker](STATUS.md) lists 64 issues by stable ID (59 resolved, 5 open), the
+  repository has 75 numbered implementation notes, and
+  [decisions](DECISIONS.md) holds 38 records.
 
 ## Deployment and provider claims
 
@@ -172,8 +176,6 @@ private work.
 - The friend pilot has not started.
 - Browser coverage is Chromium only, without a manual screen-reader pass
   (FP-009).
-- Per-user write rate limits are an accepted gap for the invite-only pilot
-  (FP-061).
 - Cold starts add a few seconds after idle (FP-044).
 
 Once the pilot runs, record the dates, the number of people who actually

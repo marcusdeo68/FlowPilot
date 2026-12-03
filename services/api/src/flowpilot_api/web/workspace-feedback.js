@@ -3,7 +3,13 @@
 // Pilot feedback: a header button opens a panel to send a message to the pilot
 // operator and to review or delete your own messages. Changing workspace or view
 // keeps the draft; only signing out or an expired session clears it.
-function createWorkspaceFeedback({ request, expired, currentScreen }) {
+function createWorkspaceFeedback({
+  request,
+  expired,
+  currentScreen,
+  writeLimitProblem,
+  writeAdmitted,
+}) {
   const opener = document.querySelector("#open-feedback");
   const panel = document.querySelector("#feedback-panel");
   const heading = document.querySelector("#feedback-heading");
@@ -186,6 +192,7 @@ function createWorkspaceFeedback({ request, expired, currentScreen }) {
     sending = false;
     syncSend();
     if (created) {
+      writeAdmitted();
       list.prepend(entry(created));
       form.reset();
       syncCount();
@@ -194,7 +201,10 @@ function createWorkspaceFeedback({ request, expired, currentScreen }) {
       return;
     }
     if (expired(response.status)) return;
-    status.textContent = problem(response);
+    // The account-wide write limit is not the 10-a-day feedback limit.
+    const limited = await writeLimitProblem(response);
+    if (owner !== generation) return;
+    status.textContent = limited ?? problem(response);
   });
 
   message.addEventListener("input", syncCount);

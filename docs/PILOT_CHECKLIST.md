@@ -15,6 +15,13 @@ secrets or personal details here.
     CLI on 2026-11-30). Without it, held database connections can keep the
     app from sleeping ([0033](implementation/0033-idle-database-connections.md)).
     Confirm it before turning on Serverless.
+- [ ] Optional write limits ([0077](implementation/0077-write-rate-limits.md)).
+  Leave `FLOWPILOT_WRITE_LIMIT_PER_MINUTE` (default 120, allowed 10 to
+  10,000) and `FLOWPILOT_WRITE_LIMIT_PER_DAY` (default 2,000, allowed 100 to
+  1,000,000 and at least the per-minute value) unset unless friends hit the
+  limit. An invalid value stops the app at startup. Write-limit counters are
+  removed when you run `python -m flowpilot_api.purge_expired`
+  ([pilot guide](PILOT_GUIDE.md#clean-up-old-sign-in-records)).
 - [x] Railway PostgreSQL is version 13 or later. Migrations 0014 and 0015 need
   it, and the live readiness check passes only after they apply (2026-11-30).
   To check directly:
@@ -149,7 +156,10 @@ secrets or personal details here.
 > and sessions for at least 30 days after they end. They are removed at the
 > next cleanup after that. It also keeps feedback you send, until you delete it
 > under **Feedback**, your account is removed, or the pilot ends; only I read
-> it.
+> it. FlowPilot also counts how many changes each account makes per minute and
+> per day (a count and start time, no content) to keep the shared app
+> responsive; each count is removed at the next cleanup
+> once a day has passed since its daily window ended.
 >
 > **Optional AI suggestions.** If I turn this on, **Private inbox** offers
 > "Suggest tasks from text". Nothing is sent unless you turn it on and then

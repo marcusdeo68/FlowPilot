@@ -117,6 +117,14 @@ from flowpilot_api.work_service import (
     WorkspaceProject,
 )
 from flowpilot_api.workspace_ui import workspace_ui
+from flowpilot_api.write_limits import (
+    WRITE_LIMIT_DETAIL,
+    WRITE_LIMIT_UNAVAILABLE_DETAIL,
+    WriteLimiter,
+    WriteLimits,
+    WriteLimitUnavailable,
+    WriteRateLimited,
+)
 
 
 class Command(BaseModel):
@@ -239,7 +247,10 @@ def create_workspace_app(
     login_exchange: Exchange | None = None,
     session_hours: int | None = None,
     ai: Callable[[Engine], AiSuggestionService] | None = None,
+    write_limits: WriteLimits | None = None,
+    write_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
+    """Build the workspace API. ``write_clock`` is for tests only."""
     if hosted is None:
         mode = os.environ.get("FLOWPILOT_HOSTED", "0")
         if mode not in ("0", "1"):
@@ -275,6 +286,8 @@ def create_workspace_app(
     engine = engine if engine is not None else create_database_engine()
     # Off by default; an enabled environment without its key, prices or budget fails here.
     ai_service = (ai or AiSuggestionService.from_environment)(engine)
+    # Invalid limit settings fail here, at startup.
+    limiter = WriteLimiter(engine, write_limits or WriteLimits.from_environment(), write_clock)
     service = WorkService(engine)
     memberships = MembershipService(engine)
     inbox = InboxService(engine)
@@ -348,6 +361,8 @@ def create_workspace_app(
     def write_identity(user: Annotated[AccessIdentity, Depends(read_identity)]) -> AccessIdentity:
         if "flowpilot:write" not in user.scopes:
             raise HTTPException(403, "Missing API write scope")
+        # Counted only after authentication, CSRF and scope checks pass (0077).
+        limiter.admit(user.principal)
         return user
 
     def problem(code, message):
@@ -401,6 +416,18 @@ def create_workspace_app(
         (InvitationConflict, 409, "Invitation changed, expired, or is unavailable"),
     ):
         app.add_exception_handler(exception, problem(code, message))
+
+    @app.exception_handler(WriteRateLimited)
+    async def write_rate_limited(_: Request, exc: WriteRateLimited):
+        return JSONResponse(
+            {"detail": WRITE_LIMIT_DETAIL},
+            status_code=429,
+            headers={"Retry-After": str(exc.retry_after)},
+        )
+
+    @app.exception_handler(WriteLimitUnavailable)
+    async def write_limit_unavailable(_: Request, __: WriteLimitUnavailable):
+        return JSONResponse({"detail": WRITE_LIMIT_UNAVAILABLE_DETAIL}, status_code=503)
 
     @app.middleware("http")
     async def private_response_headers(request: Request, call_next):
@@ -1000,7 +1027,9 @@ def create_workspace_app(
     app.include_router(feedback_routes(FeedbackService(engine), read_identity, write_identity))
     app.include_router(ai_routes(ai_service, read_identity, write_identity))
     if browser is not None:
-        app.include_router(browser.routes(bearer_identity))
+        app.include_router(
+            browser.routes(bearer_identity, lambda user: limiter.admit(user.principal))
+        )
         flow = (
             None
             if login_config is None

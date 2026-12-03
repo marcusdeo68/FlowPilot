@@ -114,7 +114,10 @@ Choose **Turn off AI suggestions** to stop sending anything.
 
 Sign-in starts clean up old records automatically. To clean up everything
 now, run `python -m flowpilot_api.purge_expired` in a shell inside the running
-container (`railway ssh`).
+container (`railway ssh`). The same command deletes write-limit counters
+whose day window started more than 2 days ago and, if it deleted any, prints
+"Deleted N write-limit record(s)." Nothing else removes those counters
+([0077](implementation/0077-write-rate-limits.md)).
 
 ### Read feedback
 
