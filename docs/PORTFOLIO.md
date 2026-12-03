@@ -124,7 +124,7 @@ private work.
   recorded ([evaluation](evals/task-suggestions.md)).
 - **Process.** Each change gets a written plan and an independent audit before
   merge ([engineering rules](ENGINEERING_GUARDRAILS.md)). At this revision the
-  [tracker](STATUS.md) lists 63 issues by stable ID (57 resolved, 6 open), the
+  [tracker](STATUS.md) lists 64 issues by stable ID (58 resolved, 6 open), the
   repository has 73 numbered implementation notes, and
   [decisions](DECISIONS.md) holds 37 records.
 

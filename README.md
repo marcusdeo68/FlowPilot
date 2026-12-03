@@ -22,11 +22,13 @@ exists yet.
   or workflow for each claim, and the [tracker](docs/STATUS.md) records each
   increment, its verification, and every known issue.
 
-![Today view with synthetic data: an agenda task, a planning session, and a pending room request.](docs/demo/today.png)
+| Light | Dark |
+| --- | --- |
+| ![Today view in light mode with synthetic data: an agenda task, a planning session, and a pending room request.](docs/demo/today.png) | ![The same Today view in dark mode.](docs/demo/today-dark.png) |
 
-The Today view with synthetic data, captured in Chromium for the
-[three-screen walkthrough](docs/implementation/0049-workspace-demo.md) (light
-mode, before later features).
+The Today view with synthetic data in light and dark mode, captured in
+Chromium on 2026-12-02 for the
+[three-screen walkthrough](docs/implementation/0049-workspace-demo.md).
 
 ## Features
 
