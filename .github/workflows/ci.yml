@@ -117,3 +117,6 @@ jobs:
       - run: uv sync --locked --extra dev --extra browser
       - run: uv run --no-sync playwright install --with-deps --only-shell chromium
       - run: uv run --no-sync pytest -q -m browser
+      # The preview is outside test discovery; run it so its fixtures stay
+      # in step with the browser suites (FP-064).
+      - run: uv run --no-sync pytest -q tests/workspace_preview.py

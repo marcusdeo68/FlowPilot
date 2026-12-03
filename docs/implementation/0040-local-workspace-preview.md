@@ -15,6 +15,12 @@ New-Item -ItemType Directory -Force -Path .tools | Out-Null
 .venv\Scripts\python.exe -m pytest -s --basetemp .tools\workspace-preview-temp tests/workspace_preview.py
 ```
 
+The preview uses `flowpilot_test` from `compose.test.yaml` unless
+`FLOWPILOT_TEST_DATABASE_URL` already names another `*_test` database, as in
+CI or a [parallel runner](0013-local-postgres-tests.md#run-tests-in-parallel).
+Since 0078 the CI browser job also runs it headless, so a fixture change that
+breaks it fails CI (FP-064).
+
 Install desktop Chromium on first use. On a fresh machine, first install the
 locked development and browser dependencies from the
 [test environment guide](0013-local-postgres-tests.md). Use the default

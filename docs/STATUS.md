@@ -6,6 +6,16 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0078 keeps the [workspace preview](implementation/0040-local-workspace-preview.md)
+  working. It follows up on FP-064 and the 0076 audit's two lows. The CI
+  browser job now runs `tests/workspace_preview.py` headless after the browser
+  suite, so a fixture change that breaks the preview fails CI. The preview also
+  keeps a `*_test` database already named in `FLOWPILOT_TEST_DATABASE_URL`,
+  falling back to `flowpilot_test`, so parallel local runners (FP-063) and CI's
+  service database work. No app behavior changes. Builder: the preview passed
+  headless against a separate `flowpilot_preview_test` database and with the
+  default.
+
 - [0077](implementation/0077-write-rate-limits.md) limits how fast each
   account can make changes (decision 0038) and resolves FP-061. Every request
   admitted by `write_identity`, and every `POST /api/v2/session`, counts one
