@@ -111,7 +111,10 @@ uv run --locked --extra dev pytest -q -m 'postgres and not browser'
 
 The test project uses its own volume and loopback port 5433; it does not use
 `flowpilot_dev`. Fixtures migrate and clean up isolated schemas automatically.
-Stop it with `docker compose -f compose.test.yaml stop`. See
+For concurrent runs, give each runner a separate
+[test database](docs/implementation/0013-local-postgres-tests.md#run-tests-in-parallel).
+Once every test runner has finished, stop it with
+`docker compose -f compose.test.yaml stop`. See
 [local test environment](docs/implementation/0013-local-postgres-tests.md) for
 browser checks, full verification and troubleshooting.
 
