@@ -120,12 +120,14 @@ def pg():
             command.upgrade(config, "head")
         yield engine, config
     finally:
-        engine.dispose()
-        # The target is the exact random schema created above, never public/user schemas.
-        with root.begin() as connection:
-            require_test_database(connection)
-            connection.execute(DropSchema(schema, cascade=True))
-        root.dispose()
+        try:
+            engine.dispose()
+            # The target is the exact random schema created above, never public/user schemas.
+            with root.begin() as connection:
+                require_test_database(connection)
+                connection.execute(DropSchema(schema, cascade=True))
+        finally:
+            root.dispose()
 
 
 @pytest.fixture
