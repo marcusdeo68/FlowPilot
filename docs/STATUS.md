@@ -6,6 +6,24 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0073 rewrites the [README](../README.md) top section and the
+  [portfolio summary](PORTFOLIO.md) for reviewers. Docs only; no note, because
+  no behavior changes. The README now opens with the pitch, status, the 0049
+  Today screenshot, features, architecture, security, testing, limitations,
+  and a documentation map; the old list is relabelled "Legacy loopback
+  dashboard (early prototype, local only)", because its "SQLite" and "No
+  authentication" bullets read as describing the signed-in workspace. The
+  portfolio no longer says model inference is future work (0068 shipped) and
+  cites a note, decision, test, or workflow for each claim. Counts are taken
+  from this revision: 20 migrations, 54 test modules, 73 numbered notes, 37
+  decisions, and 63 tracked issues (57 resolved, 6 open); the test total is
+  the 1,064 recorded at the `f35a9a7` audit. Limitations list no provider
+  integrations, no live AI evaluation, undelivered invitations, no backups,
+  the unstarted friend pilot, FP-009, FP-061, and FP-044. The README's
+  **Verify changes** list gains `workspace-data.js`, which CI already checks;
+  everything from **Run locally** down is otherwise unchanged. A one-off
+  link and anchor check over both files passed.
+
 - [0072](implementation/0072-dark-mode.md) makes the workspace follow the
   device's dark mode (decision 0037). Every color in `workspace.css` is now a
   `--fp-*` token: `:root` keeps the previous light values exactly, and one
