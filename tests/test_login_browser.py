@@ -49,10 +49,17 @@ def login_browser_provider_logout():
 
 @pytest.fixture
 def login_browser(
-    pg, tmp_path, login_browser_headless, login_browser_provider_logout, login_browser_context
+    pg,
+    tmp_path,
+    login_browser_headless,
+    login_browser_provider_logout,
+    login_browser_context,
+    login_browser_engine,
 ):
     if os.environ.get("FLOWPILOT_BROWSER_TESTS") != "1":
-        pytest.skip("Enable FLOWPILOT_BROWSER_TESTS=1 and install Playwright Chromium")
+        pytest.skip(
+            f"Enable FLOWPILOT_BROWSER_TESTS=1 and install Playwright {login_browser_engine}"
+        )
     from playwright.sync_api import sync_playwright
 
     sockets = [socket.socket(), socket.socket()]
@@ -203,7 +210,12 @@ def login_browser(
                 pytest.fail("Login browser server failed to start")
             time.sleep(0.02)
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=login_browser_headless)
+            browser_type = {
+                "chromium": playwright.chromium,
+                "firefox": playwright.firefox,
+                "webkit": playwright.webkit,
+            }[login_browser_engine]
+            browser = browser_type.launch(headless=login_browser_headless)
             try:
                 context = browser.new_context(ignore_https_errors=True, **login_browser_context)
                 page = context.new_page()

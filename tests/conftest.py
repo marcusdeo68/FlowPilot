@@ -35,6 +35,11 @@ def client(tmp_path, monkeypatch):
         yield session
 
 
+@pytest.fixture
+def login_browser_engine():
+    return "chromium"
+
+
 @pytest.fixture(scope="session")
 def token_tools():
     import time
