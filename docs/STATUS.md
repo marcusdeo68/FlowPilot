@@ -6,6 +6,17 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0075](implementation/0075-browser-engine-smoke.md) exercises synthetic
+  sign-in, creating a task, persistence after reload, and light/dark CSS in
+  a focused Firefox and WebKit CI job. The existing Chromium job runs the
+  same smoke alongside its full suite. The sign-in fixture defaults to
+  Chromium. Builder: the Chromium smoke and existing cross-site sign-in
+  regression passed together. The WebKit smoke passed independently. Ruff,
+  formatting, and the locked dependency check passed. A local headless
+  Firefox startup timed out in the managed Windows session. Linux CI
+  supplies the Firefox check. FP-009 remains partial. Independent audit
+  and CI pending.
+
 - 0078 keeps the [workspace preview](implementation/0040-local-workspace-preview.md)
   working. It follows up on FP-064 and the 0076 audit's two lows. The CI
   browser job now runs `tests/workspace_preview.py` headless after the browser
@@ -825,7 +836,7 @@ verification for each revision. Update this file when an item's state changes.
 
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
-| FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. Not covered: Firefox, WebKit, iOS Safari, real devices, visual comparison, a manual screen-reader pass, moderate and minor axe items, and sign-in page tap targets. | Add the remaining browsers and a manual screen-reader check. Make no unverified accessibility claim. |
+| FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. [0075](implementation/0075-browser-engine-smoke.md) adds Firefox and WebKit smoke coverage for sign-in, task persistence, and dark mode. Open areas include broader alternate-engine coverage, iOS Safari, real devices, visual comparison, manual screen-reader review, moderate and minor axe items, and sign-in page tap targets. | Expand browser coverage based on pilot issues and do a manual screen-reader check. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Sign-in starts are capped (0056), and request bodies are bounded per route before they are read ([0069](implementation/0069-request-body-limits.md): `tests/test_request_limits.py`, including real-server and hosted image checks). Invitation delivery and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Cold public checks 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Still verify first signed-in request latency and a week of combined app and database usage. |

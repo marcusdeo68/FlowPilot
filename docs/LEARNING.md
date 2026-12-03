@@ -552,3 +552,13 @@ on, and which row version does it see when it continues?) Finally, explain
 why the limiter commits its own transaction instead of joining the route's,
 and what a fixed window allows across a minute boundary. See
 [0077](implementation/0077-write-rate-limits.md).
+
+## Cross-browser smoke tests
+
+Run the workspace smoke test in Chromium and then Firefox or WebKit using
+[0075](implementation/0075-browser-engine-smoke.md). Trace where pytest
+selects the engine and where each case starts the same synthetic identity
+provider. Change the expected dark background in a scratch copy. Which
+assertion fails, and which parts of the sign-in and task workflow still run?
+Explain what this small test can establish about an engine and what remains
+for Safari, real phones, and assistive technology.

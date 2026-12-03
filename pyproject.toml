@@ -27,7 +27,7 @@ browser = ["playwright>=1.56,<2"]
 testpaths = ["tests"]
 markers = [
     "postgres: requires an isolated PostgreSQL test database",
-    "browser: requires Playwright Chromium and FLOWPILOT_BROWSER_TESTS=1",
+    "browser: requires Playwright and FLOWPILOT_BROWSER_TESTS=1",
 ]
 
 [tool.uv]

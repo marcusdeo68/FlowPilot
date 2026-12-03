@@ -120,3 +120,33 @@ jobs:
       # The preview is outside test discovery; run it so its fixtures stay
       # in step with the browser suites (FP-064).
       - run: uv run --no-sync pytest -q tests/workspace_preview.py
+
+  browser-engine-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: flowpilot
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: flowpilot_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U flowpilot -d flowpilot_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      FLOWPILOT_BROWSER_TESTS: '1'
+      FLOWPILOT_ALT_BROWSER_SMOKE: '1'
+      FLOWPILOT_TEST_DATABASE_URL: postgresql+psycopg://flowpilot:synthetic-ci-only@127.0.0.1:5432/flowpilot_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.13.7
+      - run: uv sync --locked --extra dev --extra browser
+      - run: uv run --no-sync playwright install --with-deps firefox webkit
+      - run: uv run --no-sync pytest -q tests/test_workspace_browser_smoke.py
