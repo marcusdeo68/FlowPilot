@@ -620,3 +620,13 @@ why does the rule treat NULL as private, and what does that cost? Finally,
 explain why a version number is information: what could another member learn
 from a task that goes from version 1 to version 3 when they only saw one
 event?
+
+## Existence checks and fail-open hints
+
+Read [0087](implementation/0087-hide-empty-blocked-shortcut.md) and
+`loadBlockedShortcut()` in `workspace.js`. Why does the check ask for
+`limit=1` instead of a count? Open DevTools, block one task, and watch the
+requests when you open Today. Then fail the check with a 503 (DevTools: block
+the request URL): the button still appears. Explain why failing open is right
+for a navigation hint but would be wrong for an authorization decision, and
+where FlowPilot still enforces authorization for that list.

@@ -260,7 +260,14 @@ def test_sort_visibility_persistence_and_reset(login_browser):
     base = f"/api/v2/workspaces/{workspace}"
     today = page.evaluate("() => localDate()")
     api(page, base + "/work", task("Due this week", today))
-    api(page, base + "/work", task("Later task", "2099-01-01"))
+    later = api(page, base + "/work", task("Later task", "2099-01-01"))
+    # Today shows View blocked tasks only when a task is blocked (0087).
+    for target in ("active", "blocked"):
+        later = api(
+            page,
+            base + f"/work/{later['id']}/transitions",
+            {"expected_version": later["version"], "target": target},
+        )
     page.reload()
     titles(page).first.wait_for()
     sort = sort_control(page)
@@ -287,8 +294,13 @@ def test_sort_visibility_persistence_and_reset(login_browser):
 
     # The Today shortcut resets the sort and sends no sort.
     page.get_by_role("button", name="Today", exact=True).click()
-    with page.expect_request("**/work-page?*") as shortcut:
-        page.get_by_role("button", name="View blocked tasks", exact=True).click()
+    button = page.get_by_role("button", name="View blocked tasks", exact=True)
+    expect(button).to_be_visible()
+    # Match the list request, not Today's one-row check (0087).
+    with page.expect_request(
+        lambda r: "/work-page?" in r.url and query_of(r).get("limit") == ["20"]
+    ) as shortcut:
+        button.click()
     assert query_of(shortcut.value) == {"limit": ["20"], "task_status": ["blocked"]}
     expect(sort).to_have_value("")
 

@@ -17,6 +17,13 @@ verification for each revision. Update this file when an item's state changes.
   its `evidence_linked` event is shown only to the linker (migration 0022
   records each event's link visibility; older events fail closed). The export
   filters evidence and history before its caps. 26 new PostgreSQL cases.
+- [0087](implementation/0087-hide-empty-blocked-shortcut.md) shows **View
+  blocked tasks** on Today only when a task the viewer can see is blocked.
+  Each Today load sends one `work-page?limit=1&task_status=blocked` check,
+  with version guards against late answers. A 403 clears Today, and other
+  failures show the button as before. Focus moves to the Today tab if the
+  focused button hides. Client only. Builder: 4 new Chromium cases (all fail
+  on the earlier code); 37 affected browser tests passed.
 
 - [0084](implementation/0084-evidence-indicator.md) closes FP-066: View source
   evidence appears only on tasks with evidence the viewer may see. Every work

@@ -8,8 +8,10 @@ choose **Resume task**. It leaves the blocked list when the update succeeds.
 The shortcut clears the previous title search, project, and priority before
 opening the list. It uses the existing paginated work endpoint with
 `task_status=blocked`. The server applies membership and visibility checks
-before returning rows. Opening Today does not fetch a second list of tasks.
-The button provides navigation rather than a live count.
+before returning rows. The button provides navigation rather than a live
+count. Since [0087](0087-hide-empty-blocked-shortcut.md), opening Today also
+sends one one-row check with the same filter and shows the button only when a
+visible task is blocked.
 
 Chromium coverage starts with conflicting Work filters, opens the shortcut
 by keyboard, checks the read request and focus, and resumes both an undated
