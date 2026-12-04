@@ -3,9 +3,10 @@
 Since [0060](0060-first-run-onboarding-and-joining.md), a new user's workspace
 name box is prefilled with **My workspace** once the workspace list loads and
 turns out to be empty. On a slow load, such as a Railway cold start, someone
-could click or tap the still-empty box and start typing before the list
-arrived. The default was then written into the focused box with the caret at
-the end, and their typing was appended to it: "My workspaceBook club". The same
+could click or tap the still-empty box, and the list could arrive after that
+but before their first keystroke. The default was then written into the focused
+box with the caret at the end, and their typing was appended to it:
+"My workspaceBook club". The same
 race made one browser test fail intermittently (FP-065).
 
 ## Changed behavior
@@ -24,9 +25,9 @@ race made one browser test fail intermittently (FP-065).
 ## Example
 
 Ana opens FlowPilot for the first time while the hosted app is waking up. She
-taps the name box straight away and types "Book club". The list arrives in the
-middle of her typing. The box keeps "Book club", and Create workspace makes
-"Book club".
+taps the name box straight away. The list arrives after she taps the box but
+before her first keystroke. The box stays empty, she types "Book club", and
+Create workspace makes "Book club".
 
 ## Request and data path
 

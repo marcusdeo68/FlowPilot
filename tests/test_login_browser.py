@@ -382,7 +382,7 @@ def wait_for_workspace_list(page):
     from playwright.sync_api import expect
 
     refresh = page.get_by_role("button", name="Refresh workspaces", exact=True)
-    # A cold first load on a busy host can be slow; allow as long as the old auto-wait.
+    # A cold first load on a busy host can be slow; allow 30 s, longer than the page default.
     expect(refresh).to_be_visible(timeout=30_000)
     expect(refresh).to_be_enabled(timeout=30_000)
 
