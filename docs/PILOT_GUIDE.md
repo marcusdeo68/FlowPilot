@@ -70,7 +70,10 @@ want to keep.
 
 Choose **In-app reminders** to see tasks due today and events starting soon.
 Under **Reminder settings**, choose tasks, events or both, a priority, how long
-before an event to remind you, and how long **Snooze** lasts. FlowPilot
+before an event to remind you, and how long **Snooze** lasts. **Remind about
+due tasks** can start a task's reminder the day before, 2 days before or a week
+before it is due. Dismissing that early heads-up still leaves the reminder on
+the due date. FlowPilot
 remembers these choices, and the reminders you snooze or dismiss, for each
 workspace in this browser, across reloads and tabs.
 

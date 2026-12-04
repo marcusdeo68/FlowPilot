@@ -9,12 +9,17 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   const priority = document.querySelector("#reminder-task-priority");
   const lead = document.querySelector("#reminder-lead");
   const duration = document.querySelector("#reminder-snooze");
+  const taskLead = document.querySelector("#reminder-task-lead");
   const list = document.querySelector("#reminder-items");
   const overflow = document.querySelector("#reminder-overflow");
   const snooze = document.querySelector("#snooze-reminders");
   const dismiss = document.querySelector("#dismiss-reminders");
   const workspaces = new Map();
-  const defaults = { category: "both", priority: "all", lead: "15", duration: "5" };
+  const defaults = { category: "both", priority: "all", lead: "15", duration: "5", taskLead: "0" };
+  // Due dates are calendar dates; format them in UTC so the day never shifts.
+  const dueFormat = new Intl.DateTimeFormat(undefined, {
+    weekday: "long", month: "long", day: "numeric", timeZone: "UTC",
+  });
   // Reminder choices and acknowledgements are saved in this browser only (0089). The
   // entry holds opaque IDs, keys, setting values and times, never titles or tokens. It
   // can only hide reminders the server has already authorized.
@@ -25,7 +30,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   const MAX_SNOOZE = 30 * 60_000;
   const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
   const WORKSPACE_ID = new RegExp(`^${UUID}$`);
-  const TASK_KEY = new RegExp(`^task:${UUID}:(\\d{4})-(\\d{2})-(\\d{2})$`);
+  const TASK_KEY = new RegExp(`^task:${UUID}:(\\d{4})-(\\d{2})-(\\d{2})(:before)?$`);
   const EVENT_KEY = new RegExp(`^event:${UUID}:(.{1,40})$`);
   const UNSAVED = "Reminders work on this page, but this browser isn't saving your reminder choices.";
   let workspace;
@@ -60,11 +65,28 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     clearPopup();
   }
 
-  function render(page) {
+  function utcDay(value) {
+    const [year, month, day] = value.split("-").map(Number);
+    return Date.UTC(year, month - 1, day);
+  }
+
+  // A task due after the polled day is a heads-up with its own key, so dismissing
+  // it still leaves the due-day reminder (0090).
+  function taskItem(task, day) {
+    const days = Math.round((utcDay(task.due_date) - utcDay(day)) / 86_400_000);
+    const label = days <= 0 ? "Due today" : days === 1 ? "Due tomorrow"
+      : "Due " + dueFormat.format(utcDay(task.due_date));
+    return {
+      id: task.id, title: task.title, due_date: task.due_date, label,
+      key: `task:${task.id}:${task.due_date}` + (days > 0 ? ":before" : ""),
+    };
+  }
+
+  function render(page, day) {
     const now = Date.now();
     const upcoming = page.events.filter(event => Date.parse(event.starts_at) > now);
     const items = [
-      ...page.tasks.map(task => ({ ...task, key: `task:${task.id}:${task.due_date}`, label: "Due today" })),
+      ...page.tasks.filter(task => task.due_date >= day).map(task => taskItem(task, day)),
       ...upcoming.map(event => ({
         ...event,
         key: `event:${event.id}:${event.starts_at}`,
@@ -83,10 +105,14 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     return state.dismissed.has(key) || state.snoozed.get(key) > Date.now();
   }
 
-  // When an occurrence stops mattering: the end of its due day, or its start.
+  // When an occurrence stops mattering: the end of its due day (a heads-up: the
+  // start of its due day), or an event's start.
   function keyEnd(key) {
     const task = TASK_KEY.exec(key);
-    if (task) return new Date(Number(task[1]), Number(task[2]) - 1, Number(task[3]) + 1).getTime();
+    if (task) {
+      const end = Number(task[3]) + (task[4] ? 0 : 1);
+      return new Date(Number(task[1]), Number(task[2]) - 1, end).getTime();
+    }
     const event = EVENT_KEY.exec(key);
     return event ? Date.parse(event[1]) : NaN;
   }
@@ -123,7 +149,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   function sanitize(entry, now = Date.now()) {
     const data = entry && typeof entry === "object" && !Array.isArray(entry) ? entry : {};
     const stored = data.preferences && typeof data.preferences === "object" ? data.preferences : {};
-    const controls = { category, priority, lead, duration };
+    const controls = { category, priority, lead, duration, taskLead };
     const preferences = {};
     for (const [name, control] of Object.entries(controls)) {
       preferences[name] = allowed(control, stored[name]) ? stored[name] : defaults[name];
@@ -275,8 +301,11 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     expiryTimer = setTimeout(() => {
       const day = localDate();
       const instant = Date.now();
-      display(shown.filter(item => item.starts_at
-        ? Date.parse(item.starts_at) > instant : item.due_date === day), !overflow.hidden);
+      // At midnight, drop yesterday's tasks and relabel and rekey the heads-ups.
+      display(shown
+        .filter(item => item.starts_at ? Date.parse(item.starts_at) > instant : item.due_date >= day)
+        .map(item => item.starts_at ? item : taskItem(item, day))
+        .filter(item => !suppressed(item.key)), !overflow.hidden);
       if (!pending) {
         clearTimeout(timer);
         void poll();
@@ -291,6 +320,8 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     category.value = preferences.category;
     priority.value = preferences.priority;
     priority.disabled = preferences.category === "events";
+    taskLead.value = preferences.taskLead;
+    taskLead.disabled = preferences.category === "events";
     lead.value = preferences.lead;
     lead.disabled = preferences.category === "tasks";
     duration.value = preferences.duration;
@@ -314,6 +345,9 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     if (preferences.category !== "events" && preferences.priority !== defaults.priority) {
       query.set("task_priority", preferences.priority);
     }
+    if (preferences.category !== "events" && preferences.taskLead !== defaults.taskLead) {
+      query.set("task_lead_days", preferences.taskLead);
+    }
     if (preferences.category !== "tasks" && preferences.lead !== defaults.lead) {
       query.set("event_lead_minutes", preferences.lead);
     }
@@ -329,7 +363,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
         return;
       }
       if (day === localDate()) {
-        render(page);
+        render(page, day);
         note("");
       } else {
         display([], false);
@@ -388,7 +422,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     syncSettings();
     const current = state.preferences;
     if (previous.category === current.category && previous.priority === current.priority
-      && previous.lead === current.lead) return;
+      && previous.lead === current.lead && previous.taskLead === current.taskLead) return;
     stop();
     note(state.enabled ? "Checking for reminders…" : "");
     void poll();
@@ -408,6 +442,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     const previous = state.preferences;
     state.preferences = {
       category: category.value, priority: priority.value, lead: lead.value, duration: duration.value,
+      taskLead: taskLead.value,
     };
     persist();
     applyPreferences(previous);

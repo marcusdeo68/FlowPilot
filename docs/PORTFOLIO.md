@@ -28,7 +28,7 @@ private work.
 | Private inbox: a pasted request or a note becomes a task only on acceptance, keeping its source as evidence | [0020](implementation/0020-signed-in-private-inbox.md), [0053](implementation/0053-task-source-evidence.md), [0055](implementation/0055-review-private-note-as-task.md) |
 | Sharing: recipient-consented invitations, owner/member/observer roles, author-reviewed version-bound sharing | [0028](implementation/0028-workspace-access.md), [0029](implementation/0029-workspace-invitations.md), [0030](implementation/0030-workspace-sharing.md) |
 | Title search, status filters including Unfinished, sort by due date or priority | [0036](implementation/0036-work-title-search.md), [0037](implementation/0037-task-status-filter.md), [0070](implementation/0070-tidy-work-items.md) |
-| In-app reminders | [0026](implementation/0026-in-app-reminders.md), [0027](implementation/0027-reminder-settings.md), [0051](implementation/0051-individual-reminders.md) |
+| In-app reminders | [0026](implementation/0026-in-app-reminders.md), [0027](implementation/0027-reminder-settings.md), [0051](implementation/0051-individual-reminders.md), [0052](implementation/0052-priority-reminders.md), [0089](implementation/0089-persistent-reminder-choices.md), [0090](implementation/0090-advance-task-reminders.md) |
 | In-app feedback | [0065](implementation/0065-pilot-feedback.md) |
 | Export, leave, delete a workspace; sign-in record retention | [0062a](implementation/0062a-export-and-leave.md), [0062b](implementation/0062b-delete-workspace.md), [0063](implementation/0063-sign-in-retention.md) |
 | Optional AI task suggestions, off by default and opt-in per person | [0068](implementation/0068-ai-task-suggestions.md), [evaluation](evals/task-suggestions.md) |

@@ -67,7 +67,9 @@ Chromium on 2026-12-02 for the
   [0070](docs/implementation/0070-tidy-work-items.md)).
 - **In-app reminders** ([0026](docs/implementation/0026-in-app-reminders.md),
   [0027](docs/implementation/0027-reminder-settings.md),
-  [0051](docs/implementation/0051-individual-reminders.md)) and in-app
+  [0051](docs/implementation/0051-individual-reminders.md),
+  [0089](docs/implementation/0089-persistent-reminder-choices.md),
+  [0090](docs/implementation/0090-advance-task-reminders.md)) and in-app
   feedback ([0065](docs/implementation/0065-pilot-feedback.md)).
 - **Your data:** download an export, leave a workspace, delete a sole-member
   workspace, and time-limited sign-in records
@@ -385,6 +387,9 @@ browser across reloads and tabs until you sign out. Reminders appear only
 while FlowPilot is open and on screen: there are no phone or desktop
 notifications, and nothing arrives while FlowPilot is closed. See
 [increment 0089](docs/implementation/0089-persistent-reminder-choices.md).
+**Remind about due tasks** can start a task's reminder up to a week before its
+due date; dismissing that heads-up still leaves the due-day reminder. See
+[increment 0090](docs/implementation/0090-advance-task-reminders.md).
 
 Open **Workspace access** to find your role and registered user ID. Workspace
 owners can review membership history, invite registered synthetic users, and

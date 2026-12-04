@@ -128,3 +128,6 @@ Builder runs: all 10 new cases pass with the change and fail on the earlier code
 
 Remind about tasks before their due day (0090): a heads-up a day or a week
 ahead, kept separate from the due-day reminder.
+
+Later: [0090](0090-advance-task-reminders.md) adds that heads-up and the
+`:before` stored key.

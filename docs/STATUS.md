@@ -1,10 +1,23 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-03. This file records implementation evidence, known issues, and
+Updated: 2026-12-04. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0090](implementation/0090-advance-task-reminders.md) adds **Remind about due
+  tasks** (on the due date, or from 1, 2 or 7 days before). `GET /reminders`
+  takes an optional `task_lead_days` (0-7; 422 past 9999-12-31) and returns
+  visible unfinished tasks in that date range in due order, with the response
+  shape and limits unchanged. The browser labels heads-ups (**Due tomorrow**,
+  **Due Friday, …**), keys them `task:<id>:<due>:before` so a dismissed heads-up
+  keeps the due-day reminder, relabels at local midnight, and saves the choice
+  with 0089's entry. No migration or index (decision 0043). Builder: 2 new
+  PostgreSQL tests and 3 new Chromium cases (all fail on the 0089 code; the
+  midnight and cross-tab cases also fail with their specific fix removed); the
+  hostile-storage case now covers the new setting and a malformed key. Gaps: a
+  real-device check and a manual screen-reader pass (FP-009).
 
 - [0089](implementation/0089-persistent-reminder-choices.md) remembers
   reminder on/off, settings, snoozes and dismissals per user and workspace in

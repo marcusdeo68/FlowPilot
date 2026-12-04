@@ -911,9 +911,16 @@ class WorkService:
         category: ReminderCategory = "both",
         event_lead_minutes: int = 15,
         task_priority: ReminderTaskPriority = "all",
+        task_lead_days: int = 0,
     ) -> ReminderCandidates:
         if not 5 <= event_lead_minutes <= 60:
             raise ValueError("Event lead time must be between 5 and 60 minutes")
+        if not 0 <= task_lead_days <= 7:
+            raise ValueError("Task reminder lead must be between 0 and 7 days")
+        if local_date > date.max - timedelta(days=task_lead_days):
+            raise ValueError("Task reminder dates must end by 9999-12-31")
+        # Due-task reminders cover the local date and up to a week ahead (0090).
+        last_day = local_date + timedelta(days=task_lead_days)
         limit = 5
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id)
@@ -924,14 +931,16 @@ class WorkService:
                 else connection.execute(
                     text("""SELECT id, title, due_date FROM work_items
                     WHERE workspace_id = :workspace AND (visibility = 'workspace' OR creator_id = :user)
-                    AND kind = 'task' AND status IN :unfinished AND due_date = :local_date
+                    AND kind = 'task' AND status IN :unfinished
+                    AND due_date BETWEEN :local_date AND :last_day
                     AND (:task_priority = 'all' OR task_priority = :task_priority)
-                    ORDER BY created_at, id LIMIT :limit""").bindparams(
+                    ORDER BY due_date, created_at, id LIMIT :limit""").bindparams(
                         bindparam("unfinished", expanding=True)
                     ),
                     {
                         **params,
                         "local_date": local_date,
+                        "last_day": last_day,
                         "unfinished": UNFINISHED_TASK_STATUSES,
                         "task_priority": task_priority,
                     },
