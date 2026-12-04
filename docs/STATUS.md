@@ -6,6 +6,13 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0083](implementation/0083-merge-friendly-docs.md) gives STATUS, LEARNING
+  and DECISIONS git's built-in `union` merge driver, so parallel PRs that each
+  add an entry no longer stop a rebase. Whoever rebases reviews those diffs for
+  duplicates and order. Feature PRs no longer recount PORTFOLIO. Process and
+  configuration only; no app, test or CI change. Checked with a scratch rebase
+  and `git check-attr`.
+
 - [0082](implementation/0082-browser-ci-time-budget.md) raises both browser
   job limits from 10 to 20 minutes after three runs lost their test window
   during Playwright setup. The Chromium suite runs before the headless

@@ -1,3 +1,9 @@
 tests/vendor/** -text
 # The evaluation report records the dataset's SHA-256, so keep its bytes identical on every OS.
 evals/*.jsonl text eol=lf
+# Parallel increments each add entries near the top of these logs. "union" keeps
+# both sides of a conflicting hunk instead of stopping the rebase (0083). After a
+# rebase, read their diff for duplicated or out-of-order lines.
+docs/STATUS.md merge=union
+docs/LEARNING.md merge=union
+docs/DECISIONS.md merge=union
