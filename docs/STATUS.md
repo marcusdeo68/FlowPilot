@@ -6,6 +6,19 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0091](implementation/0091-delete-archived-notes.md) lets a note's author
+  permanently delete it after archiving it (**Delete permanently…** with an
+  in-card confirmation). `POST /notes/{id}/delete` runs under a per-note
+  erasure grant (migration `0023_note_deletion`), detaches Private inbox copies
+  with a random `deleted-note:` reference, and deletes the note's history and
+  the note (decision 0044). A guard written as one `IF` failed with a
+  "no field" error on other history tables instead of the append-only error.
+  It was caught by a new test and fixed before review. Builder: 7 PostgreSQL
+  and 6 Chromium tests, 221 related PostgreSQL and 41 browser regression tests,
+  and the hosted image rehearsal passed. The 0090 note's midnight rationale and
+  overflow text were corrected (#94 audit). Gaps: a real-device and
+  screen-reader pass (FP-009).
+
 - [0090](implementation/0090-advance-task-reminders.md) adds **Remind about due
   tasks** (on the due date, or from 1, 2 or 7 days before). `GET /reminders`
   takes an optional `task_lead_days` (0-7; 422 past 9999-12-31) and returns

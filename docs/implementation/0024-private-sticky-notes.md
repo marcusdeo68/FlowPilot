@@ -23,8 +23,8 @@ its private UI state.
 Apply `alembic upgrade head` to the workspace database before starting the
 updated API. Revision `0008_private_notes` creates notes and append-only audit
 history. A downgrade can remove the empty schema. It refuses to drop saved
-notes. Archiving retains text. Permanent deletion and retention controls remain
-future work. Use synthetic data on loopback with the current login setup.
+notes. Archiving retains text. Later, [0091](0091-delete-archived-notes.md) lets
+the author permanently delete an archived note. Use synthetic data on loopback with the current login setup.
 
 PostgreSQL coverage includes owner and workspace checks, archive and restore,
 cursor traversal, version races, audit rollback, and migration behavior.

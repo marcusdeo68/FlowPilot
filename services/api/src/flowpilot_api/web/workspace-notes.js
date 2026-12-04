@@ -21,6 +21,8 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
   let loadedBody;
   let saving = false;
   let needsRefresh = false;
+  // The archived card whose delete confirmation is open (0091).
+  let confirming;
 
   function syncControls() {
     const editing = !editor.hidden;
@@ -44,7 +46,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
   }
 
   function clear() {
-    context = pageRequest = cursor = undefined;
+    context = pageRequest = cursor = confirming = undefined;
     saving = needsRefresh = false;
     view.value = "active";
     cards.replaceChildren();
@@ -106,9 +108,68 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
         note.archived ? "Note restored." : "Note archived.",
       ));
       actions.append(move);
+      if (note.archived) {
+        // Deleting is offered only after archiving, and asks first.
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Delete permanently…";
+        remove.addEventListener("click", () => confirmDelete(card, actions, note, remove));
+        actions.append(remove);
+      }
       card.append(actions);
     }
     return card;
+  }
+
+  function closeConfirm(restoreFocus) {
+    if (!confirming) return;
+    const { actions, group, opener } = confirming;
+    confirming = undefined;
+    group.remove();
+    actions.hidden = false;
+    if (restoreFocus) opener.focus();
+  }
+
+  function confirmDelete(card, actions, note, opener) {
+    if (!context?.canWrite || saving || pageRequest || needsRefresh || !editor.hidden) return;
+    closeConfirm(false);
+    const group = document.createElement("div");
+    group.className = "actions";
+    group.setAttribute("role", "group");
+    const prompt = document.createElement("p");
+    prompt.id = "note-delete-prompt-" + note.id;
+    prompt.textContent = "Delete this note permanently? This cannot be undone. " +
+      "Copies already sent to your Private inbox stay there.";
+    group.setAttribute("aria-labelledby", prompt.id);
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.textContent = "Delete note";
+    confirm.setAttribute("aria-describedby", prompt.id);
+    confirm.addEventListener("click", () => changeNote(
+      "/" + encodeURIComponent(note.id) + "/delete",
+      "POST",
+      { expected_version: note.version },
+      "Note deleted.",
+      {
+        pending: "Deleting note…",
+        uncertain: "Could not confirm the deletion. ",
+        limited: "Not deleted yet. Wait a moment, then try again.",
+        done: () => view.focus(),
+      },
+    ));
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.textContent = "Keep note";
+    keep.addEventListener("click", () => closeConfirm(true));
+    group.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !saving) closeConfirm(true);
+    });
+    group.append(prompt, confirm, keep);
+    actions.hidden = true;
+    card.append(group);
+    confirming = { actions, group, opener };
+    syncControls();
+    keep.focus();
   }
 
   async function loadNotes(append = false, message = "") {
@@ -120,7 +181,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
     const query = new URLSearchParams({ archived: String(archived), limit: "25" });
     if (append) query.set("after", cursor);
     else {
-      cursor = undefined;
+      cursor = confirming = undefined;
       cards.replaceChildren();
       newNote.hidden = more.hidden = true;
     }
@@ -181,12 +242,12 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
     }
   }
 
-  async function changeNote(suffix, method, payload, message) {
+  async function changeNote(suffix, method, payload, message, texts = {}) {
     const active = context;
     if (!active?.canWrite || saving || needsRefresh) return;
     saving = true;
     syncControls();
-    feedback.textContent = "Saving note…";
+    feedback.textContent = texts.pending ?? "Saving note…";
     try {
       await request(active.path + suffix, {
         method,
@@ -197,14 +258,16 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
       saving = false;
       closeEditor();
       void loadNotes(false, message);
+      texts.done?.();
     } catch (error) {
       if (context !== active || expired(error)) return;
       if (error === 403 || error === 404) unavailable(active, error === 403);
       else if (error === 422) feedback.textContent = "Check the note text and try again.";
+      else if (error === 429 && texts.limited) feedback.textContent = texts.limited;
       else {
         needsRefresh = true;
         const recovery = editor.hidden ? "Refresh your notes." : "Copy your draft if needed, close the editor, then refresh your notes.";
-        feedback.textContent = (error === 409 ? "This note changed. " : "Could not confirm the save. ") + recovery;
+        feedback.textContent = (error === 409 ? "This note changed. " : texts.uncertain ?? "Could not confirm the save. ") + recovery;
       }
     } finally {
       if (context === active) {

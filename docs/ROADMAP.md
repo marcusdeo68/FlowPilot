@@ -62,6 +62,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Open a specific pending suggestion and its evidence directly from Today (0048).
 - [x] Surface authorized upcoming and ongoing manual events in signed-in Today (0023).
 - [x] Create, edit, archive, and restore native private sticky notes (0024).
+- [x] Permanently delete an archived note; Private inbox copies stay, detached (0091).
 - [x] Review a private note as a task suggestion in the private inbox (0055).
 - [x] Browse, create, reschedule, and cancel manual workspace events (0025).
 - [x] Opt-in reminders for due-today tasks and imminent events in an open workspace tab (0026).

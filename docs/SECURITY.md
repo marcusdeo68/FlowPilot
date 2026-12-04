@@ -253,14 +253,17 @@ recheck, idempotency, and result verification rules.
 Notes use server-enforced author and workspace scoping. A workspace owner has
 access to their own notes. Archiving retains the text. Each mutation records its
 actor, operation, time, and version without copying the note body into audit.
-Use synthetic content on loopback while deletion, retention, and production
-database access controls are pending. See [0024](implementation/0024-private-sticky-notes.md).
+Since [0091](implementation/0091-delete-archived-notes.md), the author can
+permanently delete an archived note and its history under a per-note erasure
+grant that the database checks (archived, own note, active membership) and that
+must be released before commit. See [0024](implementation/0024-private-sticky-notes.md).
 
 Reviewing a note as a task copies that exact version's text into a private
 source owned by the author. The copy stays after the note is edited or
 archived, so task evidence does not change. Other members see it only through
-the existing owner-approved evidence sharing. Note deletion must handle these
-copies when it is designed. See [0055](implementation/0055-review-private-note-as-task.md).
+the existing owner-approved evidence sharing. Deleting the note keeps these
+copies but detaches them: the note link is cleared and the reference becomes a
+random `deleted-note:` label (0091). See [0055](implementation/0055-review-private-note-as-task.md).
 
 ## Manual workspace events
 
