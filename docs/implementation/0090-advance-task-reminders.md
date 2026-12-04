@@ -63,8 +63,11 @@ more as **Due today**.
 - **One heads-up key per due date.** "Dismiss" on a heads-up means "noted,
   remind me on the day". A key per day would ask again every day for a week.
   Reusing the due-day key would make one dismissal silence the due day too.
-- **Relabel at midnight locally.** Without it, tomorrow's dismissed heads-up
-  would keep its old key and stay hidden until the next response.
+- **Relabel at midnight locally.** Without it, the heads-ups still on screen
+  would keep yesterday's labels and `:before` keys until the next response, and
+  dismissing one in that window would record a key that has already expired.
+  Dismissed or snoozed heads-ups return with that response, which the timer
+  requests straight away.
 - **No index or migration.** The query already scans one workspace's tasks for
   a date, and the week agenda uses the same unindexed range. Decision 0036 sets
   the threshold for adding one.
@@ -104,7 +107,7 @@ and storing the setting on the server (decision 0042). See decision 0043.
   task due Sunday, there is no separate "day before" reminder on Saturday.
 - The five-task limit is applied before the browser hides dismissed items, so a
   long lead with many dismissed heads-ups can push a later task off the list;
-  "More reminders" then appears. This already applied to due-day tasks.
+  "More matching items are available in Work items." then appears. This already applied to due-day tasks.
 - Reminders still appear only inside an open, visible FlowPilot page.
 - The weekday label follows the browser's language.
 

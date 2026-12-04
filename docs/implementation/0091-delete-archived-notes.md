@@ -84,7 +84,36 @@ See decision 0044.
 
 ## Validation evidence
 
-BUILDER_EVIDENCE
+- PostgreSQL (`tests/test_note_deletion.py`, 7 tests):
+  - the HTTP lifecycle: 401, 403 for outsiders, read-only sessions and
+    observers, 404 for the workspace owner, other workspaces and unknown IDs,
+    422 bodies, 409 for active and stale notes, 204;
+  - afterwards the list, export, edit, state and review routes no longer find
+    it, and other notes and their history are untouched;
+  - inbox copies keep their summary, excerpt, suggestion state and task
+    evidence, with distinct `deleted-note:` references, even next to a manual
+    source named `note:<id>:v1`;
+  - grant guards: an unarchived note, another member's note, another workspace,
+    a missing note and a deactivated author are refused; the `note` target
+    check; under a valid grant, another note's history, an update, a truncate
+    and `audit_events` stay append-only; an unreleased grant fails at commit;
+  - races: delete against restore and delete against delete leave exactly one
+    winner;
+  - a migration round trip to `0022_evidence_event_audience` and back.
+- Chromium (`tests/test_note_deletion_browser.py`, 6 tests): the keyboard and
+  focus flow with a hostile note body, a stale delete, a lost response that
+  keeps navigation locked, a rate-limited retry, a read-only member, and a
+  360 px phone with axe. Five of the six fail on the earlier notes code (the
+  read-only case already held). Removing the 429 branch or the focus hand-off
+  fails its test.
+- Three migration-head assertions now name `0023_note_deletion`; nothing else
+  in them changed.
+- Builder runs: 221 related PostgreSQL tests (notes, note proposals, my data,
+  feedback, write limits, evidence privacy, request limits); 17 notes, my-data
+  and login browser tests; 24 phone/axe, dark-mode, layout, Firefox/WebKit
+  smoke and preview tests; the hosted image rehearsal (`alembic heads` shows
+  `0023_note_deletion`, smoke checks before and after the migration); ruff,
+  format and pyright 1.1.407 clean.
 
 ## Limitations
 
