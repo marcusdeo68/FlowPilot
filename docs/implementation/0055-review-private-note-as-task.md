@@ -92,5 +92,7 @@ starting the updated workspace. The downgrade refuses while note snapshots exist
 
 ## Next increment
 
-Repeat the workflow with separate synthetic accounts in Railway staging, or
-continue with the next Stage 2 inbox item in the [roadmap](../ROADMAP.md).
+Repeat the workflow with separate synthetic accounts in Railway staging. Stage
+2's inbox items are now complete (see the
+[roadmap](../ROADMAP.md#stage-2--unified-manual-workflow-ui-shell-started)); later inbox
+work continues with AI suggestions in Stage 3.

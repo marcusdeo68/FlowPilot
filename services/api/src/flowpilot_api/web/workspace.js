@@ -1357,6 +1357,15 @@ function clearDeniedFocus(status) {
   return true;
 }
 
+// A denied change clears the list. If that removed or hid the focused control
+// (a row button, Undo, a closed editor), focus the step the page offers next (0094).
+// Focus a person already moved elsewhere stays where it is.
+function focusAfterDenied() {
+  const focused = document.activeElement;
+  if (focused && focused !== document.body && focused.isConnected && !focused.closest("[hidden]")) return;
+  (retryWork.hidden ? refreshWorkspaces : retryWork).focus();
+}
+
 function clearDeniedWork(status) {
   if (status === 403) clearWorkspaceWriteHint();
   if (!clearDeniedFocus(status)) {
@@ -1364,6 +1373,7 @@ function clearDeniedWork(status) {
     clearWork();
     retryWork.hidden = false;
   }
+  focusAfterDenied();
 }
 
 async function loadTodayReviews() {

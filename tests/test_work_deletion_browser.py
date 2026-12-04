@@ -321,3 +321,71 @@ def test_delete_confirmation_fits_phones_and_passes_axe(login_browser):
     page.get_by_role("button", name="Delete permanently…", exact=True).click()
     expect(page.get_by_role("button", name="Keep task", exact=True)).to_be_focused()
     mobile.check(page, "work delete confirmation", 360)
+
+
+DENIED = {
+    403: "You no longer have permission to delete this item.",
+    404: "This item is no longer available. Refresh the work list.",
+}
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_denied_delete_explains_and_focuses_retry(login_browser, status):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, (item,) = setup_work(page, origin, provider, [(task("Denied delete"),)])
+    path = f"/api/v2/workspaces/{workspace}/work/{item['id']}/delete"
+    page.get_by_role("button", name="Delete permanently…", exact=True).click()
+    if status == 403:
+        page.route(origin + path, lambda route: route.fulfill(status=403), times=1)
+    else:
+        # Delete it behind the page's back, so the real server answers 404.
+        csrf = json.loads(lb.fetch(page, "/api/v2/session")["text"])["csrf_token"]
+        gone = lb.fetch(
+            page,
+            path,
+            method="POST",
+            headers={"Content-Type": "application/json", "X-CSRF-Token": csrf},
+            body=json.dumps({"expected_version": item["version"]}),
+        )
+        assert gone["status"] == 204
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_role("button", name="Delete task", exact=True)).to_be_focused()
+    with page.expect_response(origin + path) as denied:
+        page.keyboard.press("Enter")
+    assert denied.value.status == status
+    expect(page.get_by_text(DENIED[status], exact=True)).to_be_visible()
+    expect(row(page, "Denied delete")).to_have_count(0)
+    expect(page.get_by_role("button", name="Keep task", exact=True)).to_have_count(0)
+    retry = page.get_by_role("button", name="Retry work list", exact=True)
+    expect(retry).to_be_focused()
+    expect(page.get_by_role("button", name="Notes", exact=True)).to_be_enabled()
+    retry.click()
+    if status == 403:
+        # The write hint is cleared, so the row returns without write controls.
+        expect(row(page, "Denied delete")).to_be_visible()
+        expect(page.get_by_role("button", name="Delete permanently…", exact=True)).to_have_count(0)
+    else:
+        expect(page.get_by_text("No work items yet.", exact=True)).to_be_visible()
+
+
+def test_denied_delete_leaves_focus_moved_elsewhere(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, (item,) = setup_work(page, origin, provider, [(task("Moved away"),)])
+    url = origin + f"/api/v2/workspaces/{workspace}/work/{item['id']}/delete"
+    held = []
+    page.route(url, lambda route: held.append(route))
+    page.get_by_role("button", name="Delete permanently…", exact=True).click()
+    page.get_by_role("button", name="Delete task", exact=True).click()
+    expect(page.get_by_text("Deleting task…", exact=True)).to_be_visible()
+    name = page.get_by_label("Workspace name", exact=True)
+    name.focus()
+    expect(name).to_be_focused()
+    held.pop().fulfill(status=403)
+    page.unroute(url)
+    expect(page.get_by_text(DENIED[403], exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_visible()
+    expect(name).to_be_focused()
