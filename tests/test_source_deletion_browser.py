@@ -163,7 +163,9 @@ def test_source_used_by_a_task_explains_how_to_delete_it(login_browser):
     expect(page.locator("#proposal-state")).to_have_text("Accepted")
     expect(opener(page)).to_be_hidden()
     expect(
-        page.get_by_text("To delete this source, cancel and delete its task first.")
+        page.get_by_text(
+            "A task uses this source. To delete it, cancel and delete that task first; shared tasks cannot be deleted."
+        )
     ).to_be_visible()
     # Cancel and delete the task (0092), then the source can go.
     work = f"{base}/work/{accepted['work_id']}"
@@ -309,6 +311,27 @@ def test_read_only_member_and_ai_copies(login_browser, pg):
     expect(page.locator("#preview-reference")).to_have_text("ai-suggestion:synthetic:1")
     expect(page.locator("#delete-source")).to_be_hidden()
     expect(page.locator("#source-delete-hint")).to_be_hidden()
+
+
+def test_denied_delete_explains_and_focuses_refresh(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    base, ((source, _),) = inbox(page, origin, provider, [("Access changed",)])
+    url = origin + f"{base}/sources/{source}/delete"
+    page.route(url, lambda route: route.fulfill(status=403), times=1)
+    open_source(page, "Access changed")
+    opener(page).click()
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_role("button", name="Delete source", exact=True)).to_be_focused()
+    with page.expect_response(url) as denied:
+        page.keyboard.press("Enter")
+    assert denied.value.status == 403
+    expect(page.locator("#inbox-status")).to_have_text(
+        "Inbox access changed. Refresh the inbox to browse or refresh workspaces before writing."
+    )
+    expect(page.locator("#source-detail")).to_be_hidden()
+    expect(page.get_by_role("button", name="Refresh inbox", exact=True)).to_be_focused()
 
 
 @pytest.mark.parametrize("login_browser_context", [mobile.MOBILE["360"]], ids=["360"])

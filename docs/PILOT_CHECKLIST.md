@@ -169,7 +169,7 @@ secrets or personal details here.
 > outputs within 30 days, longer only if flagged for misuse or required by law.
 > Suggestions appear in your inbox and become tasks only if you accept them;
 > the pasted text is saved with each suggestion, like a source you add; you can
-> delete it in **Private inbox**. For
+> delete it in **Private inbox** while no task uses it. For
 > each request FlowPilot keeps usage details (time, model, token counts, cost,
 > result), never the text, for 90 days, or until your account is removed;
 > they are in your download. Turn it off with **Turn off AI suggestions**.

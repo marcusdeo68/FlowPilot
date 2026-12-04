@@ -202,8 +202,9 @@ function createWorkspaceInbox({
     } catch (status) {
       if (context !== active || opened !== selection || expired(status)) return;
       if (status === 403) {
+        // showForbidden replaces the context, so the finally block below skips; focus here.
         showForbidden(active);
-        focusAfter = refresh;
+        refresh.focus();
       } else if (status === 404) {
         forgetSource(selection.source);
         focusAfter = refresh;

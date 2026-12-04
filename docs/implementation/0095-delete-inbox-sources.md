@@ -13,8 +13,9 @@ guard now requires a writing role and re-checks that the note is still archived.
 - In **Private inbox**, open a source. Its details offer **Delete permanently…**
   to its owner when they can write.
 - The button is hidden while the source is used as evidence by a task. For a
-  suggestion accepted into a task that still exists, the details say "To delete
-  this source, cancel and delete its task first." Once that task is deleted
+  suggestion accepted into a task that still exists, the details say "A task
+  uses this source. To delete it, cancel and delete that task first; shared
+  tasks cannot be deleted." Once that task is deleted
   ([0092](0092-delete-canceled-work.md)), the button returns.
 - **Delete permanently…** opens a confirmation below the actions: "Delete this
   source permanently? This cannot be undone." It adds "Its task suggestion is
@@ -127,12 +128,12 @@ See decision 0046.
   note role rule, or the note archived re-check.
 - Five migration-head assertions now name `0025_source_deletion`; nothing else
   in them changed.
-- Chromium (`tests/test_source_deletion_browser.py`, 9 tests): the keyboard and
+- Chromium (`tests/test_source_deletion_browser.py`, 10 tests): the keyboard and
   focus flow with a hostile summary and list locking; a pending suggestion; a
   source used by a task, then deleted after its task; a 409 after acceptance in
   another tab; a lost response; a rate-limited retry; a source deleted
-  elsewhere (404); the AI wording and a read-only member; a 360 px phone with
-  axe. Removing the 429 branch, the focus hand-off, or the rule that hides the
+  elsewhere (404); a 403 that focuses **Refresh inbox**; the AI wording and a
+  read-only member; a 360 px phone with axe. Removing the 429 branch, the focus hand-off, or the rule that hides the
   button for a source in use fails its test.
 - Builder runs: 314 related PostgreSQL tests (note and work deletion, inbox,
   suggestions, note suggestions, AI suggestions, my data, evidence privacy,

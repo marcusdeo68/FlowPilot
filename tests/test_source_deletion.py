@@ -616,7 +616,9 @@ def test_source_deletion_migration_roundtrip(pg):
         )
         for function in ("check_erasure_grant", "guard_history_delete"):
             source = connection.execute(
-                text("SELECT prosrc FROM pg_proc WHERE proname=:name"), {"name": function}
+                text("""SELECT prosrc FROM pg_proc WHERE proname=:name
+                    AND pronamespace = CAST(current_schema() AS regnamespace)"""),
+                {"name": function},
             ).scalar_one()
             assert "'source'" not in source and "'work'" in source
             assert "FROM notes n" not in source or function == "check_erasure_grant"
