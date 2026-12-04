@@ -93,6 +93,24 @@ def visible_evidence(
     return shared_evidence(visibility, summary=summary, excerpt=excerpt)
 
 
+def may_see_evidence(
+    member: Membership, workspace_id: UUID, owner_id: UUID, visibility: EvidenceVisibility
+) -> bool:
+    """Whether visible_evidence would show this link to the member (0084).
+
+    A work item's evidence indicator counts only these links, so it never reveals that
+    someone else's private evidence exists.
+    """
+    require_membership(member, workspace_id)
+    if visibility not in (
+        EvidenceVisibility.PRIVATE,
+        EvidenceVisibility.SUMMARY_SHARED,
+        EvidenceVisibility.EXCERPT_SHARED,
+    ):
+        raise AccessDenied
+    return member.user_id == owner_id or visibility != EvidenceVisibility.PRIVATE
+
+
 def shared_evidence(
     visibility: EvidenceVisibility, *, summary: str, excerpt: str
 ) -> dict[str, str]:

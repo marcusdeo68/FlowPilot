@@ -5,6 +5,7 @@ work plus the member's own private work, the member's own sources and notes,
 and evidence projected through ``visible_evidence``.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -162,7 +163,9 @@ class MyDataService:
             history.setdefault(work_id, []).append(item)
         work = []
         for item in work_rows:
+            # The indicator matches the evidence list exported beside it (0084).
             stored = _stored(item)
+            stored = replace(stored, has_evidence=stored.id in evidence)
             work.append(
                 _WORK.dump_python(stored, mode="json")
                 | {

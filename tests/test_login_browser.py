@@ -610,6 +610,8 @@ def test_workspace_browser_opens_saved_task_by_id_beyond_first_page(login_browse
     with page.expect_response(url + "/transitions") as refreshed:
         rows.get_by_role("button", name="Start task", exact=True).click()
     assert refreshed.value.request.method == "POST" and refreshed.value.json()["id"] == task_id
+    # The re-rendered row keeps its evidence button (0084).
+    expect(rows.get_by_role("button", name="View source evidence", exact=True)).to_be_visible()
     expect(rows).to_contain_text("active")
     expect(rows).to_have_count(1)
     expect(rows).to_have_attribute("data-work-id", task_id)
@@ -3217,9 +3219,8 @@ def test_workspace_browser_transition_refreshes_stale_task_and_hides_read_only_c
     assert json.loads(exchanged["text"])["can_write"] is False
     page.goto(origin + "/api/v2/workspace")
     expect(row).to_contain_text("active")
-    expect(row.get_by_role("button")).to_have_text(["View source evidence"])
-    row.get_by_role("button", name="View source evidence").click()
-    expect(row.get_by_text("No source evidence available.", exact=True)).to_be_visible()
+    # A read-only session gets no task controls, and a typed task has no evidence (0084).
+    expect(row.get_by_role("button")).to_have_count(0)
     expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()
 
 
@@ -3700,11 +3701,13 @@ def test_task_evidence_ignores_response_from_previous_workspace(login_browser, l
     page, _, origin, provider, _, _ = login_browser
     open_workspace(page, origin, provider)
     first = create_workspace_in_browser(page, origin, "Evidence workspace")
-    seed_browser_work(page, first, ["Earlier task"])
+    # Only tasks with evidence show the button (0084), so accept one from the inbox.
+    accept_inbox_task(page, "Earlier task")
     second = create_workspace_in_browser(page, origin, "Current workspace")
     seed_browser_work(page, second, ["Current task"])
     selector = page.get_by_label("Workspace", exact=True)
     selector.select_option(first)
+    page.get_by_role("button", name="Work items", exact=True).click()
     page.evaluate(
         """status => {
           const original = window.fetch.bind(window);

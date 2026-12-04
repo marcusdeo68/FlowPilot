@@ -286,6 +286,11 @@ a fresh review. Sharing publishes the canonical fields and history to the
 workspace and retains the separate source and evidence authorization rules.
 See [0030](implementation/0030-workspace-sharing.md).
 
+Each work item's `has_evidence` flag follows the same evidence projection: it
+is true only when the evidence endpoint would show the viewer an entry, so it
+never reveals that someone else's private evidence exists. See
+[0084](implementation/0084-evidence-indicator.md).
+
 The review also lists the task's checklist steps, and any checklist change
 bumps the version, so an older review cannot share newer steps. Checking a
 step follows the status rule (any owner or member who can see the task); only

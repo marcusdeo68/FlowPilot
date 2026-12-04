@@ -18,6 +18,19 @@ depend on them); renaming the "Workspaces" heading (a page landmark that tests
 wait on); an evidence indicator to hide View source evidence on manual tasks
 (needs a privacy review of private evidence, so it is tracked as FP-066). See
 [0079](implementation/0079-workspace-ux-polish.md).
+## 0040 - A work item's evidence indicator counts only evidence its viewer may see
+
+Every work item response carries `has_evidence`, true only when the evidence
+endpoint would show the requesting member at least one entry: they own the
+source, or the link is `summary_shared` or `excerpt_shared`. The rule is
+`access.may_see_evidence`, which a parity test ties to `visible_evidence`,
+and it depends on the viewer's user ID rather than their role, so a workspace
+owner never learns that a member's private evidence exists. `WorkService`
+sets it with one batched query per response inside the same transaction.
+Rejected: an `EXISTS` subquery in each of about fifteen `SELECT *` and
+`RETURNING *` statements (the rule copied into SQL many times); a per-task
+request from the page (one request per row); a count (more than the button
+needs). See [0084](implementation/0084-evidence-indicator.md).
 
 ## 0038 - Limit each account's writes with one atomic PostgreSQL upsert over fixed minute and day windows
 

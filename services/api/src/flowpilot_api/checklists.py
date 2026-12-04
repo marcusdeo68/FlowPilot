@@ -118,6 +118,7 @@ class ChecklistService:
             task = self.work._work(connection, member, work_id, read_lock=True)
             if not isinstance(task.data, Task):
                 raise WorkNotFound
+            task = self.work._one_with_evidence(connection, member, task)
             return TaskChecklist(task, self._steps(connection, workspace_id, work_id))
 
     def _write(
@@ -142,6 +143,7 @@ class ChecklistService:
             if current.data.status not in UNFINISHED_TASK_STATUSES:
                 raise InvalidTransition("Finished tasks cannot change their checklist")
             if not change(connection, member, current):
+                current = self.work._one_with_evidence(connection, member, current)
                 return TaskChecklist(current, self._steps(connection, workspace_id, work_id))
             row = (
                 connection.execute(
@@ -160,6 +162,7 @@ class ChecklistService:
             )
             updated = _stored(row)
             self.work._audit(connection, member, updated, "checklist_changed")
+            updated = self.work._one_with_evidence(connection, member, updated)
             return TaskChecklist(updated, self._steps(connection, workspace_id, work_id))
 
     def add(
