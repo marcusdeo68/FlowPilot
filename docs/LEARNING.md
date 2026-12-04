@@ -581,7 +581,7 @@ leaving the policy alone. Which browser check reports the mismatch?
 
 ## Reading a CI job's time budget
 
-Use the step times in [0082](implementation/0082-chromium-ci-time-budget.md)
+Use the step times in [0082](implementation/0082-browser-ci-time-budget.md)
 to estimate the full Chromium job when installation is slow. Include setup,
 the browser tests and the preview. Which part of the job received the
 `cancelled` status, and which step used most of the time?

@@ -1,8 +1,9 @@
-# Implementation 0082 — Chromium CI time budget
+# Implementation 0082 — Browser CI time budgets
 
-The Chromium Quality job can run for up to 20 minutes. It initializes
-PostgreSQL, installs Chromium and its system dependencies, runs the full
-browser suite, and runs the headless workspace preview.
+Both browser jobs in Quality can run for up to 20 minutes. Each initializes
+PostgreSQL and installs the browser engines and their system dependencies.
+The Chromium job runs the full browser suite and headless workspace preview.
+The separate Firefox and WebKit job runs the focused smoke test.
 
 ## What happened
 
@@ -17,6 +18,10 @@ browser suite, and runs the headless workspace preview.
 - A successful run of the browser workflow ran 162 Chromium tests in 319
   seconds and the preview in just over two seconds.
   [Successful run on PR #85](https://github.com/marcusdeo68/FlowPilot/actions/runs/47246081957/job/144763567743)
+- The Firefox and WebKit installer spent about 9 minutes 53 seconds in its
+  step. GitHub canceled the job during system package downloads and skipped
+  the smoke test.
+  [Canceled smoke job on PR #86](https://github.com/marcusdeo68/FlowPilot/actions/runs/47252978691/job/144773130686)
 
 ## How the budget works
 
@@ -29,9 +34,8 @@ the other steps. The test commands still determine whether the job passes.
 
 ## Verification
 
-Compare the parsed workflow with the previous revision and confirm the
-Chromium timeout is the only semantic difference. In Quality, verify both
-Chromium pytest steps complete and the separate Firefox/WebKit job passes.
-A run with fast downloads verifies the workflow. Confirm the timing
-mitigation on the next slow setup and record the longest step and its
-result under [FP-067](../STATUS.md#open-issues-and-verification-gaps).
+Compare the parsed workflow with the previous revision and verify that only
+the two job timeouts differ. In Quality, verify both Chromium pytest steps and
+the Firefox and WebKit smoke test complete. A run with fast downloads verifies
+the workflow. Confirm the timing mitigation on the next slow setup and record
+the longest step and its result under [FP-067](../STATUS.md#open-issues-and-verification-gaps).

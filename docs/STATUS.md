@@ -6,10 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
-- [0082](implementation/0082-chromium-ci-time-budget.md) raises the Chromium
-  Quality job limit from 10 to 20 minutes after two runs lost their test
-  window to slow Playwright setup. The Chromium suite runs before the
-  headless preview. See FP-067 for the timing evidence.
+- [0082](implementation/0082-browser-ci-time-budget.md) raises both browser
+  job limits from 10 to 20 minutes after three runs lost their test window
+  during Playwright setup. The Chromium suite runs before the headless
+  preview. Firefox and WebKit run in their own smoke job. See FP-067.
 
 - [0081](implementation/0081-mobile-sign-in-targets.md) gives FlowPilot's
   sign-in, callback and provider-return form buttons 44 px tap targets. The
@@ -859,7 +859,7 @@ verification for each revision. Update this file when an item's state changes.
 
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
-| FP-067 | Chromium CI setup timeout / mitigation in verification | In run `47167205128` Playwright setup took 9m26s. The 10-minute job canceled the browser suite and skipped the preview. The same revision passed on retry. Run `47245090143` canceled during Chromium installation and skipped both tests. This delays sign-off even when the suite passes on another runner. | [0082](implementation/0082-chromium-ci-time-budget.md) raises the job budget to 20 minutes. Require green candidate CI for both Chromium commands and record the first slow-install run that finishes both. If it times out again, capture step timings and the failing setup output. |
+| FP-067 | Browser CI setup timeout / mitigation in verification | In run `47167205128` Playwright setup took 9m26s. The 10-minute job canceled the browser suite and skipped the preview. It passed on retry. Run `47245090143` canceled during Chromium installation. Run `47252978691` canceled during Firefox and WebKit installation. Setup can consume the budget before pytest runs, delaying sign-off. | [0082](implementation/0082-browser-ci-time-budget.md) raises both browser job budgets to 20 minutes. Require green candidate CI for all browser tests and record the next run that completes after slow setup. If a job times out again, capture step timings and the setup output. |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. [0075](implementation/0075-browser-engine-smoke.md) adds Firefox and WebKit smoke coverage for sign-in, task persistence, and dark mode. [0081](implementation/0081-mobile-sign-in-targets.md) checks the 44 px targets on FlowPilot's sign-in forms. Open areas include broader alternate-engine coverage, iOS Safari, real devices, visual comparison, manual screen-reader review, and moderate and minor axe items. | Expand browser coverage based on pilot issues and do a manual screen-reader check. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Sign-in starts are capped (0056), and request bodies are bounded per route before they are read ([0069](implementation/0069-request-body-limits.md): `tests/test_request_limits.py`, including real-server and hosted image checks). Invitation delivery and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
