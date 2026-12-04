@@ -434,6 +434,10 @@ The optional integer `event_lead_minutes` ranges from 5 to 60 and defaults to 15
 The optional `task_priority` is `all` (default) or `high`; `high` returns only
 High-priority due tasks and does not affect events
 ([increment 0052](implementation/0052-priority-reminders.md)).
+The optional integer `task_lead_days` ranges from 0 (default) to 7. Unfinished
+tasks then match from `local_date` through `local_date` plus that many days, in
+due-date order, and the response shape is unchanged. A range past 9999-12-31
+returns 422 ([increment 0090](implementation/0090-advance-task-reminders.md)).
 An excluded category returns an empty list and does not contribute to `has_more`.
 Each list returns up to five authorized items with their ID, title, and relevant
 date or start instant. The server filters by active membership and visibility

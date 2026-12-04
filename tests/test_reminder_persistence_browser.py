@@ -74,6 +74,7 @@ def controls(page):
         "priority": page.get_by_label("Due task priority"),
         "lead": page.get_by_label("Before an event starts"),
         "duration": page.get_by_label("Snooze for"),
+        "taskLead": page.get_by_label("Remind about due tasks"),
         "popup": page.get_by_role("complementary", name="Reminders"),
     }
 
@@ -253,8 +254,13 @@ def test_untrusted_reminder_storage_fails_safe(login_browser, case):
                             "priority": 3,
                             "lead": "999",
                             "duration": "5",
+                            "taskLead": "999",
                         },
-                        "dismissed": ["<script>alert(1)</script>", {"x": 1}],
+                        "dismissed": [
+                            "<script>alert(1)</script>",
+                            {"x": 1},
+                            f"task:{uuid4()}:2999-01-01:after",
+                        ],
                         "snoozed": {"task:not-a-key": 9e15},
                         "touched": "soon",
                     }
@@ -277,6 +283,7 @@ def test_untrusted_reminder_storage_fails_safe(login_browser, case):
     expect(c["category"]).to_have_value("both")
     expect(c["priority"]).to_have_value("all")
     expect(c["lead"]).to_have_value("15")
+    expect(c["taskLead"]).to_have_value("0")
     with page.expect_response(is_poll):
         c["toggle"].click()
     expect(c["popup"].get_by_text("Feed the cat", exact=True)).to_be_visible()
@@ -287,6 +294,8 @@ def test_untrusted_reminder_storage_fails_safe(login_browser, case):
     assert stored[workspace]["enabled"] is True
     assert len(stored) <= 20
     assert set(stored) <= {workspace, *others}
+    assert stored[workspace]["dismissed"] == []
+    assert stored[workspace]["preferences"]["taskLead"] == "0"
     assert errors == []
 
 

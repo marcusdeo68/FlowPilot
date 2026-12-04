@@ -338,7 +338,11 @@ reminders the server authorized. Sign out and Reset session remove it. A
 script injected into the page could read it, but it holds no secrets. FlowPilot
 shows no browser or OS notifications: titles on lock screens and in OS
 notification history would outlive sign-out. Future notifications should
-default to generic text (decision 0042).
+default to generic text (decision 0042). Since
+[0090](implementation/0090-advance-task-reminders.md), due-task reminders can
+cover up to seven days ahead. They return only tasks the viewer can already see
+in Work items, and a heads-up's stored key adds only a `:before` suffix, so no
+title or new kind of data is stored.
 
 ## Provider-specific review notes
 

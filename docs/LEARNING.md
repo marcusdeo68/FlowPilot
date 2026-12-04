@@ -649,3 +649,14 @@ Dismiss a reminder, reload, and explain why it stays hidden. Change `enabled` to
 `storage` event fires only in the tab that did not write. Finally, argue when
 syncing these choices on the server would be worth a migration, and what the
 server would then have to export, erase and audit.
+
+## One task, two reminders
+
+Read [0090](implementation/0090-advance-task-reminders.md). A task due Friday
+with *From 2 days before* has two occurrence keys: `task:<id>:<Friday>:before`
+and `task:<id>:<Friday>`. Explain why the first stops mattering at Friday's
+local midnight while the second lasts through Friday, and what a user would see
+if both used one key. Then explain why the day difference is computed from
+`Date.UTC(year, month - 1, day)` parts instead of `new Date("2026-11-30")`
+(see the time-zone pitfall above), and why the label is formatted with
+`timeZone: "UTC"`.

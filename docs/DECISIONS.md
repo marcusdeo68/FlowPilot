@@ -1,5 +1,19 @@
 # Architecture decisions
 
+## 0043 - Advance task reminders: the server filters a bounded date range; the browser labels and keys heads-ups
+
+`GET /reminders` accepts `task_lead_days` (0-7) and returns unfinished tasks due
+from the viewer's `local_date` through that many days later, in due-date order,
+in the unchanged `{id, title, due_date}` shape and five-task limit. The browser
+labels each task against the date it sent and gives a task due later the key
+`task:<id>:<due>:before`, which expires at the start of its due date, so a
+dismissed heads-up never silences the due-day reminder. This refines 0042's
+stored-key rule. Rejected: a server label or `days_until` (needs a time zone and
+a new shape); a separate upcoming list with its own limit; a key per day (asks
+again every day for a week); reusing the due-day key; an index (0036's
+threshold is not met). See
+[0090](implementation/0090-advance-task-reminders.md).
+
 ## 0042 - Reminder choices live in this browser and can only hide server-authorized reminders
 
 In-app reminder on/off, settings, snoozes and dismissals are saved in

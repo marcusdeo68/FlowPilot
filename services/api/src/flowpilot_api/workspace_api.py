@@ -803,6 +803,7 @@ def create_workspace_app(
         category: ReminderCategory = "both",
         event_lead_minutes: Annotated[int, Query(ge=5, le=60)] = 15,
         task_priority: ReminderTaskPriority = "all",
+        task_lead_days: Annotated[int, Query(ge=0, le=7)] = 0,
     ):
         if session_cookie(request) is not None and "x-csrf-token" not in request.headers:
             raise InvalidSession
@@ -810,6 +811,9 @@ def create_workspace_app(
             day = date.fromisoformat(local_date)
         except ValueError as exc:
             raise HTTPException(422, "Use a valid local calendar date") from exc
+        # The last reminder date must still be a date (9999-12-31 at the latest).
+        if day > date.max - timedelta(days=task_lead_days):
+            raise HTTPException(422, "Task reminders must end by 9999-12-31")
         return service.reminder_candidates(
             user.principal,
             workspace_id,
@@ -817,6 +821,7 @@ def create_workspace_app(
             category=category,
             event_lead_minutes=event_lead_minutes,
             task_priority=task_priority,
+            task_lead_days=task_lead_days,
         )
 
     @app.post(

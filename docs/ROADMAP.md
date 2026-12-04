@@ -69,6 +69,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Snooze or dismiss individual occurrences alongside grouped reminder actions (0051).
 - [x] Filter due-task reminders by High priority independently of upcoming events (0052).
 - [x] Remember reminder choices, snoozes and dismissals in this browser across reloads and tabs; in-page only (0089).
+- [x] Remind about tasks from a day, two days or a week before they are due; a heads-up is acknowledged separately from the due-day reminder (0090).
 - [x] Review and share private tasks and events, and browse shared work by visibility (0030).
 - [x] Read authorized source evidence from a task in Today or Work items (0053).
 - [x] Open the exact saved task from its accepted inbox suggestion (0054).
@@ -91,10 +92,13 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - Tasks & Projects and a schedule view.
 - Action review UI that makes sender account, recipients, target, and content visible before approval.
 - Seeded synthetic sources to validate the product without provider access.
-- [ ] Configurable popup reminders for important/upcoming items and deadlines,
+- [x] Configurable popup reminders for important/upcoming items and deadlines,
   with timing, snooze/dismiss controls, grouped updates and duplicate-alert
-  suppression. Define browser/OS permission, privacy and closed-app delivery
-  behavior before claiming notifications work outside an open FlowPilot view.
+  suppression, delivered within an open FlowPilot view (0026, 0027, 0051, 0052,
+  0089, 0090).
+- [ ] Browser/OS notifications and closed-app delivery: a service worker, a Web
+  Push provider and privacy review, generic notification text, and a server that
+  wakes at reminder time (decision 0042).
 - [x] First local dashboard shell with a today view and API-backed manual commitment capture.
 - [x] Capture and browse private manual sources and review task suggestions in the signed-in workspace (0020).
 - [ ] Replace sample-only inbox and schedule cards with typed synthetic source/evidence fixtures.
