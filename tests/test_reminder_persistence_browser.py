@@ -216,8 +216,10 @@ def test_sign_out_forgets_reminder_storage_but_expiry_keeps_it(login_browser):
     ) as logout:
         page.get_by_role("button", name="Sign out", exact=True).click()
     assert logout.value.status == 204
-    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    sign_in = page.get_by_role("link", name="Sign in", exact=True)
+    expect(sign_in).to_be_visible()
     assert saved(page) == {}
+    sign_in.click()
     lb.open_workspace(page, origin, provider)
     page.get_by_label("Workspace", exact=True).select_option(workspace)
     c = controls(page)
@@ -233,7 +235,7 @@ def test_untrusted_reminder_storage_fails_safe(login_browser, case):
 
     page, context, origin, provider, _, _ = login_browser
     errors = []
-    page.on("pageerror", errors.append)
+    page.on("pageerror", lambda error: errors.append(error))
     workspace = start(page, context, origin, provider, "Untrusted storage")
     day = page.evaluate("() => localDate()")
     lb.seed_browser_work(page, workspace, ["Feed the cat"], due_date=day)
@@ -278,7 +280,10 @@ def test_untrusted_reminder_storage_fails_safe(login_browser, case):
     with page.expect_response(is_poll):
         c["toggle"].click()
     expect(c["popup"].get_by_text("Feed the cat", exact=True)).to_be_visible()
-    stored = json.loads(saved(page)[key])["workspaces"]
+    # The page rewrote the entry in its own shape.
+    entry = json.loads(saved(page)[key])
+    assert set(entry) == {"workspaces"}
+    stored = entry["workspaces"]
     assert stored[workspace]["enabled"] is True
     assert len(stored) <= 20
     assert set(stored) <= {workspace, *others}
@@ -316,7 +321,7 @@ def test_reminders_work_when_browser_storage_fails(login_browser):
 
     page, context, origin, provider, _, _ = login_browser
     errors = []
-    page.on("pageerror", errors.append)
+    page.on("pageerror", lambda error: errors.append(error))
     context.add_init_script(
         "Storage.prototype.setItem = function () {"
         " throw new DOMException('full', 'QuotaExceededError'); };"

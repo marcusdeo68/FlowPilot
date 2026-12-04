@@ -105,7 +105,7 @@ reminders that the server has already authorized for this viewer.
 that a reload reset everything. It now asserts that the reload keeps the
 choices, which is the intended change.
 
-BUILDER_EVIDENCE
+Builder runs: all 9 new cases pass with the change, and all 9 fail on the earlier code. The 16 reminder tests, plus the layout, dark-mode, phone, accessibility, Firefox/WebKit smoke and preview suites (26 tests), passed.
 
 ## Limitations
 
