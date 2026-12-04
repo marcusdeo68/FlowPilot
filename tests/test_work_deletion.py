@@ -332,6 +332,13 @@ def test_work_grant_requires_canceled_private_item_by_active_creator(setup):
     ):
         with pytest.raises(DBAPIError, match="active creator"), engine.begin() as connection:
             connection.execute(text(grant), params)
+    # A creator who became an observer can no longer delete.
+    with pytest.raises(DBAPIError, match="active creator"), engine.begin() as connection:
+        connection.execute(
+            text("UPDATE memberships SET role='observer' WHERE workspace_id=:w AND user_id=:u"),
+            {"w": workspace, "u": member},
+        )
+        connection.execute(text(grant), {"w": workspace, "u": member, "id": canceled.id})
     with engine.begin() as connection:
         connection.execute(
             text("""UPDATE memberships SET active=false, left_at=now()
@@ -376,6 +383,13 @@ def test_work_grant_allows_only_that_items_history(setup):
         with pytest.raises(DBAPIError, match="append-only"), engine.begin() as connection:
             connection.execute(text(grant), params)
             connection.execute(text(sql), params)
+    # The branch re-checks the item, so a grant made before it was reopened or
+    # shared cannot delete its history afterwards.
+    for change in ("status='open'", "visibility='workspace'"):
+        with pytest.raises(DBAPIError, match="append-only"), engine.begin() as connection:
+            connection.execute(text(grant), params)
+            connection.execute(text(f"UPDATE work_items SET {change} WHERE id=:id"), params)
+            connection.execute(text("DELETE FROM audit_events WHERE work_id=:id"), params)
     with pytest.raises(DBAPIError, match="released before commit"), engine.begin() as connection:
         connection.execute(text(grant), params)
     assert scalar(engine, "SELECT count(*) FROM audit_events") == 4

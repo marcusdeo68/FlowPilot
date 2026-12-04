@@ -99,16 +99,23 @@ WORK_CHECK = """
                   ON m.workspace_id = w.workspace_id AND m.user_id = w.creator_id
                 WHERE w.workspace_id = NEW.workspace_id AND w.id = NEW.work_id
                   AND w.creator_id = NEW.user_id AND w.visibility = 'private'
-                  AND w.kind IN ('task', 'event') AND w.status = 'canceled' AND m.active) THEN
+                  AND w.kind IN ('task', 'event') AND w.status = 'canceled'
+                  AND m.active AND m.role IN ('owner', 'member')) THEN
                 RAISE EXCEPTION 'Work erasure requires the canceled private item''s active creator'
                     USING ERRCODE = '42501';
             END IF;"""
 
 # Check the table in its own IF before reading audit_events columns from OLD.
+# Unlike the note branch, re-check the item when its history is deleted, so a
+# grant cannot outlive a concurrent reopen or share by a caller without the lock.
 WORK_BRANCH = """
                 IF FOUND AND g.scope = 'work' AND TG_TABLE_NAME = 'audit_events' THEN
                     IF OLD.workspace_id = g.workspace_id AND OLD.work_id = g.work_id
-                       AND OLD.actor_id = g.user_id THEN
+                       AND OLD.actor_id = g.user_id AND EXISTS (
+                           SELECT 1 FROM work_items w
+                           WHERE w.workspace_id = g.workspace_id AND w.id = g.work_id
+                             AND w.creator_id = g.user_id AND w.visibility = 'private'
+                             AND w.kind IN ('task', 'event') AND w.status = 'canceled') THEN
                         RETURN OLD;
                     END IF;
                 END IF;"""

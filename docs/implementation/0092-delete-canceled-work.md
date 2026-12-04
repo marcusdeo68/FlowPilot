@@ -56,7 +56,7 @@ their Private inbox.
       (409).
    4. Insert a `work` erasure grant naming the item. The database trigger
       checks that it is a canceled private task or event, that the grant's user
-      created it, and that they are still an active member.
+      created it, and that they are still an active owner or member.
    5. Clear `task_proposals.work_id` for the suggestion that created it. The
       suggestion keeps its state, version and history.
    6. Delete the item's `evidence_links`, `task_checklist_steps` and
@@ -70,7 +70,11 @@ Migration `0024_work_deletion`:
 - adds a `work` branch to `check_erasure_grant()` and `guard_history_delete()`.
   The member, workspace and note branches are copied unchanged from 0023, as
   decision 0013 asks. The `work` branch checks `TG_TABLE_NAME` in its own `IF`
-  before reading `audit_events` columns, the lesson from 0091;
+  before reading `audit_events` columns, the lesson from 0091. It also
+  re-checks that the item is still a canceled private task or event when each
+  history row is deleted, so a grant cannot outlive a concurrent reopen or
+  share even if a caller forgot the row lock. The `note` branch lacks this
+  re-check (FP-070);
 - replaces the `task_proposals` check "accepted exactly when it names a task"
   with "names a task only when accepted", so an accepted suggestion can outlive
   its task. The downgrade refuses while any such suggestion exists.
@@ -114,10 +118,12 @@ See decision 0045.
   - service order: commitments, other creators, someone else's private item,
     a stale version;
   - grant guards: an open, shared, commitment, unknown or other workspace's
-    item, another user, a deactivated creator and a missing target are refused;
-    the `work` target check; under a valid grant, a sibling's history, an
-    update, `note_events` and a truncate stay append-only; an unreleased grant
-    fails at commit;
+    item, another user, a creator who became an observer, a deactivated
+    creator and a missing target are refused; the `work` target check; under a
+    valid grant, a sibling's history, an update, `note_events`, a truncate, and
+    the item's own history after it is reopened or shared in the same
+    transaction stay append-only; an unreleased grant fails at commit. Removing
+    the re-check or the role rule fails these tests;
   - races: delete against reopen, share and a second delete leave exactly one
     winner;
   - a migration round trip to `0023_note_deletion` and back, and a refused
