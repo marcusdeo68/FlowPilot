@@ -11,6 +11,11 @@ verification for each revision. Update this file when an item's state changes.
   its `evidence_linked` event is shown only to the linker (migration 0022
   records each event's link visibility; older events fail closed). The export
   filters evidence and history before its caps. 26 new PostgreSQL cases.
+- FP-069 follow-up to [0079](implementation/0079-workspace-ux-polish.md):
+  removing your own workspace access now reports "Access removed." in the
+  workspace status line when the access panel hides because no workspace is
+  left or the reload failed, and moves focus to the workspace name box. Found
+  by the #83 independent audit. Two new browser cases fail on the earlier code.
 
 - [0084](implementation/0084-evidence-indicator.md) closes FP-066: View source
   evidence appears only on tasks with evidence the viewer may see. Every work
@@ -19,11 +24,6 @@ verification for each revision. Update this file when an item's state changes.
   but its owner, including the workspace owner (decision 0040). Builder: 14
   new PostgreSQL cases and 1 Chromium case. 225 affected API tests and 10
   affected browser tests passed. Three browser tests changed to match.
-- FP-069 follow-up to [0079](implementation/0079-workspace-ux-polish.md):
-  removing your own workspace access now reports "Access removed." in the
-  workspace status line, and moves focus there, when the access panel hides
-  because no workspace is left or the reload failed. Found by the #83
-  independent audit. Two new browser cases fail on the earlier code.
 
 - 0079 puts the work first on the
   [workspace page](implementation/0079-workspace-ux-polish.md). It follows a
@@ -919,7 +919,7 @@ verification for each revision. Update this file when an item's state changes.
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Public checks after idle took 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Use the [pilot measurement procedure](implementation/0080-pilot-measurements.md) to record the first signed-in workspace load and a week of combined app and database usage. |
 | FP-063 | Concurrent runs sharing one test database / documented limitation | The sign-in timeout test holds `_START_LOCK` for about 5 s. A concurrent retention test can fail when it tries to acquire the same lock in another schema, and another suite's sign-in start can raise `LoginStorageUnavailable` if it exceeds the 5 s lock timeout. The AI reservation lock test also holds the database-wide `_RESERVE_LOCK`, which can cause a concurrent AI request in another schema to return 503. | Run one suite at a time per database. For parallel verification, follow the [separate database setup](implementation/0013-local-postgres-tests.md#run-tests-in-parallel). Test-only lock keys scoped to each schema are a possible future approach. |
-| FP-065 | Intermittent browser test timeout / testing gap | On 2026-12-03, the local full run of `d096a2d` (Windows, about 2.6 GB of free memory) failed one test: `test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict` timed out after 30 s in `expect_response` for `GET /api/v2/workspaces/{id}` after Accept invitation (`tests/test_login_browser.py:3325`); 1,122 passed. The same test passed 3 of 3 times alone, and `tests/test_login_browser.py` passed 73 of 73. CI for that SHA was green. It has not been reproduced. The likely cause is slowness under host memory pressure, which is unconfirmed. Impact: a full run can fail spuriously. | If it recurs, capture a Playwright trace and the server log for that step. Close after 10 clean full runs or a root-caused fix. |
+| FP-065 | Intermittent browser test timeout / testing gap | On 2026-12-03, the local full run of `d096a2d` (Windows, about 2.6 GB of free memory) failed one test: `test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict` timed out after 30 s in `expect_response` for `GET /api/v2/workspaces/{id}` after Accept invitation (`tests/test_login_browser.py:3325`); 1,122 passed. The same test passed 3 of 3 times alone, and `tests/test_login_browser.py` passed 73 of 73. CI for that SHA was green. It has not been reproduced. The likely cause is slowness under host memory pressure, which is unconfirmed. On 2026-12-04, the #89 audit's first full run (`dff2c83`) failed the same test differently: the invitation showed the workspace name `My workspaceTest access management`; 1,139 passed, and the rerun passed 1,140. Probable cause: `open_workspace` (`tests/test_login_browser.py`) waits only for the heading, so 0079's first-run default name (`My workspace`) can be written between `fill`'s select-all and its typing in `create_workspace_in_browser`. Impact: a full run can fail spuriously. | Make the browser helpers wait for the workspace list to finish loading before filling the name, then watch for recurrences. If the timeout recurs, capture a Playwright trace and the server log for that step. Close after 10 clean full runs or a root-caused fix. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
 New confirmed defects get a stable FP identifier, reproduction steps or a failing

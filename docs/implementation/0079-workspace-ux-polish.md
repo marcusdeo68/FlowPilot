@@ -128,6 +128,10 @@ New `tests/test_workspace_layout_browser.py` (Chromium):
   invitation list is re-read and no Accept button remains.
 - **Reminder toggle in light and dark:** the outlined colors when off, the
   filled colors when on.
+- **Removing your own access (FP-069):**
+  `test_removing_your_own_access_reports_it_when_the_panel_hides[last|failed]`
+  checks that "Access removed." reaches the workspace status line, with focus
+  on the name box, when the panel hides; both fail on the earlier code.
 
 Builder runs on this revision: the new file and the affected browser suites
 (results recorded in STATUS). The full suite runs at audit.
