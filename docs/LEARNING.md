@@ -585,3 +585,13 @@ Use the step times in [0082](implementation/0082-browser-ci-time-budget.md)
 to estimate the full Chromium job when installation is slow. Include setup,
 the browser tests and the preview. Which part of the job received the
 `cancelled` status, and which step used most of the time?
+
+## Merge drivers for append-only logs
+
+Read `.gitattributes` and [0083](implementation/0083-merge-friendly-docs.md).
+In a scratch repository, add `notes.md merge=union` and commit a file with a
+heading. On two branches, add a different bullet under that heading, then
+rebase one onto the other. What does git keep, and what does it drop? Now edit
+the same existing line differently on both branches and rebase again: why is
+the result wrong for a file like `PORTFOLIO.md`, and which review step catches
+it?
