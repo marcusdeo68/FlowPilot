@@ -6,6 +6,19 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0092](implementation/0092-delete-canceled-work.md) lets the creator
+  permanently delete a canceled private task or event (**Delete permanently…**
+  with an in-row confirmation). `POST /work/{id}/delete` runs under a per-item
+  `work` erasure grant (migration `0024_work_deletion`), deletes the item's
+  checklist steps, evidence links and history, keeps linked sources, and keeps
+  the creating suggestion accepted with its task link cleared. The inbox then
+  reads "Accepted. Its task was deleted." (decision 0045). A catalog test fails
+  if a new table references `work_items` without being handled, and the `work`
+  guard re-checks the item when its history is deleted (the `note` guard does
+  not yet: FP-070, from the #95 audit). Builder: 10 PostgreSQL and 8 Chromium
+  tests, 337 related PostgreSQL and all 212 browser tests, and the hosted image
+  rehearsal passed. Gaps: a real-device and screen-reader pass (FP-009).
+
 - [0091](implementation/0091-delete-archived-notes.md) lets a note's author
   permanently delete it after archiving it (**Delete permanently…** with an
   in-card confirmation). `POST /notes/{id}/delete` runs under a per-note
@@ -968,6 +981,7 @@ verification for each revision. Update this file when an item's state changes.
 
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
+| FP-070 | Database defence in depth / accepted gap | Found by the #95 audit of [0091](implementation/0091-delete-archived-notes.md). The `note` erasure grant is checked when it is inserted, but the delete branch does not re-check that the note is still archived, and the grant check does not check role. In an audit experiment, a grant inserted without a row lock survived a concurrent restore and then deleted that note's history. The shipped path is safe: `NotesService.delete` locks the note `FOR UPDATE` before inserting the grant and rejects observers. The `work` scope in [0092](implementation/0092-delete-canceled-work.md) re-checks the item when its history is deleted and requires a writing role. | Apply the same re-check and role rule to the `note` branch in the next migration that redefines the erasure functions, with a test that reopens or restores after the grant. Close when that test passes. |
 | FP-067 | Browser CI setup timeout / mitigation in verification | In run `47167205128` Playwright setup took 9m26s. The 10-minute job canceled the browser suite and skipped the preview. It passed on retry. Run `47245090143` canceled during Chromium installation. Run `47252978691` canceled during Firefox and WebKit installation. Setup can consume the budget before pytest runs, delaying sign-off. | [0082](implementation/0082-browser-ci-time-budget.md) raises both browser job budgets to 20 minutes. Require green candidate CI for all browser tests and record the next run that completes after slow setup. If a job times out again, capture step timings and the setup output. |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. [0075](implementation/0075-browser-engine-smoke.md) adds Firefox and WebKit smoke coverage for sign-in, task persistence, and dark mode. [0081](implementation/0081-mobile-sign-in-targets.md) checks the 44 px targets on FlowPilot's sign-in forms. Open areas include broader alternate-engine coverage, iOS Safari, real devices, visual comparison, manual screen-reader review, and moderate and minor axe items. | Expand browser coverage based on pilot issues and do a manual screen-reader check. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Sign-in starts are capped (0056), and request bodies are bounded per route before they are read ([0069](implementation/0069-request-body-limits.md): `tests/test_request_limits.py`, including real-server and hosted image checks). Invitation delivery and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |

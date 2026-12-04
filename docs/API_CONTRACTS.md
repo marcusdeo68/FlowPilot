@@ -98,6 +98,7 @@ Base: `/api/v2/workspaces/{workspace_id}`.
 | `GET /work/{id}` | Authorized work record |
 | `POST /work/{id}/transitions` | Explicit target and expected version |
 | `POST /work/{id}/share` | Creator explicitly shares work at expected version |
+| `POST /work/{id}/delete` | `{"expected_version":4}`. Permanently deletes the creator's canceled private task or event with its checklist, evidence links and history; returns 204. Another person's private item is 404, someone else's shared item 403; an unfinished, shared, stale or commitment item is 409. Sources stay, and an accepted suggestion keeps its state with `work_id` null. See [increment 0092](implementation/0092-delete-canceled-work.md). |
 | `POST /sources` | Store an immutable bounded synthetic/manual source |
 | `GET /sources/{id}` | Read source as its owner; shared evidence is separate |
 | `POST /work/{id}/evidence` | Source owner links evidence with explicit visibility/version |

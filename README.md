@@ -39,7 +39,9 @@ Chromium on 2026-12-02 for the
   [0038](docs/implementation/0038-workspace-projects.md)); checklists and
   repeating tasks ([0064a](docs/implementation/0064a-task-checklists.md),
   [0064b](docs/implementation/0064b-recurring-tasks.md)); reopen or undo a
-  completion ([0066](docs/implementation/0066-reopen-finished-tasks.md)).
+  completion ([0066](docs/implementation/0066-reopen-finished-tasks.md));
+  permanently delete a canceled private task or event
+  ([0092](docs/implementation/0092-delete-canceled-work.md)).
 - **Events and schedule**, including a week agenda
   ([0025](docs/implementation/0025-manual-workspace-events.md),
   [0041](docs/implementation/0041-workspace-schedule.md),

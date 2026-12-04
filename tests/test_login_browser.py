@@ -1562,7 +1562,9 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     revised.get_by_role("button", name="Cancel event", exact=True).click()
     expect(page.get_by_text("Event canceled.", exact=True)).to_be_visible()
     expect(revised).to_contain_text("canceled")
-    expect(revised.get_by_role("button")).to_have_count(0)
+    # A canceled private event keeps only permanent deletion (0092).
+    expect(revised.get_by_role("button")).to_have_count(1)
+    expect(revised.get_by_role("button", name="Delete permanently…", exact=True)).to_be_visible()
     today.click()
     expect(page.get_by_text("No events in the next seven days.", exact=True)).to_be_visible()
 

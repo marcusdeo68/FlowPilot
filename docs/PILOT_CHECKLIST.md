@@ -186,7 +186,9 @@ secrets or personal details here.
 >   in it except a small record of its ID, who deleted it, and when.
 >
 > In **Notes**, you can also permanently delete a note after archiving it.
-> Copies you sent to **Private inbox** stay there.
+> Copies you sent to **Private inbox** stay there. In **Work items**, you can
+> permanently delete a private task or event after canceling it. Its sources
+> stay in **Private inbox**, and shared items cannot be deleted.
 >
 > There are no database backups, so deleted data is not kept in any backup.
 > Data could also be lost if the database fails, so download anything you want to

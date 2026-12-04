@@ -1305,6 +1305,55 @@ class WorkService:
             self._audit(connection, member, updated, "shared")
             return self._one_with_evidence(connection, member, updated)
 
+    def delete_work(
+        self, principal: Principal, workspace_id: UUID, work_id: UUID, *, expected_version: int
+    ) -> None:
+        """Permanently delete the caller's own canceled private task or event (0092).
+
+        Its checklist steps, evidence links and history go too. Sources stay, and an
+        accepted suggestion keeps its state with its task link cleared. Concurrent
+        writes to the item wait on the row lock and then find it gone.
+        """
+        with self.engine.begin() as connection:
+            member = self._member(connection, principal, workspace_id, write=True)
+            current = self._work(connection, member, work_id, write=True)
+            if current.creator_id != member.user_id:
+                raise AccessDenied
+            if current.version != expected_version:
+                raise VersionConflict
+            if (
+                isinstance(current.data, Commitment)
+                or current.visibility != Visibility.PRIVATE
+                or current.data.status != "canceled"
+            ):
+                raise InvalidTransition
+            args = {"workspace": workspace_id, "user": member.user_id, "id": work_id}
+            # The database checks this grant and allows deleting only this item's history.
+            connection.execute(
+                text("""INSERT INTO erasure_grants (scope, workspace_id, user_id, work_id)
+                    VALUES ('work', :workspace, :user, :id)"""),
+                args,
+            )
+            # Keep the suggestion's decision and history; only its task link goes.
+            connection.execute(
+                text("""UPDATE task_proposals SET work_id = NULL
+                    WHERE workspace_id = :workspace AND owner_id = :user AND work_id = :id"""),
+                args,
+            )
+            for table in ("evidence_links", "task_checklist_steps", "audit_events"):
+                connection.execute(
+                    text(f"DELETE FROM {table} WHERE workspace_id = :workspace AND work_id = :id"),  # noqa: S608
+                    args,
+                )
+            connection.execute(
+                text("""DELETE FROM work_items WHERE workspace_id = :workspace AND id = :id
+                    AND creator_id = :user AND visibility = 'private'"""),
+                args,
+            )
+            connection.execute(
+                text("DELETE FROM erasure_grants WHERE transaction_id = pg_current_xact_id()")
+            )
+
     def create_source(self, principal: Principal, workspace_id: UUID, data: ManualSource) -> UUID:
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id, write=True)
