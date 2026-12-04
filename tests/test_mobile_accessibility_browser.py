@@ -136,6 +136,7 @@ def test_mobile_views_fit_and_pass_axe(login_browser, login_browser_context):
             csp_messages.append(message.text) if "Content Security Policy" in message.text else None
         ),
     )
+    page.reload()
     check_sign_in(page, "Sign in", width)
     lb.go_to_provider(page, provider)
     page.get_by_role("link", name="Return to FlowPilot").click()
