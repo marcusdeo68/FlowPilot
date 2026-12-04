@@ -595,6 +595,7 @@ rebase one onto the other. What does git keep, and what does it drop? Now edit
 the same existing line differently on both branches and rebase again: why is
 the result wrong for a file like `PORTFOLIO.md`, and which review step catches
 it?
+
 ## Responsive grids that never overflow
 
 Open `workspace.css` and find `.filter-grid`. `repeat(auto-fill,

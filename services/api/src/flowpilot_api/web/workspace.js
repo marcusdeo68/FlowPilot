@@ -268,8 +268,15 @@ const access = createWorkspaceAccess({
     const version = sessionVersion;
     const loading = loadWorkspaces();
     access.showFeedback(message);
-    await loading;
-    if (version === sessionVersion) access.showFeedback(message);
+    const loaded = await loading;
+    if (version !== sessionVersion) return;
+    access.showFeedback(message);
+    // Losing the last workspace, or a failed reload, hides the access panel (0079).
+    // Report the change next to the workspace status instead, as Your data does.
+    if (accessPanel.hidden) {
+      workspaceStatus.textContent = loaded ? message : `${message} Could not load workspaces.`;
+      (select.disabled ? nameInput : select).focus();
+    }
   },
 });
 

@@ -19,7 +19,9 @@ largest of those rough edges without renaming or collapsing any control.
   none, the view tabs and every panel (Work items, Today, Private inbox, Notes,
   Workspace access, Your data) are hidden. The welcome text, the Create
   workspace form and Invitations remain. Creating a workspace, accepting an
-  invitation, or a refresh that finds one brings the views back on Work items.
+  invitation, or a refresh that finds one brings the views back. After a load
+  that found no workspace they open on Work items; after a failed load, the
+  view that was open before comes back.
   Deleting or leaving the last workspace returns to the setup view and moves
   focus to the workspace name box, because the empty workspace select is
   disabled and cannot take focus.
@@ -93,6 +95,14 @@ than hidden by it.
   a 100-character project name would otherwise widen the page. `min-width: 0`
   lets the select shrink instead.
 
+Removing your own access in **Workspace access** follows the same rule
+(FP-069, found by the independent audit). If that was your last workspace, or
+the reload fails, the access panel is hidden. The confirmation ("Access
+removed.", or a conflict notice) then appears in the workspace status line,
+with "Could not load workspaces." after a failed reload, and focus moves to the
+workspace name box or the select. Before this fix the message went to the
+hidden panel, and focus was left on a hidden button.
+
 ## Validation evidence
 
 New `tests/test_workspace_layout_browser.py` (Chromium):
@@ -118,6 +128,10 @@ New `tests/test_workspace_layout_browser.py` (Chromium):
   invitation list is re-read and no Accept button remains.
 - **Reminder toggle in light and dark:** the outlined colors when off, the
   filled colors when on.
+- **Removing your own access (FP-069):**
+  `test_removing_your_own_access_reports_it_when_the_panel_hides[last|failed]`
+  checks that "Access removed." reaches the workspace status line, with focus
+  on the name box, when the panel hides; both fail on the earlier code.
 
 Builder runs on this revision: the new file and the affected browser suites
 (results recorded in STATUS). The full suite runs at audit.
