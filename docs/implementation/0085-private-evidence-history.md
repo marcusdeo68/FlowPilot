@@ -107,7 +107,7 @@ with `summary_shared`, everyone would see version 2 and the event, as before.
   visibility is recorded.
 
 With the history and evidence filters disabled, five of these tests fail.
-With the version bump restored for private links, three fail. The schema head
+With the version bump restored for private links, two fail. The schema head
 tests in `test_feedback.py` and `test_write_limits.py` now expect revision
 0022.
 
