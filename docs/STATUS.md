@@ -27,6 +27,9 @@ verification for each revision. Update this file when an item's state changes.
   - The four Work filters share a responsive grid (one row on desktop, two
     columns on a phone), and Create project follows the work list.
   - The In-app reminders toggle is outlined when off.
+  - PILOT_GUIDE no longer says deleted data may remain in backups; like the
+    pilot checklist, it says there are none and advises downloading (Codex
+    review).
   - No ID, label, API or migration changed (decision 0039).
   - Deferred: View source evidence on manual tasks (new FP-066), and hiding
     View blocked tasks when nothing is blocked (planned).
