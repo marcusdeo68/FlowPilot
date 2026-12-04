@@ -33,10 +33,12 @@ verification for each revision. Update this file when an item's state changes.
   - No ID, label, API or migration changed (decision 0039).
   - Deferred: View source evidence on manual tasks (new FP-066), and hiding
     View blocked tasks when nothing is blocked (planned).
-  - New `tests/test_workspace_layout_browser.py` (12 cases). Two Codex audits
+  - New `tests/test_workspace_layout_browser.py` (14 cases). Three Codex audits
     found transition bugs: a flash before the first list, a failed reload
     hiding the setup and invitation controls, a masked reload error after the
-    final delete or leave, and a stale view after losing the last workspace.
+    final delete or leave, a stale view after losing the last workspace, and
+    a decided invitation that stayed actionable when the reload after it
+    failed.
     All are fixed, each with a route-controlled regression that fails on the
     earlier code. Builder: the new file plus the 10 affected browser suites,
     the 0075 smoke and the preview passed (142 at `e436730`; reruns after the

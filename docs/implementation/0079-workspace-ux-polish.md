@@ -60,7 +60,11 @@ flag and keeps the welcome text next to "Could not load workspaces."
 Invitations belong to the person, not the workspace, so a reload no longer
 clears them: the user ID, Copy user ID and Register profile stay on screen
 (inert while the list loads) and keep their state if the load fails.
-Sign-out still clears them. When a load finds no workspace, the remembered
+Sign-out still clears them. Because a failed reload now leaves the
+invitation list as it was, an invitation decision (accepted, or rejected as
+changed) whose follow-up reload fails re-reads the invitation list, so the
+decided invitation never stays on screen with live Accept and Decline
+buttons. When a load finds no workspace, the remembered
 view resets to Work items, so the next first workspace never reopens an old
 Notes or Your data view. `loadWorkspaces()` reports whether it succeeded, and
 after a final delete or leave a failed reload is shown next to the
@@ -109,7 +113,9 @@ New `tests/test_workspace_layout_browser.py` (Chromium):
   while the first list request is held; a failed refresh keeps the welcome
   and Copy user ID; a failed reload after deleting the last workspace hides
   the views and shows both messages; and a first workspace created after the
-  old one was deleted elsewhere opens on Work items, not Notes.
+  old one was deleted elsewhere opens on Work items, not Notes. After an
+  accepted or revoked-then-accepted invitation whose reload returns 503, the
+  invitation list is re-read and no Accept button remains.
 - **Reminder toggle in light and dark:** the outlined colors when off, the
   filled colors when on.
 

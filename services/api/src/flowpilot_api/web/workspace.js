@@ -310,8 +310,12 @@ const invitations = createWorkspaceInvitations({
     const version = sessionVersion;
     const loading = loadWorkspaces(undefined, preferred);
     invitations.showFeedback(message);
-    await loading;
-    if (version === sessionVersion) invitations.showFeedback(message);
+    const loaded = await loading;
+    if (version !== sessionVersion) return;
+    invitations.showFeedback(message);
+    // A failed reload keeps the panel as it was, so re-read the list: the decided
+    // invitation must not come back with live Accept and Decline buttons.
+    if (loaded === false) invitations.reload();
   },
 });
 

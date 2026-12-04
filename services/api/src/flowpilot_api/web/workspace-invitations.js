@@ -158,5 +158,6 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
       }
     },
     showFeedback(message) { feedback.textContent = message; },
+    reload() { void load(); },
   };
 }

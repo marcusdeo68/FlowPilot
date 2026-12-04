@@ -210,7 +210,7 @@ def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser,
         control, absent, control_id = register, copy, "#register-profile"
     expect(page.locator("#first-run")).to_be_visible()
 
-    def refresh_and_fail(control, absent, control_id):
+    def refresh_and_fail(control, absent, control_id, welcome):
         held = hold_next_list(page, origin)
         page.get_by_role("button", name="Refresh workspaces", exact=True).click()
         route = wait_for(page, held)
@@ -218,6 +218,8 @@ def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser,
         # The section is inert meanwhile (no invitation changes during a reload), which
         # removes it from the accessibility tree, so check the element by ID.
         expect(page.locator("#workspace-status")).to_have_text("Loading workspaces…")
+        if welcome:
+            expect(page.locator("#first-run")).to_be_visible()
         expect(page.locator("#invitations-panel")).to_have_js_property("inert", True)
         expect(page.locator(control_id)).to_be_visible()
         route.fulfill(status=503, json={"detail": "Unavailable"})
@@ -226,14 +228,14 @@ def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser,
         expect(absent).to_be_hidden()
         expect(views(page)).to_be_hidden()
 
-    refresh_and_fail(control, absent, control_id)
+    refresh_and_fail(control, absent, control_id, welcome=True)
     expect(page.locator("#first-run")).to_be_visible()
 
     # A workspace whose refresh fails also hides the views (its select is empty).
     # Creating a workspace registers the profile, so Copy user ID is the control now.
     lb.create_workspace_in_browser(page, origin, "Refresh workspace")
     expect(views(page)).to_be_visible()
-    refresh_and_fail(copy, register, "#copy-user-id")
+    refresh_and_fail(copy, register, "#copy-user-id", welcome=False)
 
 
 def test_deleting_the_last_workspace_reports_a_failed_reload(login_browser):
@@ -288,3 +290,59 @@ def test_a_first_workspace_after_losing_access_opens_on_work_items(login_browser
     )
     expect(page.locator("#work-panel")).to_be_visible()
     expect(page.locator("#notes-panel")).to_be_hidden()
+
+
+@pytest.mark.parametrize("outcome", ["accepted", "revoked"])
+def test_a_decided_invitation_does_not_return_when_the_reload_fails(login_browser, outcome):
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, sign, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    lb.create_workspace_in_browser(page, origin, "Shared workspace")
+    page.get_by_role("button", name="Workspace access", exact=True).click()
+    panel = page.get_by_role("region", name="Workspace access", exact=True)
+    outgoing = panel.get_by_role("list", name="Pending invitations", exact=True)
+
+    browser = context.browser
+    assert browser is not None
+    recipient_context = browser.new_context()
+    try:
+        recipient = recipient_context.new_page()
+        recipient.goto(origin + "/api/v2/test-login-browser")
+        issued = lb.fetch(
+            recipient,
+            "/api/v2/session",
+            method="POST",
+            headers={"Authorization": f"Bearer {sign('synthetic-teammate')}"},
+        )
+        assert issued["status"] == 201
+        recipient.goto(origin + "/api/v2/workspace")
+        recipient.get_by_role("button", name="Register profile", exact=True).click()
+        expect(recipient.get_by_text("Profile registered.", exact=True)).to_be_visible()
+        teammate_id = recipient.locator("#invitation-user-id").inner_text()
+        panel.get_by_label("Registered user ID", exact=True).fill(teammate_id)
+        panel.get_by_role("button", name="Send invitation", exact=True).click()
+        expect(outgoing.get_by_role("listitem")).to_contain_text(teammate_id)
+        incoming = recipient.get_by_role("list", name="Incoming invitations", exact=True)
+        recipient.get_by_role("button", name="Refresh invitations", exact=True).click()
+        expect(incoming.get_by_text("Shared workspace", exact=True)).to_be_visible()
+        if outcome == "revoked":
+            outgoing.get_by_role("button", name="Revoke invitation", exact=True).click()
+            expect(outgoing.get_by_role("listitem")).to_have_count(0)
+
+        # The decision is settled (accepted, or rejected as changed), then the
+        # workspace list fails. The decided invitation must not stay actionable.
+        held = hold_next_list(recipient, origin)
+        incoming.get_by_role("button", name="Accept invitation", exact=True).click()
+        wait_for(recipient, held).fulfill(status=503, json={"detail": "Unavailable"})
+        expect(recipient.locator("#workspace-status")).to_have_text("Could not load workspaces.")
+        expect(recipient.locator("#invitation-feedback")).to_have_text(
+            "Invitation accepted."
+            if outcome == "accepted"
+            else "This invitation changed or is no longer available."
+        )
+        expect(recipient.locator("#invitation-status")).to_have_text("No pending invitations.")
+        expect(incoming.get_by_role("button", name="Accept invitation")).to_have_count(0)
+        expect(recipient.get_by_role("button", name="Copy user ID", exact=True)).to_be_visible()
+    finally:
+        recipient_context.close()
