@@ -346,3 +346,44 @@ def test_a_decided_invitation_does_not_return_when_the_reload_fails(login_browse
         expect(recipient.get_by_role("button", name="Copy user ID", exact=True)).to_be_visible()
     finally:
         recipient_context.close()
+
+
+@pytest.mark.parametrize("reload", ["last", "failed"])
+def test_removing_your_own_access_reports_it_when_the_panel_hides(login_browser, pg, reload):
+    from uuid import UUID
+
+    from flowpilot_api.membership_service import MembershipService, WorkspaceCreate
+    from flowpilot_api.work_service import Principal
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    memberships = MembershipService(pg[0])
+    owner = Principal(provider, "new-browser-user")
+    teammate = Principal(provider, "second-synthetic-owner")
+    memberships.create_workspace(teammate, WorkspaceCreate(name="Teammate registration"))
+    teammate_id = memberships.profile(teammate).id
+    lb.open_workspace(page, origin, provider)
+    if reload == "failed":
+        lb.create_workspace_in_browser(page, origin, "A remaining workspace")
+    departing = lb.create_workspace_in_browser(page, origin, "B departing workspace")
+    from flowpilot_api.access import Role
+
+    memberships.add_member(owner, UUID(departing), teammate_id, role=Role.OWNER)
+    page.get_by_role("button", name="Workspace access", exact=True).click()
+    own = page.get_by_role("list", name="Members", exact=True).get_by_role("listitem")
+    own = own.filter(has_text="(you)")
+    expect(own).to_be_visible()
+    held = hold_next_list(page, origin)
+    page.once("dialog", lambda dialog: dialog.accept())
+    own.get_by_role("button", name="Remove access").click()
+    route = wait_for(page, held)
+    if reload == "failed":
+        route.fulfill(status=503, json={"detail": "Unavailable"})
+        expected = "Access removed. Could not load workspaces."
+    else:
+        route.continue_()
+        expected = "Access removed."
+    expect(page.locator("#workspace-status")).to_have_text(expected)
+    expect(page.locator("#access-panel")).to_be_hidden()
+    expect(views(page)).to_be_hidden()
+    expect(page.get_by_role("textbox", name="Workspace name")).to_be_focused()
