@@ -34,6 +34,7 @@ const notesPanel = document.querySelector("#notes-panel");
 const accessPanel = document.querySelector("#access-panel");
 const invitationsPanel = document.querySelector("#invitations-panel");
 const workPanel = document.querySelector("#work-panel");
+const viewNav = document.querySelector("#workspace-views");
 const workHeading = document.querySelector("#work-heading");
 const todayReviews = document.querySelector("#today-reviews");
 const todayEvents = document.querySelector("#today-events");
@@ -67,6 +68,7 @@ const workTaskStatus = document.querySelector("#work-task-status");
 const workPriority = document.querySelector("#work-priority");
 const workSort = document.querySelector("#work-sort");
 const projectFilter = document.querySelector("#project-filter");
+const projectCreate = document.querySelector("#project-create");
 const workProject = document.querySelector("#work-project");
 const createProject = document.querySelector("#create-project");
 const projectName = document.querySelector("#project-name");
@@ -136,6 +138,9 @@ let accessSaving = false;
 let invitationSaving = false;
 let dataSaving = false;
 let workspaceSelectionBusy = false;
+// True until a load lists a workspace, and again after a load lists none or fails
+// (the select is then empty): the views stay hidden and only the setup shows (0079).
+let noWorkspaces = true;
 let projects = [];
 let projectsWorkspace = "";
 let projectVersion = 0;
@@ -280,10 +285,12 @@ const data = createWorkspaceData({
     for (const option of select.options) if (option.value === id) option.remove();
     workspaceView = "work";
     syncWorkspaceNavigation();
-    await loadWorkspaces();
+    const loaded = await loadWorkspaces();
     if (version !== sessionVersion) return;
-    workspaceStatus.textContent = message;
-    select.focus();
+    // Keep a failed reload visible next to the confirmed removal.
+    workspaceStatus.textContent = loaded ? message : `${message} Could not load workspaces.`;
+    // With no workspace left the select is disabled; focus the create form instead.
+    (select.disabled ? nameInput : select).focus();
   },
 });
 
@@ -303,8 +310,12 @@ const invitations = createWorkspaceInvitations({
     const version = sessionVersion;
     const loading = loadWorkspaces(undefined, preferred);
     invitations.showFeedback(message);
-    await loading;
-    if (version === sessionVersion) invitations.showFeedback(message);
+    const loaded = await loading;
+    if (version !== sessionVersion) return;
+    invitations.showFeedback(message);
+    // A failed reload keeps the panel as it was, so re-read the list: the decided
+    // invitation must not come back with live Accept and Decline buttons.
+    if (loaded === false) invitations.reload();
   },
 });
 
@@ -403,6 +414,7 @@ function clearSession() {
   session = undefined;
   ownId = undefined;
   workspaceSelectionBusy = false;
+  noWorkspaces = true;
   writeLimitStatus.textContent = "";
   clearTimeout(expiresTimer);
   inbox.clear();
@@ -455,11 +467,12 @@ function canWriteWork() {
 
 function syncWorkspaceNavigation() {
   const today = workspaceView === "today";
-  workPanel.hidden = !today && workspaceView !== "work";
-  inboxPanel.hidden = workspaceView !== "inbox";
-  notesPanel.hidden = workspaceView !== "notes";
-  accessPanel.hidden = workspaceView !== "access";
-  dataPanel.hidden = workspaceView !== "data";
+  viewNav.hidden = noWorkspaces;
+  workPanel.hidden = noWorkspaces || (!today && workspaceView !== "work");
+  inboxPanel.hidden = noWorkspaces || workspaceView !== "inbox";
+  notesPanel.hidden = noWorkspaces || workspaceView !== "notes";
+  accessPanel.hidden = noWorkspaces || workspaceView !== "access";
+  dataPanel.hidden = noWorkspaces || workspaceView !== "data";
   workHeading.textContent = today ? "Today" : "Work items";
   todayReviews.hidden = !today;
   openBlockedTasks.hidden = !today;
@@ -548,7 +561,7 @@ function syncWorkControls() {
     workView.disabled || workspaceSelectionBusy;
   taskStatusFilter.hidden = !supportsTaskStatus();
   workTaskStatus.disabled = workPriority.disabled = workSort.disabled = submitWorkSearch.disabled;
-  projectFilter.hidden = !supportsTaskStatus();
+  projectFilter.hidden = projectCreate.hidden = !supportsTaskStatus();
   createProject.hidden = !canWriteWork();
   workProject.disabled = saveProject.disabled = projectName.disabled =
     submitWorkSearch.disabled || !projectsWorkspace;
@@ -1339,7 +1352,8 @@ async function loadWorkspaces(created, preferredId) {
   notes.clear();
   access.clear();
   data.clear();
-  invitations.clear();
+  // Invitations belong to the person, not the workspace: keep the user ID, Copy and
+  // Register controls through a reload (the panel is inert while busy). Sign-out clears them.
   clearTodayLists();
   clearScheduleDeadlines();
   week.clear();
@@ -1347,7 +1361,6 @@ async function loadWorkspaces(created, preferredId) {
   select.replaceChildren();
   syncWorkControls();
   workspaceStatus.textContent = "Loading workspaces…";
-  firstRun.hidden = true;
   try {
     const workspaces = await request("workspaces?limit=100");
     if (version !== sessionVersion) return;
@@ -1396,11 +1409,20 @@ async function loadWorkspaces(created, preferredId) {
     if (options.length && !ownId) {
       workspaceStatus.textContent += " Could not load your profile. Refresh workspaces to edit tasks.";
     }
+    noWorkspaces = !options.length;
+    // A later first workspace opens on Work items, not a view left over from before.
+    if (noWorkspaces) workspaceView = "work";
+    syncWorkspaceNavigation();
     invitations.show(ownId, session.can_write, unregistered);
     loadSelectedWorkspaceView();
+    return true;
   } catch (status) {
     if (version !== sessionVersion || expired(status)) return;
     workspaceStatus.textContent = "Could not load workspaces.";
+    // The select is empty now: hide the views. Invitations keep their last state.
+    noWorkspaces = true;
+    syncWorkspaceNavigation();
+    return false;
   } finally {
     if (version === sessionVersion) {
       workspaceSelectionBusy = false;

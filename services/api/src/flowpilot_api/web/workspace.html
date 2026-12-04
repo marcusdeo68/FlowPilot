@@ -67,22 +67,6 @@
         <h3>Your feedback</h3>
         <ul id="feedback-items" aria-label="Your feedback"></ul>
       </section>
-      <section id="invitations-panel" aria-labelledby="invitations-heading">
-        <h2 id="invitations-heading">Invitations</h2>
-        <div id="invitation-profile" hidden>
-          <span>Your registered user ID </span><code id="invitation-user-id"></code>
-          <p id="invitation-id-help">To join a shared workspace, send this ID to its owner. It only lets them offer you an invitation; you decide whether to accept.</p>
-          <button id="copy-user-id" type="button" aria-describedby="invitation-id-help">Copy user ID</button>
-          <p id="copy-status" role="status"></p>
-        </div>
-        <div class="actions">
-          <button id="register-profile" type="button" hidden>Register profile</button>
-          <button id="refresh-invitations" type="button" hidden>Refresh invitations</button>
-        </div>
-        <p id="invitation-feedback" role="status"></p>
-        <p id="invitation-status" role="status"></p>
-        <ul id="incoming-invitations" aria-label="Incoming invitations" hidden></ul>
-      </section>
       <section aria-labelledby="choose-heading">
         <h2 id="choose-heading">Choose a workspace</h2>
         <p id="first-run" hidden>Welcome to FlowPilot. Start with your own private workspace: only you can see it unless you invite someone. To join a friend's shared workspace, send them your user ID from Invitations.</p>
@@ -99,7 +83,7 @@
           <p id="create-status" role="status"></p>
         </form>
       </section>
-      <nav class="actions" aria-label="Workspace views">
+      <nav id="workspace-views" class="actions" aria-label="Workspace views">
         <button id="show-today" type="button" aria-pressed="false" disabled>Today</button>
         <button id="show-work" type="button" aria-pressed="true" disabled>Work items</button>
         <button id="show-inbox" type="button" aria-pressed="false" disabled>Private inbox</button>
@@ -238,44 +222,41 @@
           <button id="open-blocked-tasks" type="button" hidden disabled>View blocked tasks</button>
           <button id="new-event" type="button" hidden>New event</button>
         </div>
-        <div id="task-status-filter" hidden>
-          <label for="work-task-status">Task status</label>
-          <select id="work-task-status" disabled>
-            <option value="">Any status</option>
-            <option value="unfinished">Unfinished</option>
-            <option value="open">Open</option>
-            <option value="active">Active</option>
-            <option value="blocked">Blocked</option>
-            <option value="completed">Completed</option>
-            <option value="canceled">Canceled</option>
-          </select>
-          <label for="work-priority">Priority filter</label>
-          <select id="work-priority" disabled>
-            <option value="">Any priority</option>
-            <option value="high">High</option>
-            <option value="normal">Normal</option>
-            <option value="low">Low</option>
-          </select>
-          <label for="work-sort">Sort by</label>
-          <select id="work-sort" aria-describedby="work-sort-help" disabled>
-            <option value="">Newest first</option>
-            <option value="due">Due date</option>
-            <option value="priority">Priority</option>
-          </select>
+        <div id="task-status-filter" class="filter-grid" hidden>
+          <div>
+            <label for="work-task-status">Task status</label>
+            <select id="work-task-status" disabled>
+              <option value="">Any status</option>
+              <option value="unfinished">Unfinished</option>
+              <option value="open">Open</option>
+              <option value="active">Active</option>
+              <option value="blocked">Blocked</option>
+              <option value="completed">Completed</option>
+              <option value="canceled">Canceled</option>
+            </select>
+          </div>
+          <div>
+            <label for="work-priority">Priority filter</label>
+            <select id="work-priority" disabled>
+              <option value="">Any priority</option>
+              <option value="high">High</option>
+              <option value="normal">Normal</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <div>
+            <label for="work-sort">Sort by</label>
+            <select id="work-sort" aria-describedby="work-sort-help" disabled>
+              <option value="">Newest first</option>
+              <option value="due">Due date</option>
+              <option value="priority">Priority</option>
+            </select>
+          </div>
+          <div id="project-filter" hidden>
+            <label for="work-project">Project filter</label>
+            <select id="work-project" disabled><option value="">All projects</option></select>
+          </div>
           <p id="work-sort-help">Due date and Priority list tasks only. Tasks without a due date come last.</p>
-        </div>
-        <div id="project-filter" hidden>
-          <label for="work-project">Project filter</label>
-          <select id="work-project" disabled><option value="">All projects</option></select>
-          <form id="create-project" hidden>
-            <label for="project-name">New project name</label>
-            <p id="project-help">Project names are visible to workspace members.</p>
-            <div class="actions">
-              <input id="project-name" maxlength="100" required aria-describedby="project-help">
-              <button id="save-project" type="submit">Create project</button>
-            </div>
-          </form>
-          <p id="project-feedback" role="status"></p>
         </div>
         <form id="work-search" role="search" aria-label="Work items" hidden>
           <label for="work-search-title">Search work titles</label>
@@ -410,6 +391,17 @@
         <ul id="work-items"></ul>
         <button id="more-work" type="button" hidden>Load more</button>
         <button id="retry-work" type="button" hidden>Retry work list</button>
+        <div id="project-create">
+          <form id="create-project" hidden>
+            <label for="project-name">New project name</label>
+            <p id="project-help">Project names are visible to workspace members.</p>
+            <div class="actions">
+              <input id="project-name" maxlength="100" required aria-describedby="project-help">
+              <button id="save-project" type="submit">Create project</button>
+            </div>
+          </form>
+          <p id="project-feedback" role="status"></p>
+        </div>
         <section id="today-events" aria-labelledby="today-events-heading" hidden>
           <h3 id="today-events-heading">Upcoming events</h3>
           <p id="today-events-status" role="status"></p>
@@ -525,6 +517,22 @@
           </div>
           <p id="proposal-feedback" role="status"></p>
         </section>
+      </section>
+      <section id="invitations-panel" aria-labelledby="invitations-heading">
+        <h2 id="invitations-heading">Invitations</h2>
+        <div id="invitation-profile" hidden>
+          <span>Your registered user ID </span><code id="invitation-user-id"></code>
+          <p id="invitation-id-help">To join a shared workspace, send this ID to its owner. It only lets them offer you an invitation; you decide whether to accept.</p>
+          <button id="copy-user-id" type="button" aria-describedby="invitation-id-help">Copy user ID</button>
+          <p id="copy-status" role="status"></p>
+        </div>
+        <div class="actions">
+          <button id="register-profile" type="button" hidden>Register profile</button>
+          <button id="refresh-invitations" type="button" hidden>Refresh invitations</button>
+        </div>
+        <p id="invitation-feedback" role="status"></p>
+        <p id="invitation-status" role="status"></p>
+        <ul id="incoming-invitations" aria-label="Incoming invitations" hidden></ul>
       </section>
     </div>
   </main>

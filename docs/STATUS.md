@@ -6,6 +6,34 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0079 puts the work first on the
+  [workspace page](implementation/0079-workspace-ux-polish.md). It follows a
+  new-user walkthrough at 1280 and 390 px.
+  - Invitations moves to the bottom of the page.
+  - On first run (no workspace), only the welcome text, Create workspace and
+    Invitations show; the view tabs and panels return once a workspace
+    exists.
+  - The four Work filters share a responsive grid (one row on desktop, two
+    columns on a phone), and Create project follows the work list.
+  - The In-app reminders toggle is outlined when off.
+  - PILOT_GUIDE no longer says deleted data may remain in backups; like the
+    pilot checklist, it says there are none and advises downloading (Codex
+    review).
+  - No ID, label, API or migration changed (decision 0039).
+  - Deferred: View source evidence on manual tasks (new FP-066), and hiding
+    View blocked tasks when nothing is blocked (planned).
+  - New `tests/test_workspace_layout_browser.py` (14 cases). Three Codex audits
+    found transition bugs: a flash before the first list, a failed reload
+    hiding the setup and invitation controls, a masked reload error after the
+    final delete or leave, a stale view after losing the last workspace, and
+    a decided invitation that stayed actionable when the reload after it
+    failed.
+    All are fixed, each with a route-controlled regression that fails on the
+    earlier code. Builder: the new file plus the 10 affected browser suites,
+    the 0075 smoke and the preview passed (142 at `e436730`; reruns after the
+    final fix are recorded in the PR). Ruff, format, pyright 1.1.407 and
+    `node --check` are clean.
+
 - [0083](implementation/0083-merge-friendly-docs.md) gives STATUS, LEARNING
   and DECISIONS git's built-in `union` merge driver, so parallel PRs that each
   add an entry no longer stop a rebase. Whoever rebases reviews those diffs for
@@ -873,6 +901,7 @@ verification for each revision. Update this file when an item's state changes.
 | FP-044 | Railway idle usage / verification gap | Railway counts outbound traffic for inactivity, and persistent database connections can interfere with sleep. [0033](implementation/0033-idle-database-connections.md) removes the app's retained connections when enabled. | App Sleeping enabled 2026-11-30. Public checks after idle took 4.8–5.5 s against 2.4–2.9 s warm, consistent with waking. Use the [pilot measurement procedure](implementation/0080-pilot-measurements.md) to record the first signed-in workspace load and a week of combined app and database usage. |
 | FP-063 | Concurrent runs sharing one test database / documented limitation | The sign-in timeout test holds `_START_LOCK` for about 5 s. A concurrent retention test can fail when it tries to acquire the same lock in another schema, and another suite's sign-in start can raise `LoginStorageUnavailable` if it exceeds the 5 s lock timeout. The AI reservation lock test also holds the database-wide `_RESERVE_LOCK`, which can cause a concurrent AI request in another schema to return 503. | Run one suite at a time per database. For parallel verification, follow the [separate database setup](implementation/0013-local-postgres-tests.md#run-tests-in-parallel). Test-only lock keys scoped to each schema are a possible future approach. |
 | FP-065 | Intermittent browser test timeout / testing gap | On 2026-12-03, the local full run of `d096a2d` (Windows, about 2.6 GB of free memory) failed one test: `test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict` timed out after 30 s in `expect_response` for `GET /api/v2/workspaces/{id}` after Accept invitation (`tests/test_login_browser.py:3325`); 1,122 passed. The same test passed 3 of 3 times alone, and `tests/test_login_browser.py` passed 73 of 73. CI for that SHA was green. It has not been reproduced. The likely cause is slowness under host memory pressure, which is unconfirmed. Impact: a full run can fail spuriously. | If it recurs, capture a Playwright trace and the server log for that step. Close after 10 clean full runs or a root-caused fix. |
+| FP-066 | Usability defect / open | **View source evidence** appears on every task, including tasks typed in by hand that have no evidence; opening it on such a task shows "No source evidence available." Found in the 0079 walkthrough. Impact: a confusing extra button on most tasks; no data exposure. The work item response has no evidence indicator, and adding one could reveal to other members that private, unshared evidence exists (see `access.py` `visible_evidence` / `shared_evidence`). | Add an indicator that counts only evidence the viewer may see, with a privacy review and an independent audit; close with a browser test showing the button hidden on a manual task and shown on an accepted inbox task, for owner and member. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
 New confirmed defects get a stable FP identifier, reproduction steps or a failing

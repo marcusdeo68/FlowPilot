@@ -1,5 +1,24 @@
 # Architecture decisions
 
+## 0039 - The workspace page shows work before account setup; polish moves controls but never renames or collapses them
+
+The Invitations card follows the active view instead of preceding it. Until a
+workspace list arrives with at least one workspace, and again after a load that
+finds none or fails, the view tabs and panels are hidden, so a new person sees
+only the welcome text, Create workspace and Invitations. The flag changes only
+when a load finishes, never while one is in flight, so refreshes do not
+flicker. Invitations belong to the person, so a workspace reload keeps them. Work
+filters share a responsive CSS grid, and Create project follows the work list.
+Layout polish keeps every element ID, label and accessible name, and does not
+fold controls into `<details>`. People and the browser suite find controls by
+role and name, and a collapsed control is one more click for both. Rejected:
+collapsing Invitations, Create workspace and Create project (hides usable
+controls, and more than twenty tests and the mobile `details summary` check
+depend on them); renaming the "Workspaces" heading (a page landmark that tests
+wait on); an evidence indicator to hide View source evidence on manual tasks
+(needs a privacy review of private evidence, so it is tracked as FP-066). See
+[0079](implementation/0079-workspace-ux-polish.md).
+
 ## 0038 - Limit each account's writes with one atomic PostgreSQL upsert over fixed minute and day windows
 
 Every request admitted by `write_identity`, and every `POST /api/v2/session`,
