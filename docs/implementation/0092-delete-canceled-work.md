@@ -131,13 +131,18 @@ See decision 0045.
 - Chromium (`tests/test_work_deletion_browser.py`, 8 tests): the keyboard and
   focus flow with a hostile title and list locking, an event, a stale delete, a
   lost response that keeps navigation locked, a rate-limited retry, a read-only
-  member, the inbox wording, and a 360 px phone with axe.
+  member, the inbox wording, and a 360 px phone with axe. Removing the 429
+  branch or the focus hand-off fails its test.
 - Four migration-head assertions now name `0024_work_deletion`; nothing else
-  in them changed.
+  in them changed. `test_workspace_browser_event_lifecycle_in_work_and_today`
+  expected a canceled event to have no buttons; it now expects exactly one,
+  **Delete permanently…**, so edit and cancel actions are still checked absent.
 - Builder runs: 337 related PostgreSQL tests (note deletion, my data,
   suggestions, inbox, note suggestions, recurrence, checklists, sharing,
-  evidence privacy, feedback, write and request limits, storage). Browser,
-  hosted rehearsal and typecheck results are recorded in the pull request.
+  evidence privacy, feedback, write and request limits, storage); all 212
+  Chromium, Firefox and WebKit browser tests; the hosted image rehearsal
+  (`alembic heads` shows `0024_work_deletion`, smoke checks before and after
+  the migration); ruff, format and pyright 1.1.407 clean.
 
 ## Limitations
 

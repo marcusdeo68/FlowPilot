@@ -13,9 +13,11 @@ verification for each revision. Update this file when an item's state changes.
   checklist steps, evidence links and history, keeps linked sources, and keeps
   the creating suggestion accepted with its task link cleared. The inbox then
   reads "Accepted. Its task was deleted." (decision 0045). A catalog test fails
-  if a new table references `work_items` without being handled. Builder: 10
-  PostgreSQL and 8 Chromium tests, and 337 related PostgreSQL tests. Gaps: a
-  real-device and screen-reader pass (FP-009).
+  if a new table references `work_items` without being handled, and the `work`
+  guard re-checks the item when its history is deleted (the `note` guard does
+  not yet: FP-070, from the #95 audit). Builder: 10 PostgreSQL and 8 Chromium
+  tests, 337 related PostgreSQL and all 212 browser tests, and the hosted image
+  rehearsal passed. Gaps: a real-device and screen-reader pass (FP-009).
 
 - [0091](implementation/0091-delete-archived-notes.md) lets a note's author
   permanently delete it after archiving it (**Delete permanently…** with an

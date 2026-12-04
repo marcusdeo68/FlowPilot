@@ -24,7 +24,7 @@ TASK_PROMPT = (
 EVENT_PROMPT = "Delete this event permanently? This cannot be undone."
 
 
-def make(page, workspace, item, *, cancel=True, visibility="private"):
+def make(page, workspace, item, cancel=True, visibility="private"):
     base = f"/api/v2/workspaces/{workspace}/work"
     created = api(page, base, {"item": item, "visibility": visibility})
     if not cancel:
@@ -106,7 +106,7 @@ def test_delete_canceled_task_with_confirmation_and_focus(login_browser):
     expect(keep).to_be_focused()
     expect(confirm).to_have_accessible_description(TASK_PROMPT)
     assert hostile not in group.inner_text()
-    expect(target.get_by_role("button", name="Reopen task", exact=True)).to_be_hidden()
+    expect(target.get_by_role("button", name="Reopen task", exact=True)).to_be_disabled()
     # The rest of the list waits while the confirmation is open.
     expect(page.get_by_role("button", name="New task", exact=True)).to_be_disabled()
     expect(
