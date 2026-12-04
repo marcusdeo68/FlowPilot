@@ -36,6 +36,8 @@ def post(page, path, payload=None, method="POST"):
 
 def inbox(page, origin, provider, sources, name="Source deletion"):
     """Create sources (optionally with a suggestion) and open the Private inbox."""
+    from playwright.sync_api import expect
+
     lb.open_workspace(page, origin, provider)
     workspace = lb.create_workspace_in_browser(page, origin, name)
     base = f"/api/v2/workspaces/{workspace}"
@@ -55,7 +57,9 @@ def inbox(page, origin, provider, sources, name="Source deletion"):
     lb.wait_for_workspace_list(page)
     page.get_by_label("Workspace", exact=True).select_option(workspace)
     page.get_by_role("button", name="Private inbox", exact=True).click()
-    page.locator("#inbox-status").filter(has_not_text="Loading").wait_for()
+    expect(page.get_by_role("list", name="Sources").get_by_role("listitem")).to_have_count(
+        len(sources)
+    )
     return base, made
 
 
@@ -302,8 +306,8 @@ def test_read_only_member_and_ai_copies(login_browser, pg):
     page.get_by_label("Workspace", exact=True).select_option(workspace)
     page.get_by_role("button", name="Private inbox", exact=True).click()
     open_source(page, "AI candidate")
-    expect(opener(page)).to_have_count(1)
-    expect(opener(page)).to_be_hidden()
+    expect(page.locator("#preview-reference")).to_have_text("ai-suggestion:synthetic:1")
+    expect(page.locator("#delete-source")).to_be_hidden()
     expect(page.locator("#source-delete-hint")).to_be_hidden()
 
 

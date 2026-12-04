@@ -13,8 +13,9 @@ verification for each revision. Update this file when an item's state changes.
   deletes the source, its task suggestion, that suggestion's history and the
   source's creation audit row (decision 0046). `link_evidence` and `suggest`
   now wait for a concurrent deletion. The same migration closes FP-070 for
-  notes. Builder: 16 PostgreSQL and 9 Chromium tests, five mutation checks, and
-  314 related PostgreSQL tests. Gaps: a real-device and screen-reader pass
+  notes. Builder: 16 PostgreSQL and 9 Chromium tests, eight mutation checks,
+  314 related PostgreSQL and all 228 browser tests, and the hosted image
+  rehearsal passed. Gaps: a real-device and screen-reader pass
   (FP-009).
 
 - [0094](implementation/0094-denied-change-focus.md) keeps keyboard focus when
