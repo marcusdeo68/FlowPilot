@@ -1,5 +1,7 @@
 """Opt-in public-client OAuth code login; no ID-token or provider-data scopes."""
 
+import base64
+import hashlib
 import json
 import os
 import re
@@ -39,6 +41,10 @@ PENDING_COOKIE = "flowpilot_login"
 SCOPES = "flowpilot:read flowpilot:write"
 Exchange = Callable[[str, str], str]
 EXCHANGE_SECONDS = 5.0
+SIGN_IN_STYLE = "form button[type=submit] { min-width: 44px; min-height: 44px; }"
+SIGN_IN_STYLE_HASH = base64.b64encode(
+    hashlib.sha256(SIGN_IN_STYLE.encode("ascii")).digest()
+).decode("ascii")
 
 
 @dataclass(frozen=True)
@@ -295,20 +301,30 @@ class LoginFlow:
         if f"{request.url.scheme}://{request.url.netloc}" != self.browser.sessions.browser.origin:
             raise InvalidLoginTransaction
 
-    def _page(self, content: str, status: int = 200, *, authorize: bool = False) -> HTMLResponse:
+    def _page(
+        self,
+        content: str,
+        status: int = 200,
+        *,
+        authorize: bool = False,
+        sign_in_form: bool = False,
+    ) -> HTMLResponse:
         # Form navigation policies also apply to the initiation POST's redirect.
         form_action = "'self'"
         if authorize:
             form_action += " https://" + urlsplit(self.config.authorization_url).netloc
+        style = f"<style>{SIGN_IN_STYLE}</style>" if sign_in_form else ""
+        style_policy = f"; style-src 'sha256-{SIGN_IN_STYLE_HASH}'" if sign_in_form else ""
         return HTMLResponse(
             "<!doctype html><html lang=en><meta charset=utf-8>"
             '<meta name=viewport content="width=device-width, initial-scale=1">'
-            "<title>FlowPilot sign-in</title><main>" + content + "</main></html>",
+            "<title>FlowPilot sign-in</title>" + style + "<main>" + content + "</main></html>",
             status_code=status,
             headers={
                 "Content-Security-Policy": "default-src 'none'; form-action "
                 + form_action
-                + "; base-uri 'none'; frame-ancestors 'none'",
+                + "; base-uri 'none'; frame-ancestors 'none'"
+                + style_policy,
                 "Cache-Control": "no-store",
                 # Keep callback query strings private while allowing Chromium to
                 # supply the actual Origin on same-origin form submissions.
@@ -386,6 +402,7 @@ class LoginFlow:
                 '<h1>Sign in to FlowPilot</h1><form method=post action="/api/v2/login">'
                 "<button type=submit>Sign in</button></form>",
                 authorize=True,
+                sign_in_form=True,
             )
 
         @router.get(SIGNED_OUT_PATH, response_class=HTMLResponse)
@@ -399,6 +416,7 @@ class LoginFlow:
                 '<form method=post action="/api/v2/login">'
                 "<button type=submit>Sign in</button></form>",
                 authorize=True,
+                sign_in_form=True,
             )
 
         @router.post(LOGIN_PATH)
@@ -462,7 +480,8 @@ class LoginFlow:
                 return self._page(
                     '<h1>Complete sign-in</h1><form method=post action="/api/v2/login/complete">'
                     + hidden
-                    + "<button type=submit autofocus>Continue sign-in</button></form>"
+                    + "<button type=submit autofocus>Continue sign-in</button></form>",
+                    sign_in_form=True,
                 )
             except (InvalidLoginTransaction, UnicodeError):
                 return self._page("<h1>Invalid sign-in callback</h1>", 400)

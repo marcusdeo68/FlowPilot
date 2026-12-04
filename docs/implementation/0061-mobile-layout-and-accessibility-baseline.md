@@ -85,8 +85,9 @@ byte-identical, and a browser test checks the exact header.
   and real devices are not tested (FP-009 remains partial).
 - **Partial accessibility.** Automated axe checks are partial and do not
   establish WCAG conformance. No manual screen-reader pass has been done.
-- **Sign-in pages.** These pages have no stylesheet under their CSP, so their
-  native buttons keep browser sizes.
+- **Sign-in pages.** The original baseline used browser-sized buttons under
+  a style-free policy. [0081](0081-mobile-sign-in-targets.md) adds 44 px tap
+  targets to the FlowPilot sign-in forms with a hash-bound style.
 - **Event keyboard path.** The keyboard path does not yet cover event date
   entry.
 

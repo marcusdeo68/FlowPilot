@@ -570,3 +570,11 @@ seven-day change before combining the totals. Try another pair with an app
 charge of $0.21 followed by $0.03 and a new billing period at the second
 reading. What evidence would you need to measure that week, and why does
 subtracting these two numbers give the wrong result?
+
+## Authorizing a fixed style with CSP
+
+With [0081](implementation/0081-mobile-sign-in-targets.md) open, find the
+style block in a synthetic sign-in response. Hash the exact text inside
+the block and Base64-encode the SHA-256 digest. Compare it with the response
+policy. In a scratch copy, change one space in the HTML style block while
+leaving the policy alone. Which browser check reports the mismatch?

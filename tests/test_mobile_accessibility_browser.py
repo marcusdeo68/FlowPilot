@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import test_login_browser as lb
+from flowpilot_api.login import SIGNED_OUT_PATH
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
@@ -97,12 +98,21 @@ def assert_tap_targets(page, state):
     assert not small, f"{state}: small tap targets {small}"
 
 
-def check(page, state, width, *, targets=True):
+def check(page, state, width):
     page.wait_for_load_state()
     assert_no_overflow(page, state, width)
-    if targets:
-        assert_tap_targets(page, state)
+    assert_tap_targets(page, state)
     return run_axe(page, state)
+
+
+def check_sign_in(page, name, width):
+    from playwright.sync_api import expect
+
+    button = page.get_by_role("button", name=name, exact=True)
+    expect(button).to_be_visible()
+    bounds = button.bounding_box()
+    assert bounds is not None and bounds["width"] >= 44 and bounds["height"] >= 44, (name, bounds)
+    check(page, name, width)
 
 
 def view(page, name):
@@ -126,10 +136,10 @@ def test_mobile_views_fit_and_pass_axe(login_browser, login_browser_context):
             csp_messages.append(message.text) if "Content Security Policy" in message.text else None
         ),
     )
+    check_sign_in(page, "Sign in", width)
     lb.go_to_provider(page, provider)
     page.get_by_role("link", name="Return to FlowPilot").click()
-    page.get_by_role("button", name="Continue sign-in").wait_for()
-    check(page, "continue sign-in", width, targets=False)
+    check_sign_in(page, "Continue sign-in", width)
     with page.expect_response(origin + "/api/v2/workspace") as shell:
         page.get_by_role("button", name="Continue sign-in").click()
     assert shell.value.headers["content-security-policy"] == WORKSPACE_CSP
@@ -185,6 +195,9 @@ def test_mobile_views_fit_and_pass_axe(login_browser, login_browser_context):
         page.get_by_role("button", name="Sign out", exact=True).click()
     page.get_by_role("link", name="Sign in", exact=True).wait_for()
     check(page, "signed out", width)
+    page.goto(origin + SIGNED_OUT_PATH)
+    expect(page.get_by_role("heading", name="Signed out of FlowPilot")).to_be_visible()
+    check_sign_in(page, "Sign in", width)
     assert csp_messages == []
 
 
