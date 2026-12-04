@@ -102,8 +102,17 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
   wakes at reminder time (decision 0042).
 - [x] First local dashboard shell with a today view and API-backed manual commitment capture.
 - [x] Capture and browse private manual sources and review task suggestions in the signed-in workspace (0020).
-- [ ] Replace sample-only inbox and schedule cards with typed synthetic source/evidence fixtures.
-- [ ] Connect inbox review and task/project screens to the unified work model after Stage 1 access boundaries exist.
+- [x] ~~Replace sample-only inbox and schedule cards with typed synthetic source/evidence fixtures.~~
+  Superseded: the loopback legacy dashboard keeps its labelled sample cards as
+  a static demo, and the signed-in workspace replaced it. Its preview and demo
+  use typed synthetic sources, tasks and events through the real API
+  ([0040](implementation/0040-local-workspace-preview.md),
+  [0049](implementation/0049-workspace-demo.md)).
+- [x] Connect inbox review and task/project screens to the unified work model after Stage 1 access boundaries exist
+  ([0020](implementation/0020-signed-in-private-inbox.md),
+  [0038](implementation/0038-workspace-projects.md),
+  [0053](implementation/0053-task-source-evidence.md),
+  [0055](implementation/0055-review-private-note-as-task.md)).
 
 ## Stage 3 — AI proposal pipeline and evaluation
 
