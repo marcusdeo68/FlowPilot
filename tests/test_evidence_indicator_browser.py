@@ -117,3 +117,22 @@ def test_view_source_evidence_only_on_tasks_with_visible_evidence(login_browser,
     # The owner still sees the button on their own shared task.
     show_work(page, "workspace")
     expect(row(page, "Owner inbox task").get_by_role("button", name=EVIDENCE)).to_be_visible()
+
+    # A read-only session keeps the button (reading evidence is not a write) and opens it.
+    context.clear_cookies()
+    page.goto(origin + "/api/v2/test-login-browser")
+    reader = lb.fetch(
+        page,
+        "/api/v2/session",
+        method="POST",
+        headers={"Authorization": f"Bearer {sign('new-browser-user', scope='flowpilot:read')}"},
+    )
+    assert reader["status"] == 201
+    assert json.loads(reader["text"])["can_write"] is False
+    page.goto(origin + "/api/v2/workspace")
+    show_work(page)
+    read_row = row(page, "Owner inbox task")
+    expect(read_row.get_by_role("button")).to_have_text([EVIDENCE])
+    read_row.get_by_role("button", name=EVIDENCE, exact=True).click()
+    expect(read_row.get_by_text("The original source excerpt", exact=True)).to_be_visible()
+    expect(row(page, "Typed by hand").get_by_role("button")).to_have_count(0)
