@@ -354,6 +354,14 @@ sign-in transaction? Why is the start lock free afterwards? Why does the audit
 trigger check retention itself instead of trusting the purge query? See
 [0063](implementation/0063-sign-in-retention.md).
 
+## Where keyboard focus goes when its control disappears
+
+Read [0094](implementation/0094-denied-change-focus.md). In Chromium devtools,
+focus a work row's button, then remove the row from the console and inspect
+`document.activeElement`. Do the same after setting `hidden` on a focused
+button. Why does `focusAfterDenied` check `[hidden]` as well as `isConnected`,
+and why must it leave alone focus that a person has moved somewhere else?
+
 ## Breaking an append-only rule safely
 
 Run `tests/test_my_data.py`. Why is the erasure grant keyed to

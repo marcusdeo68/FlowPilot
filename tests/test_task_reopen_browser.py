@@ -275,3 +275,58 @@ def test_reopen_controls_fit_phones_and_pass_axe(login_browser, login_browser_co
     expect(chore.get_by_role("button", name="Reopen task", exact=True)).to_be_visible()
     mobile.check(page, "undo completion", width)
     assert csp == []
+
+
+DENIED_UPDATE = "You no longer have permission to update this task."
+
+
+@pytest.mark.parametrize(
+    ("action", "status"),
+    [("Start task", 404), ("Undo completion", 403), ("Undo completion", 404)],
+    ids=["start-404", "undo-403", "undo-404"],
+)
+def test_denied_status_change_focuses_retry(login_browser, action, status):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    seeded(page, origin, provider, "Denied status", task("Feed synthetic cat"))
+    cat = row(page, "Feed synthetic cat")
+    undo = page.get_by_role("button", name="Undo completion", exact=True)
+    if action == "Undo completion":
+        click_status(page, cat, "Start task")
+        click_status(page, cat, "Complete task")
+        expect(undo).to_be_focused()
+        control = undo
+    else:
+        control = cat.get_by_role("button", name="Start task", exact=True)
+        control.focus()
+    page.route("**/work/*/transitions", lambda route: route.fulfill(status=status), times=1)
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as denied:
+        page.keyboard.press("Enter")
+    assert denied.value.status == status
+    expect(control).to_be_hidden()
+    expect(page.get_by_text(DENIED_UPDATE, exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_focused()
+
+
+def test_denied_undo_in_today_focuses_refresh_workspaces(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Denied undo today")
+    today = page.evaluate("() => localDate()")
+    api(page, f"/api/v2/workspaces/{workspace}/work", task("Sweep synthetic porch", today))
+    page.reload()
+    page.get_by_role("button", name="Today", exact=True).click()
+    porch = row(page, "Sweep synthetic porch")
+    click_status(page, porch, "Start task")
+    click_status(page, porch, "Complete task")
+    undo = page.get_by_role("button", name="Undo completion", exact=True)
+    expect(undo).to_be_focused()
+    page.route("**/work/*/transitions", lambda route: route.fulfill(status=403), times=1)
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as denied:
+        page.keyboard.press("Enter")
+    assert denied.value.status == 403
+    expect(page.get_by_text("Today is unavailable.", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()

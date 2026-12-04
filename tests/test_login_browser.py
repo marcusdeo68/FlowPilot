@@ -2420,6 +2420,8 @@ def test_today_clears_all_lists_on_denied_task_write(login_browser, action):
     expect(page.get_by_text("Today is unavailable.", exact=False)).to_be_visible()
     expect(page.get_by_text("Due task", exact=True)).to_have_count(0)
     expect(pending).to_have_count(0)
+    # Focus moves to the step the message names (0094).
+    expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()
     page.evaluate("() => window.releaseEvents()")
     page.wait_for_function("() => window.eventsHandled === true")
     expect(page.locator("#today-events-status")).to_be_empty()
@@ -2456,6 +2458,8 @@ def test_work_clears_cached_project_names_on_denied_write(login_browser, action)
         page.get_by_role("button", name="Save changes", exact=True).click()
     expect(page.get_by_text("You no longer have permission", exact=False)).to_be_visible()
     expect(page.get_by_text("Existing task", exact=True)).to_have_count(0)
+    # The focused control was removed or hidden; focus moves to Retry (0094).
+    expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_focused()
     expect(project_filter.get_by_role("option")).to_have_count(1)
     expect(project_filter).to_be_disabled()
     expect(page.get_by_role("button", name="Create project", exact=True)).to_have_count(0)

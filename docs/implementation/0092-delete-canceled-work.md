@@ -147,6 +147,8 @@ See decision 0045.
 ## Limitations
 
 - Only canceled private tasks and events, and only by their creator.
+- A refused delete (403 or 404) left keyboard focus on the page body until
+  [0094](0094-denied-change-focus.md).
 - There is no undo.
 - Sources stay until their owner leaves or deletes the workspace. There is no
   way yet to delete a single source.
