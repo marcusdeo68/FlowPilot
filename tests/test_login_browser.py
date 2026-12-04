@@ -382,8 +382,9 @@ def wait_for_workspace_list(page):
     from playwright.sync_api import expect
 
     refresh = page.get_by_role("button", name="Refresh workspaces", exact=True)
-    expect(refresh).to_be_visible(timeout=10_000)
-    expect(refresh).to_be_enabled(timeout=10_000)
+    # A cold first load on a busy host can be slow; allow as long as the old auto-wait.
+    expect(refresh).to_be_visible(timeout=30_000)
+    expect(refresh).to_be_enabled(timeout=30_000)
 
 
 def open_workspace(page, origin, provider, *, settled=True):
@@ -4102,6 +4103,8 @@ def test_first_run_prefill_respects_failures_typing_and_read_only(login_browser,
         return
     if case == "typing":
         name.fill("Trip planning")
+        # Leave the box, so only the "already typed" rule protects the text.
+        name.blur()
     deadline = time.monotonic() + 10
     while not held:
         assert time.monotonic() < deadline, "Workspace list request was never made"

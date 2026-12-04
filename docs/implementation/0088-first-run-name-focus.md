@@ -47,7 +47,8 @@ field.
   the static "Workspaces" heading, which appears before the list loads. The new
   `wait_for_workspace_list` helper waits until **Refresh workspaces** is visible
   and enabled. The page shows that button only after a list load finishes, and
-  disables it while another load or a create is running.
+  disables it while another load, a create, or another save that locks the
+  workspace selector is running.
   `create_workspace_in_browser` now waits before filling and again after the
   create, so a following call cannot race the form reset and the reload.
   Playwright's `fill` focuses, selects and then inserts. The product fix alone
