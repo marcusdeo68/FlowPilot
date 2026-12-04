@@ -240,3 +240,45 @@ def test_shortcut_moves_focus_to_today_when_it_disappears(login_browser):
     held[0].continue_()
     expect(shortcut(page)).to_be_hidden()
     expect(page.get_by_role("button", name="Today", exact=True)).to_be_focused()
+
+
+def test_shortcut_check_401_signs_out_only_when_current(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    first = lb.create_workspace_in_browser(page, origin, "Expired first")
+    move(page, first, create(page, first, "First blocker"), "active", "blocked")
+    second = lb.create_workspace_in_browser(page, origin, "Expired second")
+    move(page, second, create(page, second, "Second blocker"), "active", "blocked")
+    page.get_by_label("Workspace", exact=True).select_option(first)
+    expect(row(page, "First blocker")).to_be_visible()
+
+    # A 401 from a check the page has moved past is ignored, like a late answer.
+    held = []
+    page.route(check_url(origin, first), lambda route: held.append(route), times=1)
+    page.get_by_role("button", name="Today", exact=True).click()
+    for _ in range(200):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    assert len(held) == 1
+    with page.expect_response(lambda r: is_check(r.request) and second in r.url):
+        page.get_by_label("Workspace", exact=True).select_option(second)
+    button = page.get_by_role("button", name=SHORTCUT, exact=True)
+    expect(button).to_be_visible()
+    held[0].fulfill(status=401, json={"detail": "Unauthorized"})
+    settle(page, check_url(origin, first))
+    expect(button).to_be_visible()
+    expect(page.get_by_text("Your session is unavailable.", exact=False)).to_have_count(0)
+
+    # A 401 from the current check signs out, as every other list does.
+    page.route(
+        check_url(origin, second),
+        lambda route: route.fulfill(status=401, json={"detail": "Unauthorized"}),
+        times=1,
+    )
+    page.get_by_role("button", name="Work items", exact=True).click()
+    page.get_by_role("button", name="Today", exact=True).click()
+    expect(page.get_by_text("Your session is unavailable.", exact=False)).to_be_visible()
+    expect(shortcut(page)).to_be_hidden()

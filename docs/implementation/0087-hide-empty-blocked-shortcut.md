@@ -70,8 +70,10 @@ it.
   shows "Today is unavailable…". A check that answers after Today was denied
   cannot bring the button back.
 - When the button is hidden while focused, focus moves to the Today tab.
+- A 401 from an earlier workspace's check is ignored; a 401 from the current
+  check signs out (added after the independent audit).
 
-All four fail on the code before this change.
+All five fail on the code before this change.
 `test_work_sorting_browser.py::test_sort_visibility_persistence_and_reset` now
 blocks one task first, because the button needs one, and waits for the button.
 `test_login_browser.py::test_today_opens_blocked_tasks_across_work_filters`
