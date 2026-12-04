@@ -61,7 +61,9 @@ conflict handling.
 
 - Union cannot tell a duplicate from a deliberate repeat. The review after a
   rebase is required.
-- Ordering inside a combined hunk follows the merge base, not "newest first".
+- Git does not guarantee any order inside a combined hunk: it may interleave
+  or reorder lines from the two sides. The post-rebase diff check is how a
+  person restores "newest first" and spots lines that were split apart.
 
 ## Next increment
 
