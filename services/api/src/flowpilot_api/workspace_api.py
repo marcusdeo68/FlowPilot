@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -968,6 +968,19 @@ def create_workspace_app(
         return service.share_work(
             user.principal, workspace_id, work_id, expected_version=payload.expected_version
         )
+
+    @app.post("/api/v2/workspaces/{workspace_id}/work/{work_id}/delete", status_code=204)
+    def delete_work(
+        workspace_id: UUID,
+        work_id: UUID,
+        payload: ExpectedVersion,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ) -> Response:
+        # Only the creator's own canceled private task or event can be deleted.
+        service.delete_work(
+            user.principal, workspace_id, work_id, expected_version=payload.expected_version
+        )
+        return Response(status_code=204)
 
     @app.get("/api/v2/workspaces/{workspace_id}/sources", response_model=InboxPage)
     def source_list(

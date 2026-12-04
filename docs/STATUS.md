@@ -6,6 +6,17 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0092](implementation/0092-delete-canceled-work.md) lets the creator
+  permanently delete a canceled private task or event (**Delete permanently…**
+  with an in-row confirmation). `POST /work/{id}/delete` runs under a per-item
+  `work` erasure grant (migration `0024_work_deletion`), deletes the item's
+  checklist steps, evidence links and history, keeps linked sources, and keeps
+  the creating suggestion accepted with its task link cleared. The inbox then
+  reads "Accepted. Its task was deleted." (decision 0045). A catalog test fails
+  if a new table references `work_items` without being handled. Builder: 10
+  PostgreSQL and 8 Chromium tests, and 337 related PostgreSQL tests. Gaps: a
+  real-device and screen-reader pass (FP-009).
+
 - [0091](implementation/0091-delete-archived-notes.md) lets a note's author
   permanently delete it after archiving it (**Delete permanently…** with an
   in-card confirmation). `POST /notes/{id}/delete` runs under a per-note

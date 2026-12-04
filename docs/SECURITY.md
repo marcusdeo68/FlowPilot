@@ -283,6 +283,17 @@ The fingerprint in a cursor binds it to its workspace, sort, and filters to
 catch mistakes; it is not a secret or a MAC. See
 [0070](implementation/0070-tidy-work-items.md).
 
+## Deleting your own work
+
+Since [0092](implementation/0092-delete-canceled-work.md), the creator can
+permanently delete a canceled private task or event with its checklist,
+evidence links and history. The server refuses shared items, unfinished items
+and commitments. The deletion runs under a per-item erasure grant that the
+database checks (canceled, private, task or event, own item, active
+membership), that allows deleting only that item's `audit_events`, and that must
+be released before commit. Linked sources stay with their owner, and an
+accepted suggestion keeps its decision with its task link cleared.
+
 ## Workspace sharing
 
 Authors with write capability can review a private work item and the exact

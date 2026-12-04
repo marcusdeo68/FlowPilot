@@ -131,6 +131,8 @@ let loadedTitle;
 let loadedDescription;
 let editorVersion = 0;
 let taskUpdate;
+// The canceled private item whose delete confirmation is open (0092): { row, actions, group, opener }.
+let deleteConfirm;
 // The last completion, so "Undo completion" can reopen it: { workspace, id, version, hadRepeat }.
 let undoState;
 let workspaceView = "work";
@@ -411,7 +413,7 @@ function clearWork() {
   more.hidden = retryWork.hidden = true;
   more.disabled = false;
   newTask.hidden = true;
-  taskUpdate = undefined;
+  taskUpdate = deleteConfirm = undefined;
   hideUndo();
   checklist.clear();
   events.clear();
@@ -592,13 +594,18 @@ function syncWorkControls() {
   week.sync(navigationLocked);
   openDueTasks.disabled = navigationLocked || workspaceSelectionBusy;
   openBlockedTasks.disabled = navigationLocked || workspaceSelectionBusy;
+  // An open delete confirmation locks the list like an open editor.
   newTask.disabled = Boolean(taskUpdate) || checklist.blocked() || editorOpen || projectSaving
-    || loadingDueMore;
+    || loadingDueMore || Boolean(deleteConfirm);
   undoTaskStatus.disabled = newTask.disabled || navigationLocked;
   events.disableCreate(newTask.disabled || workspaceSelectionBusy);
   retryWork.inert = eventLocked || sharingLocked;
   more.inert = retryWork.inert || (isDueTasksView() && (editorOpen || Boolean(taskUpdate)));
   for (const button of items.querySelectorAll("button")) {
+    if (deleteConfirm?.group.contains(button)) {
+      button.disabled = taskUpdate === "pending";
+      continue;
+    }
     button.disabled = newTask.disabled || Boolean(button.closest(".event-actions") && events.paused())
       || Boolean(button.closest(".sharing-actions") && sharing.paused())
       || Boolean(button.closest(".checklist") && checklist.blocked());
@@ -890,12 +897,120 @@ function renderItem(item, today) {
     actions.append(share);
     row.append(actions);
   }
+  // Only the creator's own canceled private task or event can be deleted (0092).
+  if (workspaceView === "work" && canWriteWork() && item.creator_id === ownId
+    && item.visibility === "private" && item.data.status === "canceled"
+    && (item.data.kind === "task" || item.data.kind === "event")) {
+    const actions = document.createElement("div");
+    actions.className = "actions task-actions delete-actions";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Delete permanently…";
+    remove.addEventListener("click", () => confirmWorkDelete(row, actions, item, remove));
+    actions.append(remove);
+    row.append(actions);
+  }
   if (item.data.kind === "task") {
     checklist.attach(row, item, describe);
     // Only tasks with evidence this person may see (0084); a missing flag hides it.
     if (item.has_evidence === true) addTaskEvidence(row, item.id);
   }
   return row;
+}
+
+function closeWorkDelete(restoreFocus) {
+  if (!deleteConfirm) return;
+  const { actions, group, opener } = deleteConfirm;
+  deleteConfirm = undefined;
+  group.remove();
+  actions.hidden = false;
+  syncWorkControls();
+  if (restoreFocus && opener.isConnected) opener.focus();
+}
+
+function confirmWorkDelete(row, actions, item, opener) {
+  if (!canWriteWork() || taskUpdate || checklist.blocked() || !taskEditor.hidden
+    || events.locked() || sharing.locked() || !row.isConnected) return;
+  closeWorkDelete(false);
+  const noun = item.data.kind === "event" ? "event" : "task";
+  const group = document.createElement("div");
+  group.className = "actions task-actions delete-confirm";
+  group.setAttribute("role", "group");
+  const prompt = document.createElement("p");
+  prompt.id = "work-delete-prompt-" + item.id;
+  prompt.textContent = noun === "task"
+    ? "Delete this task permanently? This cannot be undone. Its checklist and history are deleted. "
+      + "Sources stay in your Private inbox."
+    : "Delete this event permanently? This cannot be undone.";
+  group.setAttribute("aria-labelledby", prompt.id);
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.textContent = "Delete " + noun;
+  confirm.setAttribute("aria-describedby", prompt.id);
+  confirm.addEventListener("click", () => void deleteWork(item, row, noun));
+  const keep = document.createElement("button");
+  keep.type = "button";
+  keep.textContent = "Keep " + noun;
+  keep.addEventListener("click", () => closeWorkDelete(true));
+  group.addEventListener("keydown", event => {
+    if (event.key === "Escape" && taskUpdate !== "pending") closeWorkDelete(true);
+  });
+  group.append(prompt, confirm, keep);
+  actions.hidden = true;
+  row.append(group);
+  deleteConfirm = { row, actions, group, opener };
+  syncWorkControls();
+  keep.focus();
+}
+
+async function deleteWork(item, row, noun) {
+  if (deleteConfirm?.row !== row || taskUpdate || !session || !canWriteWork()) return;
+  hideUndo();
+  taskUpdate = "pending";
+  syncWorkControls();
+  taskFeedback.textContent = noun === "task" ? "Deleting task…" : "Deleting event…";
+  const path = "workspaces/" + encodeURIComponent(select.value) + "/work/"
+    + encodeURIComponent(item.id) + "/delete";
+  try {
+    await request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
+      body: JSON.stringify({ expected_version: item.version }),
+    });
+    // Switching workspace or view, or signing out, already cleared the list.
+    if (!row.isConnected) return;
+    if (workView.value === "saved-task") {
+      savedTaskOption.remove();
+      workView.value = "all";
+    }
+    void loadWork(false, noun === "task" ? "Task deleted." : "Event deleted.");
+    workView.focus();
+  } catch (status) {
+    if (!row.isConnected || expired(status)) return;
+    if (status === 403 || status === 404) {
+      clearDeniedWork(status);
+      taskFeedback.textContent = status === 403
+        ? "You no longer have permission to delete this item."
+        : "This item is no longer available. Refresh the work list.";
+      return;
+    }
+    if (status === 429) {
+      // Nothing changed; keep the confirmation open to try again.
+      taskUpdate = undefined;
+      syncWorkControls();
+      taskFeedback.textContent = "Not deleted yet. Wait a moment, then try again.";
+      deleteConfirm?.group.querySelector("button")?.focus();
+      return;
+    }
+    closeWorkDelete(false);
+    taskUpdate = "refresh";
+    syncWorkControls();
+    taskFeedback.textContent = status === 409
+      ? `This ${noun} changed. Refresh the work list to see its current state.`
+      : "Could not confirm the deletion. Refresh the work list before trying again.";
+    retryWork.hidden = false;
+    retryWork.focus();
+  }
 }
 
 function isDueView() {

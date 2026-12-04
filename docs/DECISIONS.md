@@ -1,5 +1,20 @@
 # Architecture decisions
 
+## 0045 - Delete only a canceled private task or event, under a per-item erasure grant; keep its sources and suggestion
+
+`POST /work/{id}/delete` deletes the creator's canceled private task or event
+with its checklist steps, evidence links and `audit_events` in one transaction,
+under an `erasure_grants` row with scope `work` and the item's ID. The database
+accepts the grant only for a canceled private task or event whose creator is an
+active member, lets it delete only that item's history, and requires its
+release before commit. Linked sources stay. The suggestion that created the
+task stays accepted with `work_id` cleared, so `task_proposals` now allows an
+accepted row without a task. No tombstone is kept. Rejected: deleting shared
+items (other members rely on them and their history); deleting unfinished
+items (one tap from loss); commitments (no browser path yet); deleting the
+suggestion (the source could be suggested again as new); a soft-delete flag
+(keeps the text). See [0092](implementation/0092-delete-canceled-work.md).
+
 ## 0044 - Delete a note only after archiving, under a per-note erasure grant; detach its inbox copies
 
 `POST /notes/{id}/delete` deletes the author's archived note and its
@@ -27,6 +42,7 @@ a new shape); a separate upcoming list with its own limit; a key per day (asks
 again every day for a week); reusing the due-day key; an index (0036's
 threshold is not met). See
 [0090](implementation/0090-advance-task-reminders.md).
+
 ## 0042 - Reminder choices live in this browser and can only hide server-authorized reminders
 
 In-app reminder on/off, settings, snoozes and dismissals are saved in

@@ -228,7 +228,10 @@ function createWorkspaceInbox({
     suggest.hidden = Boolean(proposal) || !context.canWrite;
     returnToWork.hidden = proposal?.state !== "accepted";
     openSavedTask.hidden = returnToWork.hidden || !proposal.work_id;
-    state.textContent = statusLabels[proposal?.state] ?? "No suggestion yet.";
+    // An accepted suggestion keeps its decision after its task is deleted (0092).
+    state.textContent = proposal?.state === "accepted" && !proposal.work_id
+      ? "Accepted. Its task was deleted."
+      : statusLabels[proposal?.state] ?? "No suggestion yet.";
     if (proposal) {
       selection.source.entry.review = { id: proposal.id, state: proposal.state };
       if (selection.source.badge) selection.source.badge.textContent = state.textContent;

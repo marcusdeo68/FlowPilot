@@ -366,6 +366,12 @@ Private inbox copies be detached before its `note_events` are deleted? What
 stops a `note` grant from deleting another note's history? Why does the trigger
 check `TG_TABLE_NAME` in its own `IF` before reading `OLD.note_id`?
 
+Then read [0092](implementation/0092-delete-canceled-work.md) and run
+`test_work_item_foreign_keys_are_all_handled`. In a scratch database, add a
+table with a foreign key to `work_items`: which test fails, and what would
+`delete_work` do to such a row without it? Why does an accepted suggestion keep
+its state instead of being deleted with its task?
+
 ## Why a long word breaks a phone layout
 
 In a scratch copy, remove `body { overflow-wrap: anywhere; }` from

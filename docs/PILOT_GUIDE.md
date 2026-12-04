@@ -42,6 +42,11 @@ To get rid of a note, archive it first, then open **Archived notes** and choose
 **Delete permanently…**. This cannot be undone. Copies you already sent to
 **Private inbox** with **Review as task** stay there.
 
+To get rid of a private task or event made by mistake, cancel it first, then
+choose **Delete permanently…** on it in **Work items**. This also deletes its
+checklist and history, and cannot be undone. Sources stay in **Private inbox**.
+Shared items cannot be deleted.
+
 To see your week at a glance, choose **Schedule** in **Work view**, then
 **Week**. Each day lists its events (in your time zone) and the unfinished
 tasks due that day; use **Previous week** and **Next week** to move, and choose
