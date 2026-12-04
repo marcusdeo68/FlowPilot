@@ -41,19 +41,12 @@ secrets or personal details here.
 - [x] Serverless (App Sleeping) is on for the FlowPilot service
   (`deploy.sleepApplication: true` in the Railway environment config,
   2026-11-30). The database service does not sleep.
-- [ ] Measure cold starts (FP-044). On 2026-11-30, three runs each after 15
-  idle minutes took 5.5 s, 4.8 s and 5.3 s for the whole check, against 2.4 s
-  and 2.9 s warm, so waking adds about 2.5 s. Signed-in latency and a week of
-  usage are still open. Steps:
-  1. Leave the app idle for at least 10 minutes.
-  2. Run `python -m flowpilot_api.check_railway https://flowpilot-production-c03bef64.up.railway.app`
-     and note how long it takes.
-  3. Repeat steps 1 and 2 until you have three measurements. Each run must follow an idle period,
-     because a back-to-back run measures a warm app.
-  4. For signed-in latency, after another idle period, sign in as a test user
-     and note how long the workspace takes to show your workspaces.
-  5. After a week, read the project **Usage** page and record the combined app
-     and database usage.
+- [ ] Measure pilot latency and usage (FP-044). On 2026-11-30, three runs after
+  15 idle minutes took 5.5 s, 4.8 s and 5.3 s for the whole check, against 2.4 s
+  and 2.9 s warm. Sleep was unconfirmed. Signed-in latency and a week of
+  usage are still open. Follow the
+  [pilot measurement procedure](implementation/0080-pilot-measurements.md)
+  for paired public checks, the signed-in trial, and seven-day usage snapshots.
 - [x] Teardown rehearsal (2026-11-30, Railway CLI):
   1. Create a throwaway Railway environment that includes a Postgres service
      with a volume.
