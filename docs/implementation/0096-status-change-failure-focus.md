@@ -64,8 +64,9 @@ is the case for a row's **Cancel event**.
   check also makes 0094's `focusAfterDenied` slightly broader, and its tests
   still pass.
 - **Only status actions.** The task and event editors, sharing, checklists,
-  **Create project** and **Edit event** each need a different focus target,
-  because Retry is inert while an editor or dialog is open. They are FP-073.
+  **Create project** and **Edit event** each need their own focus target, for
+  example the editor's **Cancel** or **Close**. Retry is inert only while the
+  event editor or the sharing dialog is open. They are FP-073.
 
 ## Validation evidence
 
