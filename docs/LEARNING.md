@@ -630,3 +630,13 @@ requests when you open Today. Then fail the check with a 503 (DevTools: block
 the request URL): the button still appears. Explain why failing open is right
 for a navigation hint but would be wrong for an authorization decision, and
 where FlowPilot still enforces authorization for that list.
+
+## Waiting for a readiness signal, not a landmark
+
+Read [0088](implementation/0088-first-run-name-focus.md). Trace
+`#refresh-workspaces` through `loadWorkspaces()` (where it is shown) and
+`syncWorkControls()` (where it is disabled) in `workspace.js`. Explain why
+"visible and enabled" means a list load has finished, while the "Workspaces"
+heading and the status text do not. Then explain why writing `input.value`
+while someone has the box focused can append their typing to it, and why
+Playwright's `fill` (focus, select, then insert) hit the same race.

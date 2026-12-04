@@ -1448,10 +1448,13 @@ async function loadWorkspaces(created, preferredId) {
     } else {
       workspaceStatus.textContent = options.length ? "" : "Create your first workspace to get started.";
     }
-    // First run: suggest a private workspace name without overwriting typing.
+    // First run: suggest a private workspace name without overwriting typing. A focused
+    // empty box means someone is about to type, so leave it empty (FP-065).
     const firstWorkspace = !options.length && session.can_write;
     firstRun.hidden = !firstWorkspace;
-    if (firstWorkspace && !nameInput.value) nameInput.value = "My workspace";
+    if (firstWorkspace && !nameInput.value && document.activeElement !== nameInput) {
+      nameInput.value = "My workspace";
+    }
     if (options.length && !ownId) {
       workspaceStatus.textContent += " Could not load your profile. Refresh workspaces to edit tasks.";
     }
