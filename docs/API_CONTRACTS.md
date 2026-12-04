@@ -126,7 +126,10 @@ including open to completed, returns 409. A scheduled event can only be
 canceled; commitments keep their own state rules. Sharing uses
 `{"expected_version":1}`. Linking evidence uses `source_id`, `visibility`
 (`private`, `summary_shared`, or `excerpt_shared`), and `expected_version`.
-Writes return the resulting record and incremented version. Source creation returns
+Writes return the resulting record and incremented version, except that a
+private evidence link leaves the version unchanged, and history shows its
+`evidence_linked` event only to the linker
+([0085](implementation/0085-private-evidence-history.md)). Source creation returns
 its ID. Creates return 201; successful reads/changes return 200. Authentication
 failure returns 401, denied capabilities 403, absent/inaccessible objects 404,
 conflicting/stale/illegal changes 409, invalid input 422, and identity/readiness

@@ -1,5 +1,20 @@
 # Architecture decisions
 
+## 0041 - An evidence link's audience is recorded on its audit event; only shared links change a work item's version
+
+`audit_events.evidence_visibility` records each new `evidence_linked` event's
+link visibility. History and the export show the event to its actor (the
+source owner) and, for shared links, to every reader; NULL (rows from before
+0085) counts as private. Linking a private source leaves the work item's
+`version` and `updated_at` unchanged, because share review publishes only
+shared projections, so a private link cannot change what a review approved.
+The export filters evidence and history before its caps. Rejected: joining
+`evidence_links` when reading history (events carry no source, and leaving or
+purging deletes links); hiding every link event from non-actors (loses shared
+history and leaves gaps); bumping for private links on private tasks (the gap
+shows after sharing); backfilling old rows (append-only, ambiguous). See
+[0085](implementation/0085-private-evidence-history.md).
+
 ## 0040 - A work item's evidence indicator counts only evidence its viewer may see
 
 Every work item response carries `has_evidence`, true only when the evidence

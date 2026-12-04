@@ -2,7 +2,8 @@
 
 The export applies the same visibility rules as the ordinary reads: workspace
 work plus the member's own private work, the member's own sources and notes,
-and evidence projected through ``visible_evidence``.
+and evidence projected through ``visible_evidence``. Evidence and history rows
+the member may not see are filtered in SQL before the caps count them (0085).
 """
 
 from dataclasses import replace
@@ -18,7 +19,13 @@ from flowpilot_api.ai_suggestions import export_rows
 from flowpilot_api.erasure import preview_member
 from flowpilot_api.feedback import STORED_PER_USER
 from flowpilot_api.member_context import resolve_member
-from flowpilot_api.work_service import Principal, StoredWork, _stored
+from flowpilot_api.work_service import (
+    VISIBLE_EVIDENCE_SQL,
+    VISIBLE_HISTORY_SQL,
+    Principal,
+    StoredWork,
+    _stored,
+)
 
 ROW_LIMIT = 1000
 EVIDENCE_LIMIT = 2000
@@ -122,15 +129,19 @@ class MyDataService:
             """SELECT e.work_id, e.visibility, s.owner_id, s.summary, s.excerpt
             FROM evidence_links e JOIN source_items s ON s.workspace_id=e.workspace_id
                 AND s.id=e.source_id AND s.owner_id=e.source_owner_id
-            WHERE e.workspace_id=:ws AND e.work_id = ANY(:ids) ORDER BY e.work_id, e.source_id""",
+            WHERE e.workspace_id=:ws AND e.work_id = ANY(:ids) AND """
+            # Filter before the cap, so other people's private links never count (0085).
+            + VISIBLE_EVIDENCE_SQL
+            + " ORDER BY e.work_id, e.source_id",
             params | {"ids": visible_ids},
             EVIDENCE_LIMIT,
         )
         history_rows = _bounded(
             connection,
             """SELECT work_id, operation, actor_id, from_status, to_status, version, created_at
-            FROM audit_events WHERE workspace_id=:ws AND work_id = ANY(:ids)
-            ORDER BY work_id, version, created_at, id""",
+            FROM audit_events WHERE workspace_id=:ws AND work_id = ANY(:ids) AND """
+            + VISIBLE_HISTORY_SQL
+            + " ORDER BY work_id, version, created_at, id",
             params | {"ids": visible_ids},
             HISTORY_LIMIT,
         )

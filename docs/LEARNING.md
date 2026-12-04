@@ -609,3 +609,13 @@ narrow the window below 8.5rem of content width: which value stops the
 overflow? Check your answers against
 `tests/test_workspace_layout_browser.py`. See
 [0079](implementation/0079-workspace-ux-polish.md).
+## Who may see an audit event
+
+Read [0085](implementation/0085-private-evidence-history.md) and
+`VISIBLE_HISTORY_SQL` in `work_service.py`. Why does the event record its
+link's visibility when it is written instead of looking up the link when
+history is read? Name two things that delete links. Old events have NULL:
+why does the rule treat NULL as private, and what does that cost? Finally,
+explain why a version number is information: what could another member learn
+from a task that goes from version 1 to version 3 when they only saw one
+event?
