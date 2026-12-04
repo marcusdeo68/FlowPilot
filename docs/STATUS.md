@@ -6,17 +6,6 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
-- FP-069 follow-up to [0079](implementation/0079-workspace-ux-polish.md):
-  removing your own workspace access now reports "Access removed." in the
-  workspace status line when the access panel hides because no workspace is
-  left or the reload failed, and moves focus to the workspace name box. Found
-  by the #83 independent audit. Two new browser cases fail on the earlier code.
-
-- [0085](implementation/0085-private-evidence-history.md) closes FP-068: a
-  private evidence link no longer changes a task's version or update time, and
-  its `evidence_linked` event is shown only to the linker (migration 0022
-  records each event's link visibility; older events fail closed). The export
-  filters evidence and history before its caps. 26 new PostgreSQL cases.
 - [0087](implementation/0087-hide-empty-blocked-shortcut.md) shows **View
   blocked tasks** on Today only when a task the viewer can see is blocked.
   Each Today load sends one `work-page?limit=1&task_status=blocked` check,
@@ -24,6 +13,12 @@ verification for each revision. Update this file when an item's state changes.
   failures show the button as before. Focus moves to the Today tab if the
   focused button hides. Client only. Builder: 5 new Chromium cases (all fail
   on the earlier code); 37 affected browser tests passed.
+
+- FP-069 follow-up to [0079](implementation/0079-workspace-ux-polish.md):
+  removing your own workspace access now reports "Access removed." in the
+  workspace status line when the access panel hides because no workspace is
+  left or the reload failed, and moves focus to the workspace name box. Found
+  by the #83 independent audit. Two new browser cases fail on the earlier code.
 
 - [0085](implementation/0085-private-evidence-history.md) closes FP-068: a
   private evidence link no longer changes a task's version or update time, and
