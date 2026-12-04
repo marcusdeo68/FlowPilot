@@ -53,7 +53,9 @@ Chromium on 2026-12-02 for the
   suggestion, and accepting it creates a task that keeps its source as evidence
   ([0020](docs/implementation/0020-signed-in-private-inbox.md),
   [0053](docs/implementation/0053-task-source-evidence.md),
-  [0055](docs/implementation/0055-review-private-note-as-task.md)).
+  [0055](docs/implementation/0055-review-private-note-as-task.md)); a source no
+  task uses can be deleted permanently
+  ([0095](docs/implementation/0095-delete-inbox-sources.md)).
 - **Optional AI task suggestions, off by default:** when the operator enables
   it and a person opts in, Anthropic's Claude suggests tasks from pasted text
   into the same review inbox; nothing becomes a task until accepted

@@ -1,5 +1,24 @@
 # Architecture decisions
 
+## 0046 - Delete only an unused source, with its suggestion, under a per-source erasure grant
+
+`POST /sources/{id}/delete` deletes the owner's source, its task suggestion,
+that suggestion's `proposal_events` and the source's `source_created` audit row
+in one transaction, under an `erasure_grants` row with scope `source`. The
+database accepts the grant only for a source with no evidence link whose owner
+is an active owner or member, lets it delete only that source's history, re-checks
+the source at delete time, and requires its release before commit. The service
+locks the suggestion before the source, the same order as accepting a
+suggestion, and `link_evidence` and `suggest` take `FOR KEY SHARE` on the source
+so a concurrent deletion is a clean 404. No body or version is needed because
+sources are immutable. The same migration gives the `note` grant the work
+grant's role rule and delete-time re-check (FP-070). Rejected: removing evidence
+links (rewrites shared work and its history); a tombstone or redaction (an extra
+state; leaving already redacts); requiring a dismissed suggestion first (no
+state to change for most sources); keeping the suggestion without its source;
+deleting all AI candidates from one paste together (some may be evidence). See
+[0095](implementation/0095-delete-inbox-sources.md).
+
 ## 0045 - Delete only a canceled private task or event, under a per-item erasure grant; keep its sources and suggestion
 
 `POST /work/{id}/delete` deletes the creator's canceled private task or event

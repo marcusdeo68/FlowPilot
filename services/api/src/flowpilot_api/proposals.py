@@ -142,7 +142,9 @@ class ProposalService:
             args = {**scope(member), "source": source}
             summary = c.execute(
                 text(
-                    "SELECT summary FROM source_items WHERE workspace_id=:ws AND owner_id=:owner AND id=:source"
+                    # KEY SHARE waits for a concurrent source deletion (0095).
+                    "SELECT summary FROM source_items WHERE workspace_id=:ws AND owner_id=:owner "
+                    "AND id=:source FOR KEY SHARE"
                 ),
                 args,
             ).scalar_one_or_none()

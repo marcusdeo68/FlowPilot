@@ -101,6 +101,7 @@ Base: `/api/v2/workspaces/{workspace_id}`.
 | `POST /work/{id}/delete` | `{"expected_version":4}`. Permanently deletes the creator's canceled private task or event with its checklist, evidence links and history; returns 204. Another person's private item is 404, someone else's shared item 403; an unfinished, shared, stale or commitment item is 409. Sources stay, and an accepted suggestion keeps its state with `work_id` null. See [increment 0092](implementation/0092-delete-canceled-work.md). |
 | `POST /sources` | Store an immutable bounded synthetic/manual source |
 | `GET /sources/{id}` | Read source as its owner; shared evidence is separate |
+| `POST /sources/{id}/delete` | No body. Permanently deletes the caller's own source with its task suggestion and that suggestion's history; returns 204. Another member's source is 404; a source any task uses as evidence, or one whose suggestion appeared meanwhile, is 409. See [increment 0095](implementation/0095-delete-inbox-sources.md). |
 | `POST /work/{id}/evidence` | Source owner links evidence with explicit visibility/version |
 | `GET /work/{id}/evidence` | Project only evidence authorized for this viewer |
 | `GET /work/{id}/history` | Authorized append-only work audit history |

@@ -256,7 +256,9 @@ actor, operation, time, and version without copying the note body into audit.
 Since [0091](implementation/0091-delete-archived-notes.md), the author can
 permanently delete an archived note and its history under a per-note erasure
 grant that the database checks (archived, own note, active membership) and that
-must be released before commit. See [0024](implementation/0024-private-sticky-notes.md).
+must be released before commit. Since [0095](implementation/0095-delete-inbox-sources.md)
+the grant also requires a writing role, and the database re-checks that the
+note is still archived when its history is deleted (FP-070). See [0024](implementation/0024-private-sticky-notes.md).
 
 Reviewing a note as a task copies that exact version's text into a private
 source owned by the author. The copy stays after the note is edited or
@@ -283,7 +285,7 @@ The fingerprint in a cursor binds it to its workspace, sort, and filters to
 catch mistakes; it is not a secret or a MAC. See
 [0070](implementation/0070-tidy-work-items.md).
 
-## Deleting your own work
+## Deleting your own work and sources
 
 Since [0092](implementation/0092-delete-canceled-work.md), the creator can
 permanently delete a canceled private task or event with its checklist,
@@ -293,6 +295,15 @@ database checks (canceled, private, task or event, own item, active
 membership), that allows deleting only that item's `audit_events`, and that must
 be released before commit. Linked sources stay with their owner, and an
 accepted suggestion keeps its decision with its task link cleared.
+
+Since [0095](implementation/0095-delete-inbox-sources.md), a source's owner can
+permanently delete a Private inbox source that no task uses as evidence, with
+its task suggestion, that suggestion's history and the source's creation audit
+row. Evidence is never removed from a task to make a source deletable. The
+deletion runs under a per-source erasure grant that the database checks (own
+source, no evidence link, active owner or member), that allows deleting only
+that source's `source_created` row and its suggestion's `proposal_events`,
+re-checks the source when they are deleted, and must be released before commit.
 
 ## Workspace sharing
 

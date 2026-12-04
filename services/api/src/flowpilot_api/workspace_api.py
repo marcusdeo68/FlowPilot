@@ -106,6 +106,7 @@ from flowpilot_api.work_service import (
     ReminderTaskPriority,
     SharePreview,
     SortedWorkPage,
+    SourceInUse,
     SourceNotFound,
     StoredWork,
     TransitionResult,
@@ -386,6 +387,7 @@ def create_workspace_app(
         (WorkNotFound, 404, "Work item not found"),
         (ProjectNotFound, 404, "Project not found"),
         (SourceNotFound, 404, "Source item not found"),
+        (SourceInUse, 409, "Source is task evidence or its suggestion changed; reload it"),
         (NoteNotFound, 404, "Note not found"),
         (ChecklistStepNotFound, 404, "Checklist step not found"),
         (ChecklistFull, 409, "A checklist can have at most 50 steps"),
@@ -1004,6 +1006,16 @@ def create_workspace_app(
         workspace_id: UUID, source_id: UUID, user: Annotated[AccessIdentity, Depends(read_identity)]
     ):
         return service.get_source(user.principal, workspace_id, source_id)
+
+    @app.post("/api/v2/workspaces/{workspace_id}/sources/{source_id}/delete", status_code=204)
+    def source_delete(
+        workspace_id: UUID,
+        source_id: UUID,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ) -> Response:
+        # Only the owner's own source that no task uses as evidence (0095).
+        service.delete_source(user.principal, workspace_id, source_id)
+        return Response(status_code=204)
 
     @app.post(
         "/api/v2/workspaces/{workspace_id}/work/{work_id}/evidence", response_model=StoredWork

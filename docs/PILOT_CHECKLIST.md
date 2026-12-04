@@ -168,7 +168,8 @@ secrets or personal details here.
 > current terms say it does not train on this data and deletes API inputs and
 > outputs within 30 days, longer only if flagged for misuse or required by law.
 > Suggestions appear in your inbox and become tasks only if you accept them;
-> the pasted text is saved with each suggestion, like a source you add. For
+> the pasted text is saved with each suggestion, like a source you add; you can
+> delete it in **Private inbox**. For
 > each request FlowPilot keeps usage details (time, model, token counts, cost,
 > result), never the text, for 90 days, or until your account is removed;
 > they are in your download. Turn it off with **Turn off AI suggestions**.
@@ -188,7 +189,9 @@ secrets or personal details here.
 > In **Notes**, you can also permanently delete a note after archiving it.
 > Copies you sent to **Private inbox** stay there. In **Work items**, you can
 > permanently delete a private task or event after canceling it. Its sources
-> stay in **Private inbox**, and shared items cannot be deleted.
+> stay in **Private inbox**, and shared items cannot be deleted. In **Private
+> inbox**, you can permanently delete a source no task uses; its suggestion goes
+> too. Each AI suggestion keeps its own copy of the pasted text.
 >
 > There are no database backups, so deleted data is not kept in any backup.
 > Data could also be lost if the database fails, so download anything you want to

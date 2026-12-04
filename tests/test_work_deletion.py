@@ -464,7 +464,7 @@ def test_work_deletion_migration_roundtrip(pg):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
             SCHEMA_REVISION
         )
-    assert SCHEMA_REVISION == "0024_work_deletion"
+    assert SCHEMA_REVISION == "0025_source_deletion"
 
 
 def test_downgrade_refuses_accepted_suggestion_without_task(workspace_client, setup, pg):

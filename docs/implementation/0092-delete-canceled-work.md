@@ -73,8 +73,8 @@ Migration `0024_work_deletion`:
   before reading `audit_events` columns, the lesson from 0091. It also
   re-checks that the item is still a canceled private task or event when each
   history row is deleted, so a grant cannot outlive a concurrent reopen or
-  share even if a caller forgot the row lock. The `note` branch lacks this
-  re-check (FP-070);
+  share even if a caller forgot the row lock. The `note` branch lacked this
+  re-check until [0095](0095-delete-inbox-sources.md) (FP-070);
 - replaces the `task_proposals` check "accepted exactly when it names a task"
   with "names a task only when accepted", so an accepted suggestion can outlive
   its task. The downgrade refuses while any such suggestion exists.
