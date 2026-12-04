@@ -13,6 +13,19 @@ a new shape); a separate upcoming list with its own limit; a key per day (asks
 again every day for a week); reusing the due-day key; an index (0036's
 threshold is not met). See
 [0090](implementation/0090-advance-task-reminders.md).
+## 0044 - Delete a note only after archiving, under a per-note erasure grant; detach its inbox copies
+
+`POST /notes/{id}/delete` deletes the author's archived note and its
+`note_events` in one transaction under an `erasure_grants` row with scope
+`note` and the note's ID. The database accepts the grant only for the archived
+note's active author, lets it delete only that note's history, and requires its
+release before commit. Private inbox copies made from the note are kept with
+their note link cleared and a random `deleted-note:` reference. No tombstone is
+kept. Rejected: deleting active notes (one tap from loss); a soft-delete flag
+(keeps the text); a member-scope grant (could delete all of the author's note
+history); deleting or blocking on the copies (they can be shared task evidence);
+HTTP DELETE with a body (inconsistent with the other delete routes). See
+[0091](implementation/0091-delete-archived-notes.md).
 
 ## 0042 - Reminder choices live in this browser and can only hide server-authorized reminders
 

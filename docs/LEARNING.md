@@ -361,6 +361,11 @@ Run `tests/test_my_data.py`. Why is the erasure grant keyed to
 from deleting another member's notes or surviving past commit? See
 [0062a](implementation/0062a-export-and-leave.md).
 
+Then read [0091](implementation/0091-delete-archived-notes.md). Why must a note's
+Private inbox copies be detached before its `note_events` are deleted? What
+stops a `note` grant from deleting another note's history? Why does the trigger
+check `TG_TABLE_NAME` in its own `IF` before reading `OLD.note_id`?
+
 ## Why a long word breaks a phone layout
 
 In a scratch copy, remove `body { overflow-wrap: anywhere; }` from

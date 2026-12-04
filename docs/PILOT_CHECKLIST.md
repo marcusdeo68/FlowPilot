@@ -185,6 +185,9 @@ secrets or personal details here.
 > - delete a workspace where you are the only member. This removes everything
 >   in it except a small record of its ID, who deleted it, and when.
 >
+> In **Notes**, you can also permanently delete a note after archiving it.
+> Copies you sent to **Private inbox** stay there.
+>
 > There are no database backups, so deleted data is not kept in any backup.
 > Data could also be lost if the database fails, so download anything you want to
 > keep. The pilot may be wiped when it ends.

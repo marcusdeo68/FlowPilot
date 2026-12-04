@@ -44,7 +44,9 @@ Chromium on 2026-12-02 for the
   ([0025](docs/implementation/0025-manual-workspace-events.md),
   [0041](docs/implementation/0041-workspace-schedule.md),
   [0067](docs/implementation/0067-week-agenda.md)).
-- **Private notes** ([0024](docs/implementation/0024-private-sticky-notes.md)).
+- **Private notes**, which you can archive and then delete permanently
+  ([0024](docs/implementation/0024-private-sticky-notes.md),
+  [0091](docs/implementation/0091-delete-archived-notes.md)).
 - **Private inbox review:** a pasted request or a note becomes a pending
   suggestion, and accepting it creates a task that keeps its source as evidence
   ([0020](docs/implementation/0020-signed-in-private-inbox.md),

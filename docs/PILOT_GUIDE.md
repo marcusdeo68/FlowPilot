@@ -38,6 +38,10 @@ put tasks in order, choose **Due date** or **Priority** in **Sort by**; tasks
 without a due date come last, and events are listed only under **Newest
 first**.
 
+To get rid of a note, archive it first, then open **Archived notes** and choose
+**Delete permanently…**. This cannot be undone. Copies you already sent to
+**Private inbox** with **Review as task** stay there.
+
 To see your week at a glance, choose **Schedule** in **Work view**, then
 **Week**. Each day lists its events (in your time zone) and the unfinished
 tasks due that day; use **Previous week** and **Next week** to move, and choose

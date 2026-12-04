@@ -45,6 +45,11 @@ class NoteState(BaseModel):
     archived: bool = Field(strict=True)
 
 
+class NoteDelete(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    expected_version: int = Field(ge=1, strict=True)
+
+
 @dataclass(frozen=True)
 class Note:
     id: UUID
@@ -186,3 +191,47 @@ class NotesService:
             updated = Note(**row)
             self._audit(connection, scope, updated, operation)
             return updated
+
+    def delete(
+        self, principal: Principal, workspace: UUID, note_id: UUID, command: NoteDelete
+    ) -> None:
+        """Permanently delete the author's archived note and its history (0091).
+
+        Private inbox copies made from the note stay, detached from it.
+        """
+        with self.engine.begin() as connection:
+            scope = self._scope(connection, principal, workspace, write=True)
+            args = {**scope, "id": note_id}
+            selected = connection.execute(
+                text(f"""SELECT version, archived FROM notes WHERE {_OWNER_SCOPE}
+                    AND id = :id FOR UPDATE"""),
+                args,
+            ).first()
+            if selected is None:
+                raise NoteNotFound
+            if selected.version != command.expected_version:
+                raise VersionConflict
+            if not selected.archived:
+                raise InvalidTransition
+            # The database checks this grant and allows deleting only this note's history.
+            connection.execute(
+                text("""INSERT INTO erasure_grants (scope, workspace_id, user_id, note_id)
+                    VALUES ('note', :workspace, :owner, :id)"""),
+                args,
+            )
+            # Copies reference note_events, so detach them first. A random label
+            # cannot clash with a manual source's reference.
+            connection.execute(
+                text("""UPDATE source_items SET note_id = NULL, note_version = NULL,
+                    reference = 'deleted-note:' || gen_random_uuid()::text
+                    WHERE workspace_id = :workspace AND owner_id = :owner AND note_id = :id"""),
+                args,
+            )
+            connection.execute(
+                text("DELETE FROM note_events WHERE workspace_id = :workspace AND note_id = :id"),
+                args,
+            )
+            connection.execute(text(f"DELETE FROM notes WHERE {_OWNER_SCOPE} AND id = :id"), args)
+            connection.execute(
+                text("DELETE FROM erasure_grants WHERE transaction_id = pg_current_xact_id()")
+            )

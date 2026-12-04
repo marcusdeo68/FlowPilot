@@ -10,7 +10,15 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
 from flowpilot_api.identity import AccessIdentity
-from flowpilot_api.notes import Note, NoteBody, NoteEdit, NotePage, NotesService, NoteState
+from flowpilot_api.notes import (
+    Note,
+    NoteBody,
+    NoteDelete,
+    NoteEdit,
+    NotePage,
+    NotesService,
+    NoteState,
+)
 from flowpilot_api.proposals import Proposal, ProposalService, Revision
 
 
@@ -78,6 +86,17 @@ def notes_routes(
         user: Annotated[AccessIdentity, Depends(write_identity)],
     ) -> Note:
         return service.update(user.principal, workspace_id, note_id, payload)
+
+    @router.post("/{note_id}/delete", status_code=204)
+    def delete(
+        workspace_id: UUID,
+        note_id: UUID,
+        payload: NoteDelete,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ) -> Response:
+        # Only an archived note can be deleted, and only by its author.
+        service.delete(user.principal, workspace_id, note_id, payload)
+        return Response(status_code=204)
 
     @router.put("/{note_id}/task-proposal")
     def suggest_task(
