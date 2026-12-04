@@ -35,6 +35,16 @@ CONFIG = LoginConfig(
 )
 
 
+def assert_sign_in_csp(page, form_action):
+    style = re.search(r"<style>([^<]+)</style>", page.text)
+    assert style is not None
+    digest = base64.b64encode(hashlib.sha256(style.group(1).encode()).digest()).decode()
+    assert page.headers["content-security-policy"] == (
+        f"default-src 'none'; form-action {form_action}; "
+        f"base-uri 'none'; frame-ancestors 'none'; style-src 'sha256-{digest}'"
+    )
+
+
 def test_login_configuration_opt_in_and_binding(token_tools, monkeypatch):
     _, verifier, _ = token_tools
     names = ("CLIENT_ID", "AUTHORIZATION_URL", "TOKEN_URL")
@@ -382,7 +392,7 @@ def test_login_http_signed_session_lifecycle(login_client):
     assert "<script" not in callback.text and calls == []
     assert "extension.example" not in callback.text
     assert callback.headers["referrer-policy"] == "strict-origin"
-    assert "form-action 'self'" in callback.headers["content-security-policy"]
+    assert_sign_in_csp(callback, "'self'")
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM browser_sessions")).scalar_one() == 0
         assert connection.execute(text("SELECT count(*) FROM users")).scalar_one() == 0
@@ -729,9 +739,7 @@ def test_signed_out_page_is_static_and_accepts_provider_return(logout_client):
     assert "script" not in page.text and "next" not in page.text
     assert page.headers["cache-control"] == "no-store"
     assert page.headers["referrer-policy"] == "strict-origin"
-    policy = page.headers["content-security-policy"]
-    assert "form-action 'self' https://identity.example" in policy
-    assert "frame-ancestors 'none'" in policy
+    assert_sign_in_csp(page, "'self' https://identity.example")
     assert client.get(SIGNED_OUT_PATH, headers={"Host": "evil.example"}).status_code == 400
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM login_transactions")).scalar_one() == 0
@@ -828,10 +836,7 @@ def test_sign_in_pages_set_mobile_viewport_and_keep_csp(token_tools):
                     '<meta name=viewport content="width=device-width, initial-scale=1">'
                     in page.text
                 )
-                assert page.headers["content-security-policy"] == (
-                    "default-src 'none'; form-action 'self' https://identity.example; "
-                    "base-uri 'none'; frame-ancestors 'none'"
-                )
+                assert_sign_in_csp(page, "'self' https://identity.example")
     finally:
         engine.dispose()
 
