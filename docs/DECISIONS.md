@@ -1,5 +1,21 @@
 # Architecture decisions
 
+## 0042 - Reminder choices live in this browser and can only hide server-authorized reminders
+
+In-app reminder on/off, settings, snoozes and dismissals are saved in
+`localStorage`, keyed by FlowPilot user ID and workspace, holding only IDs,
+occurrence keys, allowed setting values and times. The stored entry is treated
+as untrusted, validated on every read, and removed by Sign out. It can only hide
+reminders that the server authorized on that poll. FlowPilot shows no browser or
+OS notifications, and delivers nothing while closed, until a service worker and
+push design passes provider and privacy review. Rejected: server tables (a
+migration and a write path for read-only sessions, plus export, erasure,
+retention and audit, for state that matters for a day); `sessionStorage` (one
+tab); cookies (sent to the server); storing titles to draw sooner (privacy);
+clearing storage on every session end (re-enabling daily); polling hidden tabs
+(keeps the free Railway app awake). See
+[0089](implementation/0089-persistent-reminder-choices.md).
+
 ## 0041 - An evidence link's audience is recorded on its audit event; only shared links change a work item's version
 
 `audit_events.evidence_visibility` records each new `evidence_linked` event's

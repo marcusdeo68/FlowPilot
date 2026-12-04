@@ -327,6 +327,18 @@ workspace page after opt-in. It requests visible item IDs, titles, and timing,
 and keeps snooze and dismissal keys in tab memory. Cookie reminder reads require
 the tab's existing session token to prevent a replacement cookie in another tab
 from authorizing the old page. See [0026](implementation/0026-in-app-reminders.md).
+Since [0089](implementation/0089-persistent-reminder-choices.md), reminder
+on/off, settings, snoozes and dismissals are saved in this browser's
+`localStorage` under the FlowPilot user ID: workspace IDs, opaque occurrence
+keys, allowed setting values and times, never titles, the sign-in subject or
+tokens. Every read treats the entry as untrusted: unknown values fall back to
+defaults, keys must have the expected shape and still matter, snoozes are capped
+at 30 minutes, and oversized entries are ignored. The entry can only hide
+reminders the server authorized. Sign out and Reset session remove it. A
+script injected into the page could read it, but it holds no secrets. FlowPilot
+shows no browser or OS notifications: titles on lock screens and in OS
+notification history would outlive sign-out. Future notifications should
+default to generic text (decision 0042).
 
 ## Provider-specific review notes
 

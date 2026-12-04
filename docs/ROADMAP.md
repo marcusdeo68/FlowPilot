@@ -68,6 +68,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Choose reminder categories, event lead time, and snooze duration for the signed-in tab (0027).
 - [x] Snooze or dismiss individual occurrences alongside grouped reminder actions (0051).
 - [x] Filter due-task reminders by High priority independently of upcoming events (0052).
+- [x] Remember reminder choices, snoozes and dismissals in this browser across reloads and tabs; in-page only (0089).
 - [x] Review and share private tasks and events, and browse shared work by visibility (0030).
 - [x] Read authorized source evidence from a task in Today or Work items (0053).
 - [x] Open the exact saved task from its accepted inbox suggestion (0054).

@@ -37,3 +37,6 @@ PostgreSQL tests cover visibility, the bounded task and event filters, read
 scope, membership revocation and payload fields. Chromium tests cover opt-in,
 retry, grouped popup, snooze, dismissal, a reschedule, stale workspace responses,
 and cookie replacement. See [STATUS](../STATUS.md) for verification evidence.
+
+Later: [0089](0089-persistent-reminder-choices.md) saves the on/off state,
+settings, snoozes and dismissals in this browser across reloads and tabs.

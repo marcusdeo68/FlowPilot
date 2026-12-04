@@ -2037,12 +2037,15 @@ def test_reminder_settings_scope_lead_time_and_future_snoozes(login_browser):
     expect(priority).to_have_value("high")
     expect(lead).to_have_value("30")
     expect(event).to_be_visible()
-    page.reload()
-    expect(toggle).to_have_attribute("aria-pressed", "false")
+    # Since 0089 the choices are saved in this browser and survive a reload.
+    with page.expect_response(expected_query):
+        page.reload()
+    expect(toggle).to_have_attribute("aria-pressed", "true")
     settings.click()
-    expect(category).to_have_value("both")
-    expect(priority).to_have_value("all")
-    expect(lead).to_have_value("15")
+    expect(category).to_have_value("events")
+    expect(priority).to_have_value("high")
+    expect(lead).to_have_value("30")
+    expect(event).to_be_visible()
 
 
 @pytest.mark.parametrize(

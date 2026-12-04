@@ -640,3 +640,12 @@ Read [0088](implementation/0088-first-run-name-focus.md). Trace
 heading and the status text do not. Then explain why writing `input.value`
 while someone has the box focused can append their typing to it, and why
 Playwright's `fill` (focus, select, then insert) hit the same race.
+## Browser storage versus server state
+
+Read [0089](implementation/0089-persistent-reminder-choices.md). In DevTools,
+open Application > Local Storage and find the `flowpilot.reminders.v1.` entry.
+Dismiss a reminder, reload, and explain why it stays hidden. Change `enabled` to
+`"yes"` and reload: why is that ignored? Open two tabs and explain why the
+`storage` event fires only in the tab that did not write. Finally, argue when
+syncing these choices on the server would be worth a migration, and what the
+server would then have to export, erase and audit.

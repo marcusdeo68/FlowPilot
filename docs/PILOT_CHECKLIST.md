@@ -154,6 +154,10 @@ secrets or personal details here.
 > responsive; each count is removed at the next cleanup
 > once a day has passed since its daily window ended.
 >
+> **In your browser.** Whether reminders are on, your reminder settings, and
+> which reminders you snoozed or dismissed are kept in your browser, not on
+> FlowPilot's server, without any titles. Sign out removes them.
+>
 > **Optional AI suggestions.** If I turn this on, **Private inbox** offers
 > "Suggest tasks from text". Nothing is sent unless you turn it on and then
 > choose **Suggest tasks** for that text. Each time, the text you pasted (up to

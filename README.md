@@ -380,6 +380,9 @@ and events starting within 15 minutes. Use **Snooze 5 minutes** or **Dismiss
 reminders** to clear the group. See [increment 0026](docs/implementation/0026-in-app-reminders.md).
 Use **Reminder settings** to choose tasks, events, or both, plus your event
 lead time and future snooze length. See [increment 0027](docs/implementation/0027-reminder-settings.md).
+These choices, and the reminders you snooze or dismiss, are remembered in this
+browser across reloads and tabs until you sign out. See
+[increment 0089](docs/implementation/0089-persistent-reminder-choices.md).
 
 Open **Workspace access** to find your role and registered user ID. Workspace
 owners can review membership history, invite registered synthetic users, and

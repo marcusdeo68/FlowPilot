@@ -66,6 +66,19 @@ database backups ([checklist](PILOT_CHECKLIST.md)), so deleted data is gone at
 once, but data can also be lost if the database fails: download anything you
 want to keep.
 
+### Reminders
+
+Choose **In-app reminders** to see tasks due today and events starting soon.
+Under **Reminder settings**, choose tasks, events or both, a priority, how long
+before an event to remind you, and how long **Snooze** lasts. FlowPilot
+remembers these choices, and the reminders you snooze or dismiss, for each
+workspace in this browser, across reloads and tabs.
+
+Reminders appear only while FlowPilot is open and on screen. FlowPilot checks
+every 30 seconds and as soon as you come back to the tab. There are no phone or
+desktop notifications, and nothing arrives while FlowPilot is closed. **Sign
+out** removes the saved reminder choices from this browser.
+
 ### On a shared computer
 
 Choose **Sign out**. It also signs you out of Auth0. Then close the browser.

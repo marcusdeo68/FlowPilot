@@ -1,6 +1,6 @@
 "use strict";
 
-function createWorkspaceReminders({ request, expired, localDate }) {
+function createWorkspaceReminders({ request, expired, localDate, ownId = () => undefined }) {
   const toggle = document.querySelector("#toggle-reminders");
   const status = document.querySelector("#reminders-status");
   const popup = document.querySelector("#reminder-popup");
@@ -15,9 +15,24 @@ function createWorkspaceReminders({ request, expired, localDate }) {
   const dismiss = document.querySelector("#dismiss-reminders");
   const workspaces = new Map();
   const defaults = { category: "both", priority: "all", lead: "15", duration: "5" };
+  // Reminder choices and acknowledgements are saved in this browser only (0089). The
+  // entry holds opaque IDs, keys, setting values and times, never titles or tokens. It
+  // can only hide reminders the server has already authorized.
+  const PREFIX = "flowpilot.reminders.v1.";
+  const MAX_BYTES = 32_768;
+  const MAX_WORKSPACES = 20;
+  const MAX_KEYS = 100;
+  const MAX_SNOOZE = 30 * 60_000;
+  const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+  const WORKSPACE_ID = new RegExp(`^${UUID}$`);
+  const TASK_KEY = new RegExp(`^task:${UUID}:(\\d{4})-(\\d{2})-(\\d{2})$`);
+  const EVENT_KEY = new RegExp(`^event:${UUID}:(.{1,40})$`);
+  const UNSAVED = "Reminders work on this page, but this browser isn't saving your reminder choices.";
   let workspace;
   let session;
   let state;
+  let owner;
+  let saving = true;
   let generation = 0;
   let timer;
   let expiryTimer;
@@ -56,10 +71,144 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     for (const [key, until] of state.snoozed) {
       if (until <= now) state.snoozed.delete(key);
     }
-    display(
-      items.filter(item => !state.dismissed.has(item.key) && !state.snoozed.has(item.key)),
-      page.has_more,
-    );
+    display(items.filter(item => !suppressed(item.key)), page.has_more);
+  }
+
+  function suppressed(key) {
+    return state.dismissed.has(key) || state.snoozed.get(key) > Date.now();
+  }
+
+  // When an occurrence stops mattering: the end of its due day, or its start.
+  function keyEnd(key) {
+    const task = TASK_KEY.exec(key);
+    if (task) return new Date(Number(task[1]), Number(task[2]) - 1, Number(task[3]) + 1).getTime();
+    const event = EVENT_KEY.exec(key);
+    return event ? Date.parse(event[1]) : NaN;
+  }
+
+  function live(key, now) {
+    return typeof key === "string" && keyEnd(key) > now;
+  }
+
+  function allowed(control, value) {
+    return typeof value === "string" && [...control.options].some(option => option.value === value);
+  }
+
+  function storage() {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  function readAll() {
+    if (!owner) return {};
+    try {
+      const raw = storage()?.getItem(PREFIX + owner);
+      if (!raw || raw.length > MAX_BYTES) return {};
+      const parsed = JSON.parse(raw)?.workspaces;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  // Treat the stored entry as untrusted: keep only known values and live keys.
+  function sanitize(entry, now = Date.now()) {
+    const data = entry && typeof entry === "object" && !Array.isArray(entry) ? entry : {};
+    const stored = data.preferences && typeof data.preferences === "object" ? data.preferences : {};
+    const controls = { category, priority, lead, duration };
+    const preferences = {};
+    for (const [name, control] of Object.entries(controls)) {
+      preferences[name] = allowed(control, stored[name]) ? stored[name] : defaults[name];
+    }
+    const dismissed = new Set((Array.isArray(data.dismissed) ? data.dismissed : [])
+      .slice(0, MAX_KEYS).filter(key => live(key, now)));
+    const snoozed = new Map();
+    const snoozes = data.snoozed && typeof data.snoozed === "object" && !Array.isArray(data.snoozed)
+      ? Object.entries(data.snoozed).slice(0, MAX_KEYS) : [];
+    for (const [key, until] of snoozes) {
+      if (live(key, now) && Number.isFinite(until) && until > now) {
+        snoozed.set(key, Math.min(until, now + MAX_SNOOZE));
+      }
+    }
+    const touched = Number.isFinite(data.touched) ? data.touched : 0;
+    return { enabled: data.enabled === true, preferences, dismissed, snoozed, touched };
+  }
+
+  function serialize(entry, touched) {
+    const now = Date.now();
+    return {
+      enabled: entry.enabled,
+      preferences: { ...entry.preferences },
+      dismissed: [...entry.dismissed].filter(key => live(key, now)).slice(-MAX_KEYS),
+      snoozed: Object.fromEntries([...entry.snoozed]
+        .filter(([key, until]) => live(key, now) && until > now).slice(-MAX_KEYS)),
+      touched,
+    };
+  }
+
+  function writeAll(entries) {
+    try {
+      const store = storage();
+      if (!store) throw new Error("unavailable");
+      // Keep the most recently used workspaces that fit.
+      const ids = Object.keys(entries)
+        .sort((a, b) => entries[b].touched - entries[a].touched).slice(0, MAX_WORKSPACES);
+      let value;
+      do {
+        value = JSON.stringify({ workspaces: Object.fromEntries(ids.map(id => [id, entries[id]])) });
+      } while (value.length > MAX_BYTES && ids.pop());
+      store.setItem(PREFIX + owner, value);
+      saving = true;
+    } catch {
+      saving = false;
+    }
+  }
+
+  function persist() {
+    if (!owner || !workspace || !state) return;
+    const now = Date.now();
+    const entries = {};
+    for (const [id, entry] of Object.entries(readAll())) {
+      if (!WORKSPACE_ID.test(id) || id === workspace) continue;
+      const kept = sanitize(entry, now);
+      entries[id] = serialize(kept, kept.touched);
+    }
+    // Another tab may have acknowledged reminders since this one last read.
+    const stored = sanitize(readAll()[workspace], now);
+    for (const key of stored.dismissed) state.dismissed.add(key);
+    for (const [key, until] of stored.snoozed) {
+      if (!(state.snoozed.get(key) >= until)) state.snoozed.set(key, until);
+    }
+    entries[workspace] = serialize(state, now);
+    writeAll(entries);
+  }
+
+  function forgetWorkspace(id) {
+    if (!owner) return;
+    const entries = readAll();
+    if (!(id in entries)) return;
+    delete entries[id];
+    for (const [key, entry] of Object.entries(entries)) {
+      const kept = sanitize(entry);
+      if (WORKSPACE_ID.test(key)) entries[key] = serialize(kept, kept.touched);
+      else delete entries[key];
+    }
+    writeAll(entries);
+  }
+
+  function load(id) {
+    const entry = owner ? readAll()[id] : undefined;
+    if (entry === undefined) return workspaces.get(id);
+    const loaded = sanitize(entry);
+    workspaces.set(id, loaded);
+    return loaded;
+  }
+
+  function note(message) {
+    status.textContent = saving ? message : [message, UNSAVED].filter(Boolean).join(" ");
   }
 
   function display(next, hasMore) {
@@ -174,7 +323,7 @@ function createWorkspaceReminders({ request, expired, localDate }) {
       }
       if (day === localDate()) {
         render(page);
-        status.textContent = "";
+        note("");
       } else {
         display([], false);
         delay = 1;
@@ -185,6 +334,7 @@ function createWorkspaceReminders({ request, expired, localDate }) {
       if (failure === 403 || failure === 404) {
         state.enabled = false;
         syncSettings();
+        forgetWorkspace(workspace);
         status.textContent = "Reminders are unavailable for this workspace.";
       } else {
         status.textContent = "Reminders could not refresh. Retrying shortly.";
@@ -199,11 +349,13 @@ function createWorkspaceReminders({ request, expired, localDate }) {
   }
 
   function select(id, currentSession) {
-    if (id === workspace && currentSession === session) return;
+    const nextOwner = id ? ownId() : undefined;
+    if (id === workspace && currentSession === session && nextOwner === owner) return;
     stop();
     workspace = id;
     session = currentSession;
-    state = workspaces.get(id);
+    owner = nextOwner;
+    state = id ? load(id) : undefined;
     settings.open = false;
     syncSettings();
     status.textContent = "";
@@ -217,14 +369,30 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     }
   }
 
+  function applyEnabled() {
+    syncSettings();
+    note(state.enabled ? "Checking for reminders…" : "Reminders off.");
+    if (state.enabled) void poll();
+    else stop();
+  }
+
+  // Restart polling only when the request would change.
+  function applyPreferences(previous) {
+    syncSettings();
+    const current = state.preferences;
+    if (previous.category === current.category && previous.priority === current.priority
+      && previous.lead === current.lead) return;
+    stop();
+    note(state.enabled ? "Checking for reminders…" : "");
+    void poll();
+  }
+
   toggle.addEventListener("click", () => {
     if (!workspace) return;
     ensureState();
     state.enabled = !state.enabled;
-    syncSettings();
-    status.textContent = state.enabled ? "Checking for reminders…" : "Reminders off.";
-    if (state.enabled) void poll();
-    else stop();
+    persist();
+    applyEnabled();
   });
 
   settings.addEventListener("change", () => {
@@ -234,12 +402,31 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     state.preferences = {
       category: category.value, priority: priority.value, lead: lead.value, duration: duration.value,
     };
-    syncSettings();
-    if (previous.category === category.value && previous.priority === priority.value
-      && previous.lead === lead.value) return;
-    stop();
-    status.textContent = state.enabled ? "Checking for reminders…" : "";
-    void poll();
+    persist();
+    applyPreferences(previous);
+  });
+
+  // Copy what another tab saved into this one; return the earlier choices.
+  function adoptStored() {
+    const stored = sanitize(readAll()[workspace]);
+    ensureState();
+    const previous = { enabled: state.enabled, preferences: state.preferences };
+    state.enabled = stored.enabled;
+    state.preferences = stored.preferences;
+    state.dismissed = stored.dismissed;
+    state.snoozed = stored.snoozed;
+    return previous;
+  }
+
+  // The storage event fires in the other tabs of this browser, not the one that wrote.
+  window.addEventListener("storage", event => {
+    if (!owner || !workspace || (event.key !== null && event.key !== PREFIX + owner)) return;
+    const previous = adoptStored();
+    if (previous.enabled !== state.enabled) applyEnabled();
+    else if (state.enabled) {
+      applyPreferences(previous.preferences);
+      if (!popup.hidden) display(shown.filter(item => !suppressed(item.key)), !overflow.hidden);
+    } else syncSettings();
   });
 
   function applyAction(name, key) {
@@ -255,6 +442,8 @@ function createWorkspaceReminders({ request, expired, localDate }) {
       for (const item of affected) state.dismissed.add(item.key);
       status.textContent = `${subject} dismissed.`;
     }
+    persist();
+    note(status.textContent);
     display(key ? shown.filter(item => item.key !== key) : [], !overflow.hidden);
   }
 
@@ -265,7 +454,14 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     if (document.hidden) {
       stop();
       status.textContent = "";
-    } else void poll();
+    } else {
+      // Pick up anything another tab saved while this one was hidden.
+      if (owner && workspace && readAll()[workspace] !== undefined) {
+        adoptStored();
+        syncSettings();
+      }
+      void poll();
+    }
   });
 
   return {
@@ -273,6 +469,19 @@ function createWorkspaceReminders({ request, expired, localDate }) {
     clear() {
       workspaces.clear();
       select(undefined, undefined);
+    },
+    // Sign out and Reset session remove every saved reminder entry in this browser.
+    forget() {
+      try {
+        const store = storage();
+        if (!store) return;
+        for (let index = store.length - 1; index >= 0; index -= 1) {
+          const key = store.key(index);
+          if (key?.startsWith(PREFIX)) store.removeItem(key);
+        }
+      } catch {
+        // Nothing to remove when storage is unavailable.
+      }
     },
   };
 }
