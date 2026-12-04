@@ -881,7 +881,8 @@ function renderItem(item, today) {
   }
   if (item.data.kind === "task") {
     checklist.attach(row, item, describe);
-    addTaskEvidence(row, item.id);
+    // Only tasks with evidence this person may see (0084); a missing flag hides it.
+    if (item.has_evidence === true) addTaskEvidence(row, item.id);
   }
   return row;
 }

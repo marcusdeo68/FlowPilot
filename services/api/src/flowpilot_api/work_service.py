@@ -4,7 +4,7 @@ Only a verified authentication adapter may construct Principal for an API.
 No request is permitted to assert its own issuer/subject or role.
 """
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
@@ -17,6 +17,7 @@ from flowpilot_api.access import (
     EvidenceVisibility,
     Membership,
     Visibility,
+    may_see_evidence,
     require_work_access,
     shared_evidence,
     visible_evidence,
@@ -96,6 +97,9 @@ class StoredWork:
     checklist_done: int = 0
     # A task's repeat rule. The monthly anchor day and series link stay internal.
     repeat: TaskRepeat | None = None
+    # True when the evidence endpoint would show this viewer at least one entry (0084).
+    # Counts only evidence the viewer may see, never someone else's private links.
+    has_evidence: bool = False
 
 
 @dataclass(frozen=True)
@@ -340,6 +344,36 @@ class WorkService:
         )
         return item
 
+    def _with_evidence(
+        self, connection: Connection, member: Membership, items: list[StoredWork]
+    ) -> list[StoredWork]:
+        """Set has_evidence for this viewer with one query per response, not per item."""
+        if not items:
+            return items
+        rows = connection.execute(
+            text("""SELECT DISTINCT e.work_id, e.visibility, s.owner_id
+                FROM evidence_links e JOIN source_items s ON s.workspace_id = e.workspace_id
+                    AND s.id = e.source_id AND s.owner_id = e.source_owner_id
+                WHERE e.workspace_id = :workspace AND e.work_id = ANY(:ids)"""),
+            {"workspace": member.workspace_id, "ids": [item.id for item in items]},
+        ).mappings()
+        visible = {
+            row["work_id"]
+            for row in rows
+            if may_see_evidence(
+                member,
+                member.workspace_id,
+                row["owner_id"],
+                EvidenceVisibility(row["visibility"]),
+            )
+        }
+        return [replace(item, has_evidence=item.id in visible) for item in items]
+
+    def _one_with_evidence(
+        self, connection: Connection, member: Membership, item: StoredWork
+    ) -> StoredWork:
+        return self._with_evidence(connection, member, [item])[0]
+
     def _audit(self, connection, member, item, operation, from_status=None):
         connection.execute(
             text("""
@@ -490,7 +524,9 @@ class WorkService:
     def get_work(self, principal: Principal, workspace_id: UUID, work_id: UUID) -> StoredWork:
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id)
-            return self._work(connection, member, work_id)
+            return self._one_with_evidence(
+                connection, member, self._work(connection, member, work_id)
+            )
 
     def list_work(
         self, principal: Principal, workspace_id: UUID, *, limit: int = 50
@@ -505,7 +541,7 @@ class WorkService:
                 ORDER BY updated_at DESC, id LIMIT :limit"""),
                 {"workspace": workspace_id, "user": member.user_id, "limit": limit},
             ).mappings()
-            return [_stored(row) for row in rows]
+            return self._with_evidence(connection, member, [_stored(row) for row in rows])
 
     def list_work_page(
         self,
@@ -556,7 +592,7 @@ class WorkService:
                 .mappings()
                 .all()
             )
-            items = [_stored(row) for row in rows[:limit]]
+            items = self._with_evidence(connection, member, [_stored(row) for row in rows[:limit]])
             return WorkPage(items, items[-1].id if len(rows) > limit else None)
 
     def list_sorted_work_page(
@@ -634,7 +670,7 @@ class WorkService:
                 .mappings()
                 .all()
             )
-            items = [_stored(row) for row in rows[:limit]]
+            items = self._with_evidence(connection, member, [_stored(row) for row in rows[:limit]])
             next_cursor = None
             if len(rows) > limit:
                 last = items[-1]
@@ -712,7 +748,7 @@ class WorkService:
                 .mappings()
                 .all()
             )
-            items = [_stored(row) for row in rows[:limit]]
+            items = self._with_evidence(connection, member, [_stored(row) for row in rows[:limit]])
             return WorkPage(items, items[-1].id if len(rows) > limit else None)
 
     def list_upcoming_events(
@@ -735,7 +771,8 @@ class WorkService:
                 .mappings()
                 .all()
             )
-            return UpcomingEvents([_stored(row) for row in rows[:limit]], len(rows) > limit)
+            events = self._with_evidence(connection, member, [_stored(row) for row in rows[:limit]])
+            return UpcomingEvents(events, len(rows) > limit)
 
     def list_schedule(
         self,
@@ -776,7 +813,7 @@ class WorkService:
                 .mappings()
                 .all()
             )
-            items = [_stored(row) for row in rows[:limit]]
+            items = self._with_evidence(connection, member, [_stored(row) for row in rows[:limit]])
             return WorkPage(items, items[-1].id if len(rows) > limit else None)
 
     def list_week(
@@ -836,9 +873,15 @@ class WorkService:
                 .mappings()
                 .all()
             )
+            shown = self._with_evidence(
+                connection,
+                member,
+                [_stored(row) for row in tasks[:limit]] + [_stored(row) for row in events[:limit]],
+            )
+            shown_tasks = min(len(tasks), limit)
             return WeekAgenda(
-                [_stored(row) for row in tasks[:limit]],
-                [_stored(row) for row in events[:limit]],
+                shown[:shown_tasks],
+                shown[shown_tasks:],
                 len(tasks) > limit,
                 len(events) > limit,
             )
@@ -953,7 +996,7 @@ class WorkService:
                 and current.priority == priority
                 and current.repeat == repeat
             ):
-                return current
+                return self._one_with_evidence(connection, member, current)
             # A monthly anchor survives edits that keep a monthly rule and the due date
             # (even when the interval changes), so a series that moved from Jan 31 to
             # Feb 28 still returns to the 31st or the month's last day.
@@ -993,7 +1036,7 @@ class WorkService:
             )
             updated = _stored(row)
             self._audit(connection, member, updated, "details_changed")
-            return updated
+            return self._one_with_evidence(connection, member, updated)
 
     def edit_event(
         self,
@@ -1044,7 +1087,7 @@ class WorkService:
                 "time_zone": time_zone,
             }
             if changes == previous:
-                return current
+                return self._one_with_evidence(connection, member, current)
             row = (
                 connection.execute(
                     text("""UPDATE work_items SET title = :title, description = :description,
@@ -1064,7 +1107,7 @@ class WorkService:
             )
             updated = _stored(row)
             self._audit(connection, member, updated, "details_changed")
-            return updated
+            return self._one_with_evidence(connection, member, updated)
 
     def transition(
         self,
@@ -1157,6 +1200,10 @@ class WorkService:
                         insert_next_occurrence(connection, workspace_id, work_id, due)
                     )
                     self._audit(connection, member, successor, "created")
+            if successor is None:
+                (updated,) = self._with_evidence(connection, member, [updated])
+            else:
+                updated, successor = self._with_evidence(connection, member, [updated, successor])
             return TransitionResult(
                 **{item.name: getattr(updated, item.name) for item in fields(StoredWork)},
                 next_occurrence=successor,
@@ -1210,6 +1257,7 @@ class WorkService:
                     {"workspace": workspace_id, "work": work_id},
                 ).scalars()
             )
+            item = self._one_with_evidence(connection, member, item)
             return SharePreview(item, evidence, project_name, checklist)
 
     def share_work(
@@ -1230,7 +1278,7 @@ class WorkService:
             )
             updated = _stored(row)
             self._audit(connection, member, updated, "shared")
-            return updated
+            return self._one_with_evidence(connection, member, updated)
 
     def create_source(self, principal: Principal, workspace_id: UUID, data: ManualSource) -> UUID:
         with self.engine.begin() as connection:
@@ -1347,7 +1395,7 @@ class WorkService:
             )
             updated = _stored(row)
             self._audit(connection, member, updated, "evidence_linked")
-            return updated
+            return self._one_with_evidence(connection, member, updated)
 
     def _evidence_rows(self, connection: Connection, workspace_id: UUID, work_id: UUID):
         return connection.execute(
