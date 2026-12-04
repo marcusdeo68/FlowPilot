@@ -6,14 +6,6 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
-- [0094](implementation/0094-denied-change-focus.md) keeps keyboard focus when
-  a work change is denied (FP-071, found by the #96 audit). `clearDeniedWork`
-  now ends with `focusAfterDenied()`, which focuses **Retry work list** (or
-  **Refresh workspaces** when Today or Schedule is unavailable) only if the
-  focused control was removed or hidden. Browser only; no server change. The
-  0055 note no longer points to a finished Stage 2 item. Builder: 12 new or
-  strengthened Chromium cases (11 fail on `11eadd7`, all pass with the fix).
-  Gaps: a real-device and screen-reader pass (FP-009).
 - [0095](implementation/0095-delete-inbox-sources.md) lets a source's owner
   permanently delete a Private inbox source that no task uses
   (**Delete permanently…** in its details). `POST /sources/{id}/delete` runs
@@ -24,6 +16,15 @@ verification for each revision. Update this file when an item's state changes.
   notes. Builder: 16 PostgreSQL and 9 Chromium tests, five mutation checks, and
   314 related PostgreSQL tests. Gaps: a real-device and screen-reader pass
   (FP-009).
+
+- [0094](implementation/0094-denied-change-focus.md) keeps keyboard focus when
+  a work change is denied (FP-071, found by the #96 audit). `clearDeniedWork`
+  now ends with `focusAfterDenied()`, which focuses **Retry work list** (or
+  **Refresh workspaces** when Today or Schedule is unavailable) only if the
+  focused control was removed or hidden. Browser only; no server change. The
+  0055 note no longer points to a finished Stage 2 item. Builder: 12 new or
+  strengthened Chromium cases (11 fail on `11eadd7`, all pass with the fix).
+  Gaps: a real-device and screen-reader pass (FP-009).
 
 - [0092](implementation/0092-delete-canceled-work.md) lets the creator
   permanently delete a canceled private task or event (**Delete permanently…**
