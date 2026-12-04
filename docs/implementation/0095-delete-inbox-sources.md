@@ -133,8 +133,9 @@ See decision 0046.
   source used by a task, then deleted after its task; a 409 after acceptance in
   another tab; a lost response; a rate-limited retry; a source deleted
   elsewhere (404); a 403 that focuses **Refresh inbox**; the AI wording and a
-  read-only member; a 360 px phone with axe. Removing the 429 branch, the focus hand-off, or the rule that hides the
-  button for a source in use fails its test.
+  read-only member; a 360 px phone with axe. Removing the 429 branch, the focus
+  hand-off, or the rule that hides the button for a source in use fails its
+  test.
 - Builder runs: 314 related PostgreSQL tests (note and work deletion, inbox,
   suggestions, note suggestions, AI suggestions, my data, evidence privacy,
   storage, request and write limits, feedback); all 228 browser tests; the

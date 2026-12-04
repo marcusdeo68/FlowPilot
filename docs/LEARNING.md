@@ -361,6 +361,17 @@ focus a work row's button, then remove the row from the console and inspect
 `document.activeElement`. Do the same after setting `hidden` on a focused
 button. Why does `focusAfterDenied` check `[hidden]` as well as `isConnected`,
 and why must it leave alone focus that a person has moved somewhere else?
+
+## Disabled and inert controls lose focus
+
+Read [0096](implementation/0096-status-change-failure-focus.md). In Chromium
+devtools, focus a row's **Start task** button, then run
+`document.activeElement.disabled = true` and inspect `document.activeElement`
+again. Next, set `inert` on **Retry work list** and call its `focus()`: what
+happens? Explain why `mutate` in `workspace-events.js` asks for focus only after
+`syncControls()` has run, and why `focusLost()` also checks `:disabled` even
+though Chromium already moves focus to the body.
+
 ## Lock order and deadlocks
 
 Read [0095](implementation/0095-delete-inbox-sources.md). In a scratch copy,

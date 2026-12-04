@@ -187,6 +187,7 @@ const events = createWorkspaceEvents({
   },
   reload(message) { void loadWork(false, "", message); },
   offerReload() { retryWork.hidden = false; },
+  focusRetry: focusRetryWork,
   deny(status) {
     clearDeniedWork(status);
     events.showFeedback("You no longer have permission to save this event.");
@@ -693,6 +694,7 @@ async function changeTaskStatus(item, target, row) {
         : "Could not confirm the update. Refresh the work list before trying again.";
     }
     retryWork.hidden = false;
+    focusRetryWork();
   }
 }
 
@@ -760,6 +762,7 @@ async function reopenTask() {
       ? "This task changed. Refresh the work list to see its current status."
       : "Could not confirm the update. Refresh the work list before trying again.";
     retryWork.hidden = false;
+    focusRetryWork();
   }
 }
 
@@ -1357,13 +1360,25 @@ function clearDeniedFocus(status) {
   return true;
 }
 
+// True when the focused control was removed, hidden or disabled, so focus fell
+// to the page or sits on a control nobody can use (0094, 0096).
+function focusLost() {
+  const focused = document.activeElement;
+  return !focused || focused === document.body || !focused.isConnected
+    || Boolean(focused.closest("[hidden]")) || focused.matches(":disabled");
+}
+
 // A denied change clears the list. If that removed or hid the focused control
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
-  const focused = document.activeElement;
-  if (focused && focused !== document.body && focused.isConnected && !focused.closest("[hidden]")) return;
-  (retryWork.hidden ? refreshWorkspaces : retryWork).focus();
+  if (focusLost()) (retryWork.hidden ? refreshWorkspaces : retryWork).focus();
+}
+
+// A conflict or an unconfirmed change keeps the row but disables its buttons
+// until the list reloads; Retry work list is the step the message names (0096).
+function focusRetryWork() {
+  if (focusLost()) retryWork.focus();
 }
 
 function clearDeniedWork(status) {
