@@ -70,7 +70,9 @@ FlowPilot helps a team answer:
 - **Schedule:** important deadlines and events from work items and permitted calendar sources.
 - **Review & Send:** prepared email/message/calendar actions with editable previews and clear approval.
 - **Reminders:** prioritized deadline/item alerts with user-controlled timing,
-  snoozing, dismissal and privacy-preserving notification previews (planned).
+  snoozing and dismissal inside the open workspace, remembered in the browser
+  (implemented, 0026–0089); privacy-preserving browser/OS notification previews
+  (planned).
 - **Connections & Settings:** connected accounts, requested scopes, data retention, visibility, notification preferences, and revocation.
 
 This should feel like a focused productivity workspace. A conversational assistant may help people search or explain changes later, but the core UI should work without prompting a model for every action.

@@ -192,7 +192,7 @@ const events = createWorkspaceEvents({
   syncControls: syncWorkControls,
 });
 
-const reminders = createWorkspaceReminders({ request, expired, localDate });
+const reminders = createWorkspaceReminders({ request, expired, localDate, ownId: () => ownId });
 
 const week = createWorkspaceWeek({
   request,
@@ -1510,6 +1510,8 @@ async function start() {
 
 async function endSession() {
   const token = session?.csrf_token;
+  // Signing out forgets saved reminder choices; an expired session keeps them (0089).
+  reminders.forget();
   clearSession();
   const version = sessionVersion;
   sessionStatus.textContent = token ? "Signing out…" : "Clearing your session…";

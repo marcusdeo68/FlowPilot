@@ -431,6 +431,9 @@ YYYY-MM-DD format. Unfinished tasks must match that date. Scheduled events must
 start after the database statement time and within the selected event window.
 The optional `category` is `tasks`, `events`, or `both` (default).
 The optional integer `event_lead_minutes` ranges from 5 to 60 and defaults to 15.
+The optional `task_priority` is `all` (default) or `high`; `high` returns only
+High-priority due tasks and does not affect events
+([increment 0052](implementation/0052-priority-reminders.md)).
 An excluded category returns an empty list and does not contribute to `has_more`.
 Each list returns up to five authorized items with their ID, title, and relevant
 date or start instant. The server filters by active membership and visibility

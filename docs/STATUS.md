@@ -6,6 +6,17 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0089](implementation/0089-persistent-reminder-choices.md) remembers
+  reminder on/off, settings, snoozes and dismissals per user and workspace in
+  this browser (`localStorage`: IDs, opaque keys, allowed values and times, no
+  titles or tokens). Reloads and new tabs keep them, open tabs stay in step, and
+  Sign out removes them. Stored data is validated as untrusted and can only
+  hide server-authorized reminders. No API or schema change. No browser/OS
+  notifications or closed-app delivery (decision 0042). Builder: 10 new Chromium
+  cases (all fail on the earlier code); 16 reminder tests and 26 layout, axe,
+  smoke and preview tests passed. Gaps: a real-device Safari storage-eviction
+  check and a manual screen-reader pass (FP-009).
+
 - [0088](implementation/0088-first-run-name-focus.md) fixes FP-065's name
   variant. The first-run default **My workspace** is no longer written into a
   name box that already has focus, so typing during a slow first load is never

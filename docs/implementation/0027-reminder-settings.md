@@ -24,3 +24,6 @@ PostgreSQL verifies allowed categories, event windows, invalid options, and
 authorization. Chromium exercises opt-in, workspace scoping, configured
 snooze, reload behavior, and late responses after category changes. See
 [STATUS](../STATUS.md) for verification.
+
+Later: [0089](0089-persistent-reminder-choices.md) saves the on/off state,
+settings, snoozes and dismissals in this browser across reloads and tabs.
