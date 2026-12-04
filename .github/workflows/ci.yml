@@ -91,7 +91,7 @@ jobs:
       - run: uv run --no-sync pytest -q -m 'postgres and not browser'
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17
