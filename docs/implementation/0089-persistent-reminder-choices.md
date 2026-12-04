@@ -64,7 +64,10 @@ Titles, the sign-in subject, and tokens are never stored.
   before polling.
 - **Forgetting.** `endSession()` calls `reminders.forget()` before clearing the
   page, which removes every `flowpilot.reminders.` key. A 403 or 404 from the
-  reminders request removes that workspace's entry.
+  reminders request removes that workspace's entry. When another tab signs out,
+  this tab sees the entry removed, turns its reminders off, and stops saving for
+  that session, so a stale page cannot write the entry back. If focus was on a
+  reminder button that disappears, it moves to **In-app reminders**.
 
 The server still decides which reminders exist. Saved state can only **hide**
 reminders that the server has already authorized for this viewer.
@@ -96,6 +99,8 @@ reminders that the server has already authorized for this viewer.
 - Two tabs share dismissals and snoozes without a request, and share the on/off
   state and settings changes.
 - An expired session keeps the saved choices; Sign out removes them.
+- Signing out in another tab turns this tab's reminders off, moves focus to the
+  toggle, and stops this page from writing the entry back.
 - Malformed, hostile, oversized and over-full entries fall back to safe
   defaults with no page error, and a far-future snooze is clamped to 30 minutes.
 - When the browser refuses to save, reminders still work and the status says
@@ -105,7 +110,7 @@ reminders that the server has already authorized for this viewer.
 that a reload reset everything. It now asserts that the reload keeps the
 choices, which is the intended change.
 
-Builder runs: all 9 new cases pass with the change, and all 9 fail on the earlier code. The 16 reminder tests, plus the layout, dark-mode, phone, accessibility, Firefox/WebKit smoke and preview suites (26 tests), passed.
+Builder runs: all 10 new cases pass with the change and fail on the earlier code. The other-tab case also fails if either its focus hand-off or its stop-saving rule is removed. The 16 reminder tests, plus the layout, dark-mode, phone, accessibility, Firefox/WebKit smoke and preview suites (26 tests), passed.
 
 ## Limitations
 

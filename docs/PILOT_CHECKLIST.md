@@ -156,7 +156,9 @@ secrets or personal details here.
 >
 > **In your browser.** Whether reminders are on, your reminder settings, and
 > which reminders you snoozed or dismissed are kept in your browser, not on
-> FlowPilot's server, without any titles. Sign out removes them.
+> FlowPilot's server, without any titles. Sign out removes them. Reminders
+> show only while FlowPilot is open on your screen; FlowPilot sends no phone or
+> desktop notifications.
 >
 > **Optional AI suggestions.** If I turn this on, **Private inbox** offers
 > "Suggest tasks from text". Nothing is sent unless you turn it on and then

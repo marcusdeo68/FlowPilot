@@ -33,6 +33,9 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   let state;
   let owner;
   let saving = true;
+  // The session whose saved entry was removed by Sign out in another tab. This page
+  // keeps working in memory but must not write the entry back.
+  let detached;
   let generation = 0;
   let timer;
   let expiryTimer;
@@ -41,6 +44,8 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
 
   function clearPopup() {
     clearTimeout(expiryTimer);
+    // Don't strand keyboard focus on a removed reminder button.
+    if (popup.contains(document.activeElement)) toggle.focus();
     popup.hidden = true;
     list.replaceChildren();
     overflow.hidden = true;
@@ -133,7 +138,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
         snoozed.set(key, Math.min(until, now + MAX_SNOOZE));
       }
     }
-    const touched = Number.isFinite(data.touched) ? data.touched : 0;
+    const touched = Number.isFinite(data.touched) ? Math.min(data.touched, now) : 0;
     return { enabled: data.enabled === true, preferences, dismissed, snoozed, touched };
   }
 
@@ -168,7 +173,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   }
 
   function persist() {
-    if (!owner || !workspace || !state) return;
+    if (!owner || !workspace || !state || (detached && detached === session)) return;
     const now = Date.now();
     const entries = {};
     for (const [id, entry] of Object.entries(readAll())) {
@@ -208,7 +213,9 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   }
 
   function note(message) {
-    status.textContent = saving ? message : [message, UNSAVED].filter(Boolean).join(" ");
+    const text = saving ? message : [message, UNSAVED].filter(Boolean).join(" ");
+    // Rewriting the same status would make screen readers announce it on every poll.
+    if (status.textContent !== text) status.textContent = text;
   }
 
   function display(next, hasMore) {
@@ -421,6 +428,8 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   // The storage event fires in the other tabs of this browser, not the one that wrote.
   window.addEventListener("storage", event => {
     if (!owner || !workspace || (event.key !== null && event.key !== PREFIX + owner)) return;
+    // Sign out in another tab removed the entry: stop saving from this page.
+    if (event.key === null || event.newValue === null) detached = session;
     const previous = adoptStored();
     if (previous.enabled !== state.enabled) applyEnabled();
     else if (state.enabled) {

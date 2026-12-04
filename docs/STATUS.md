@@ -12,7 +12,7 @@ verification for each revision. Update this file when an item's state changes.
   titles or tokens). Reloads and new tabs keep them, open tabs stay in step, and
   Sign out removes them. Stored data is validated as untrusted and can only
   hide server-authorized reminders. No API or schema change. No browser/OS
-  notifications or closed-app delivery (decision 0042). Builder: 9 new Chromium
+  notifications or closed-app delivery (decision 0042). Builder: 10 new Chromium
   cases (all fail on the earlier code); 16 reminder tests and 26 layout, axe,
   smoke and preview tests passed. Gaps: a real-device Safari storage-eviction
   check and a manual screen-reader pass (FP-009).

@@ -340,3 +340,39 @@ def test_reminders_work_when_browser_storage_fails(login_browser):
     expect(c["popup"].get_by_text("Sweep the porch", exact=True)).to_be_visible()
     expect(status).to_contain_text(UNSAVED)
     assert errors == []
+
+
+def test_other_tab_sign_out_stops_saving_and_keeps_focus(login_browser):
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, _, _ = login_browser
+    workspace = start(page, context, origin, provider, "Other tab sign out")
+    day = page.evaluate("() => localDate()")
+    lb.seed_browser_work(page, workspace, ["Check the mail"], due_date=day)
+    other = context.new_page()
+    utc_page(context, other)
+    other.goto(origin + "/api/v2/workspace")
+    lb.wait_for_workspace_list(other)
+    other.get_by_label("Workspace", exact=True).select_option(workspace)
+    first = controls(page)
+    with page.expect_response(is_poll):
+        first["toggle"].click()
+    dismiss = first["popup"].get_by_role("button", name="Dismiss Check the mail")
+    dismiss.focus()
+    expect(dismiss).to_be_focused()
+
+    # Sign out in the other tab: this tab hides its reminders and keeps focus usable.
+    with other.expect_response(
+        lambda r: r.url == origin + "/api/v2/session" and r.request.method == "DELETE"
+    ):
+        other.get_by_role("button", name="Sign out", exact=True).click()
+    expect(first["toggle"]).to_have_attribute("aria-pressed", "false")
+    expect(first["popup"]).to_be_hidden()
+    expect(first["toggle"]).to_be_focused()
+    assert saved(page) == {}
+
+    # This stale page must not write the removed entry back.
+    first["toggle"].click()
+    expect(page.get_by_text("Your session is unavailable.", exact=False)).to_be_visible()
+    assert saved(page) == {}
+    other.close()
