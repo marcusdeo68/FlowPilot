@@ -47,6 +47,12 @@ choose **Delete permanently…** on it in **Work items**. This also deletes its
 checklist and history, and cannot be undone. Sources stay in **Private inbox**.
 Shared items cannot be deleted.
 
+To get rid of something pasted into **Private inbox** by mistake, open it and
+choose **Delete permanently…**. Its task suggestion goes too, and this cannot be
+undone. A source that a task uses as evidence cannot be deleted until that task
+is canceled and deleted. Each AI suggestion keeps its own copy of the pasted
+text, so delete each one you want gone.
+
 To see your week at a glance, choose **Schedule** in **Work view**, then
 **Week**. Each day lists its events (in your time zone) and the unfinished
 tasks due that day; use **Previous week** and **Next week** to move, and choose

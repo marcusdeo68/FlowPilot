@@ -44,6 +44,8 @@ function createWorkspaceInbox({
   const openSavedTask = document.querySelector("#open-saved-task");
   const returnToWork = document.querySelector("#return-to-work");
   const closeDetailButton = document.querySelector("#close-source-detail");
+  const deleteSource = document.querySelector("#delete-source");
+  const deleteHint = document.querySelector("#source-delete-hint");
   const proposalFeedback = document.querySelector("#proposal-feedback");
   const statusLabels = {
     pending_review: "Pending review",
@@ -57,6 +59,8 @@ function createWorkspaceInbox({
   let opened;
   let saving = false;
   let sourceNeedsRefresh = false;
+  // The open delete confirmation (0095): { group, selection }.
+  let confirming;
 
   function setSaving(value) {
     saving = value;
@@ -113,12 +117,121 @@ function createWorkspaceInbox({
     save.disabled = saving || stale || invalidDate || !dirty;
     accept.disabled = dismiss.disabled = saving || stale || invalidDate || dirty;
     suggest.disabled = reloadSource.disabled = openSavedTask.disabled = returnToWork.disabled = saving;
+    // Only a loaded source that no task uses can be deleted; the server re-checks (0095).
+    const inUse = opened?.proposal?.state === "accepted" && Boolean(opened.proposal.work_id);
+    const loaded = Boolean(context?.canWrite && opened?.loaded && !stale);
+    deleteSource.hidden = !loaded || inUse || Boolean(confirming);
+    deleteHint.hidden = !loaded || !inUse;
+    deleteSource.disabled = saving;
+    if (confirming) {
+      // An open confirmation waits for an answer before anything else changes.
+      for (const button of list.querySelectorAll("button")) button.disabled = true;
+      more.disabled = refresh.disabled = addSource.disabled = closeDetailButton.disabled = true;
+      save.disabled = accept.disabled = dismiss.disabled = true;
+      suggest.disabled = reloadSource.disabled = openSavedTask.disabled = returnToWork.disabled = true;
+      title.readOnly = dueDate.readOnly = true;
+      for (const button of confirming.group.querySelectorAll("button")) button.disabled = saving;
+    }
     if (stale) hint.textContent = "";
     else if (invalidDate) hint.textContent = "Enter a complete due date.";
     else hint.textContent = dirty ? "Save your changes before reviewing this suggestion." : "";
   }
 
+  function closeConfirm(restoreFocus) {
+    if (!confirming) return;
+    const hadFocus = confirming.group.contains(document.activeElement);
+    confirming.group.remove();
+    confirming = undefined;
+    syncControls();
+    if (restoreFocus && !deleteSource.hidden) deleteSource.focus();
+    // A reload (for example AI suggestions arriving) closed it: keep focus on the page.
+    else if (hadFocus) refresh.focus();
+  }
+
+  function confirmDelete() {
+    const selection = opened;
+    if (!context?.canWrite || !selection?.loaded || selection.needsReload || saving || confirming) return;
+    const group = document.createElement("div");
+    group.className = "actions";
+    group.setAttribute("role", "group");
+    const prompt = document.createElement("p");
+    prompt.id = "source-delete-prompt";
+    let text = "Delete this source permanently? This cannot be undone.";
+    if (selection.proposal) text += " Its task suggestion is deleted too.";
+    if (previewFields.reference.textContent.startsWith("ai-suggestion:")) {
+      text += " Other suggestions from the same text keep their own copy.";
+    }
+    prompt.textContent = text;
+    group.setAttribute("aria-labelledby", prompt.id);
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.textContent = "Delete source";
+    confirm.setAttribute("aria-describedby", prompt.id);
+    confirm.addEventListener("click", () => void removeSource(selection, confirm));
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.textContent = "Keep source";
+    keep.addEventListener("click", () => closeConfirm(true));
+    group.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !saving) closeConfirm(true);
+    });
+    group.append(prompt, confirm, keep);
+    deleteSource.closest(".actions").after(group);
+    confirming = { group, selection };
+    syncControls();
+    keep.focus();
+  }
+
+  async function removeSource(selection, confirm) {
+    const active = context;
+    if (!active?.canWrite || opened !== selection || confirming?.selection !== selection || saving) return;
+    setSaving(true);
+    syncControls();
+    proposalFeedback.textContent = "Deleting source…";
+    let focusAfter;
+    try {
+      await request(active.base + "/sources/" + encodeURIComponent(selection.source.entry.id) + "/delete", {
+        method: "POST",
+        headers: { "X-CSRF-Token": active.csrf },
+      });
+      if (context !== active || opened !== selection) return;
+      closeConfirm(false);
+      setSaving(false);
+      void loadInbox(false, "Source deleted.");
+      focusAfter = refresh;
+    } catch (status) {
+      if (context !== active || opened !== selection || expired(status)) return;
+      if (status === 403) {
+        // showForbidden replaces the context, so the finally block below skips; focus here.
+        showForbidden(active);
+        refresh.focus();
+      } else if (status === 404) {
+        forgetSource(selection.source);
+        focusAfter = refresh;
+      } else if (status === 429) {
+        // Nothing changed; keep the confirmation open to try again.
+        proposalFeedback.textContent = "Not deleted yet. Wait a moment, then try again.";
+        focusAfter = confirm;
+      } else {
+        closeConfirm(false);
+        selection.needsReload = true;
+        reloadSource.hidden = false;
+        proposalFeedback.textContent = status === 409
+          ? "This source is now task evidence or its suggestion changed. Reload the source details."
+          : "Could not confirm the deletion. Reload the source details to check.";
+        focusAfter = reloadSource;
+      }
+    } finally {
+      if (context === active) {
+        setSaving(false);
+        syncControls();
+        focusAfter?.focus();
+      }
+    }
+  }
+
   function closeDetail() {
+    closeConfirm(false);
     opened = undefined;
     detail.hidden = preview.hidden = proposalForm.hidden = true;
     suggest.hidden = reloadSource.hidden = openSavedTask.hidden = returnToWork.hidden = true;
@@ -223,6 +336,7 @@ function createWorkspaceInbox({
   function renderProposal(selection, proposal) {
     selection.proposal = proposal;
     selection.needsReload = false;
+    selection.loaded = true;
     reloadSource.hidden = true;
     proposalForm.hidden = !proposal;
     suggest.hidden = Boolean(proposal) || !context.canWrite;
@@ -404,6 +518,7 @@ function createWorkspaceInbox({
   dismiss.addEventListener("click", () => changeProposal("dismiss"));
   suggest.addEventListener("click", () => changeProposal("suggest"));
   reloadSource.addEventListener("click", () => opened && openSource(opened.source));
+  deleteSource.addEventListener("click", confirmDelete);
   closeDetailButton.addEventListener("click", () => {
     const button = opened?.source.button;
     closeDetail();

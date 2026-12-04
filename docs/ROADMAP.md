@@ -64,6 +64,7 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Create, edit, archive, and restore native private sticky notes (0024).
 - [x] Permanently delete an archived note; Private inbox copies stay, detached (0091).
 - [x] Permanently delete a canceled private task or event; sources and the suggestion stay (0092).
+- [x] Permanently delete a Private inbox source no task uses; its suggestion goes too (0095).
 - [x] Review a private note as a task suggestion in the private inbox (0055).
 - [x] Browse, create, reschedule, and cancel manual workspace events (0025).
 - [x] Opt-in reminders for due-today tasks and imminent events in an open workspace tab (0026).
