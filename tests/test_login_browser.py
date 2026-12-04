@@ -373,15 +373,32 @@ def test_cross_site_callback_cannot_replace_session_hidden_by_strict_cookie(logi
     assert fetch(incumbent, "/api/v2/session")["status"] == 200
 
 
-def open_workspace(page, origin, provider):
+def wait_for_workspace_list(page):
+    """Wait until a workspace list load has finished and none is in flight (FP-065).
+
+    The static heading appears before the list loads. Refresh workspaces is shown only
+    once a load finishes and is disabled while another load or a create is running.
+    """
+    from playwright.sync_api import expect
+
+    refresh = page.get_by_role("button", name="Refresh workspaces", exact=True)
+    # A cold first load on a busy host can be slow; allow 30 s, longer than the page default.
+    expect(refresh).to_be_visible(timeout=30_000)
+    expect(refresh).to_be_enabled(timeout=30_000)
+
+
+def open_workspace(page, origin, provider, *, settled=True):
     go_to_provider(page, provider)
     page.get_by_role("link", name="Return to FlowPilot").click()
     page.get_by_role("button", name="Continue sign-in").click()
     page.wait_for_url(origin + "/api/v2/workspace")
     page.get_by_role("heading", name="Workspaces", exact=True).wait_for()
+    if settled:
+        wait_for_workspace_list(page)
 
 
 def create_workspace_in_browser(page, origin, name):
+    wait_for_workspace_list(page)
     page.get_by_role("textbox", name="Workspace name").fill(name)
     with page.expect_response(
         lambda response: (
@@ -390,7 +407,10 @@ def create_workspace_in_browser(page, origin, name):
     ) as creation:
         page.get_by_role("button", name="Create workspace").click()
     assert creation.value.status == 201
-    return creation.value.json()["id"]
+    created = creation.value.json()["id"]
+    # The page resets the form and reloads the list after the response arrives.
+    wait_for_workspace_list(page)
+    return created
 
 
 def seed_browser_work(page, workspace_id, titles, *, due_date=None, priority=None):
@@ -3340,7 +3360,12 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
             origin + "/api/v2/workspaces?limit=100", lambda route: route.fulfill(json=[]), times=1
         )
         with recipient.expect_response(origin + f"/api/v2/workspaces/{workspace_id}") as selected:
-            incoming.get_by_role("button", name="Accept invitation", exact=True).click()
+            # Report a failed decision directly instead of as a 30 s timeout (FP-065).
+            with recipient.expect_response(
+                lambda r: r.url.endswith("/decision") and r.request.method == "POST"
+            ) as decision:
+                incoming.get_by_role("button", name="Accept invitation", exact=True).click()
+            assert decision.value.status == 200, (decision.value.status, decision.value.text())
         assert selected.value.status == 200
         expect(recipient.get_by_text("Invitation accepted.", exact=True)).to_be_visible()
         expect(selection).to_have_value(workspace_id)
@@ -4041,7 +4066,7 @@ def test_single_workspace_is_selected_on_load(login_browser):
     expect(page.locator("#first-run")).to_be_hidden()
 
 
-@pytest.mark.parametrize("case", ["failure", "typing", "read-only"])
+@pytest.mark.parametrize("case", ["failure", "typing", "focused", "read-only"])
 def test_first_run_prefill_respects_failures_typing_and_read_only(login_browser, case):
     from playwright.sync_api import Route, expect
 
@@ -4070,19 +4095,30 @@ def test_first_run_prefill_respects_failures_typing_and_read_only(login_browser,
             held.append(route)
 
     page.route(origin + "/api/v2/workspaces?limit=100", hold)
-    open_workspace(page, origin, provider)
+    open_workspace(page, origin, provider, settled=case == "failure")
     if case == "failure":
         expect(page.get_by_text("Could not load workspaces.")).to_be_visible()
         expect(page.locator("#first-run")).to_be_hidden()
         expect(name).to_have_value("")
         return
-    name.fill("Trip planning")
+    if case == "typing":
+        name.fill("Trip planning")
+        # Leave the box, so only the "already typed" rule protects the text.
+        name.blur()
     deadline = time.monotonic() + 10
     while not held:
         assert time.monotonic() < deadline, "Workspace list request was never made"
         page.wait_for_timeout(50)
+    if case == "focused":
+        # Someone taps the empty box before the list arrives (FP-065): the default must
+        # not land in front of what they type.
+        name.focus()
     held[0].fulfill(status=200, content_type="application/json", body="[]")
     expect(page.locator("#first-run")).to_be_visible()
+    if case == "focused":
+        expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_visible()
+        expect(name).to_have_value("")
+        page.keyboard.type("Trip planning")
     expect(name).to_have_value("Trip planning")
 
 

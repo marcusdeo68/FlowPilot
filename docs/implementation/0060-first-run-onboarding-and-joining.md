@@ -10,7 +10,10 @@ clicks, and join a shared workspace without hunting for their user ID.
   The Continue button is focused, so Enter works.
 - **First-run welcome.** With no workspaces and a write-enabled session, a
   welcome message explains that the first workspace is private. The name field
-  is prefilled with **My workspace**, so one click creates it.
+  is prefilled with **My workspace**, so one click creates it. Since
+  [0088](0088-first-run-name-focus.md), the box is left empty if it already
+  has focus when the list arrives, so the default never lands in front of
+  typing.
 - **One workspace.** A single workspace is selected automatically on every
   load. This already worked and now has a regression test.
 - **Copy user ID.** The Invitations panel has a **Copy user ID** button with
