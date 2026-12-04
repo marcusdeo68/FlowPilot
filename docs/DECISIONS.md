@@ -2,10 +2,12 @@
 
 ## 0039 - The workspace page shows work before account setup; polish moves controls but never renames or collapses them
 
-The Invitations card follows the active view instead of preceding it. When a
-successful load finds no workspace, the view tabs and panels are hidden so a
-new person sees only the welcome text, Create workspace and Invitations. The
-flag changes only on a successful load, so refreshes do not flicker. Work
+The Invitations card follows the active view instead of preceding it. Until a
+workspace list arrives with at least one workspace, and again after a load that
+finds none or fails, the view tabs and panels are hidden, so a new person sees
+only the welcome text, Create workspace and Invitations. The flag changes only
+when a load finishes, never while one is in flight, so refreshes do not
+flicker. Invitations belong to the person, so a workspace reload keeps them. Work
 filters share a responsive CSS grid, and Create project follows the work list.
 Layout polish keeps every element ID, label and accessible name, and does not
 fold controls into `<details>`. People and the browser suite find controls by

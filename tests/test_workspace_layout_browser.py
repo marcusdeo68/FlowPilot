@@ -193,35 +193,47 @@ def test_views_stay_hidden_while_the_first_list_loads(login_browser):
     expect(views(page)).to_be_hidden()
 
 
-def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser):
+@pytest.mark.parametrize("registered", [True, False], ids=["registered", "unregistered"])
+def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser, registered):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
-    page.get_by_role("button", name="Register profile", exact=True).click()
+    register = page.get_by_role("button", name="Register profile", exact=True)
     copy = page.get_by_role("button", name="Copy user ID", exact=True)
-    expect(copy).to_be_visible()
+    if registered:
+        register.click()
+        expect(copy).to_be_visible()
+        control, absent, control_id = copy, register, "#copy-user-id"
+    else:
+        expect(register).to_be_visible()
+        control, absent, control_id = register, copy, "#register-profile"
     expect(page.locator("#first-run")).to_be_visible()
-    held = hold_next_list(page, origin)
-    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
-    route = wait_for(page, held)
-    # The welcome stays while the list reloads.
+
+    def refresh_and_fail(control, absent, control_id):
+        held = hold_next_list(page, origin)
+        page.get_by_role("button", name="Refresh workspaces", exact=True).click()
+        route = wait_for(page, held)
+        # While the list reloads, the setup and invitation controls stay on screen.
+        # The section is inert meanwhile (no invitation changes during a reload), which
+        # removes it from the accessibility tree, so check the element by ID.
+        expect(page.locator("#workspace-status")).to_have_text("Loading workspaces…")
+        expect(page.locator("#invitations-panel")).to_have_js_property("inert", True)
+        expect(page.locator(control_id)).to_be_visible()
+        route.fulfill(status=503, json={"detail": "Unavailable"})
+        expect(page.locator("#workspace-status")).to_have_text("Could not load workspaces.")
+        expect(control).to_be_visible()
+        expect(absent).to_be_hidden()
+        expect(views(page)).to_be_hidden()
+
+    refresh_and_fail(control, absent, control_id)
     expect(page.locator("#first-run")).to_be_visible()
-    route.fulfill(status=503, json={"detail": "Unavailable"})
-    expect(page.locator("#workspace-status")).to_have_text("Could not load workspaces.")
-    expect(page.locator("#first-run")).to_be_visible()
-    expect(copy).to_be_visible()
-    expect(views(page)).to_be_hidden()
 
     # A workspace whose refresh fails also hides the views (its select is empty).
+    # Creating a workspace registers the profile, so Copy user ID is the control now.
     lb.create_workspace_in_browser(page, origin, "Refresh workspace")
     expect(views(page)).to_be_visible()
-    held = hold_next_list(page, origin)
-    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
-    wait_for(page, held).fulfill(status=503, json={"detail": "Unavailable"})
-    expect(page.locator("#workspace-status")).to_have_text("Could not load workspaces.")
-    expect(views(page)).to_be_hidden()
-    expect(copy).to_be_visible()
+    refresh_and_fail(copy, register, "#copy-user-id")
 
 
 def test_deleting_the_last_workspace_reports_a_failed_reload(login_browser):

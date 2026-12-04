@@ -33,10 +33,15 @@ verification for each revision. Update this file when an item's state changes.
   - No ID, label, API or migration changed (decision 0039).
   - Deferred: View source evidence on manual tasks (new FP-066), and hiding
     View blocked tasks when nothing is blocked (planned).
-  - New `tests/test_workspace_layout_browser.py` (7 cases). Builder: the new
-    file plus the 10 affected browser suites and the preview passed 137/137;
-    ruff, format, pyright 1.1.407 and `node --check` are clean. Audit and CI
-    pending.
+  - New `tests/test_workspace_layout_browser.py` (12 cases). Two Codex audits
+    found transition bugs: a flash before the first list, a failed reload
+    hiding the setup and invitation controls, a masked reload error after the
+    final delete or leave, and a stale view after losing the last workspace.
+    All are fixed, each with a route-controlled regression that fails on the
+    earlier code. Builder: the new file plus the 10 affected browser suites,
+    the 0075 smoke and the preview passed (142 at `e436730`; reruns after the
+    final fix are recorded in the PR). Ruff, format, pyright 1.1.407 and
+    `node --check` are clean.
 
 - [0081](implementation/0081-mobile-sign-in-targets.md) gives FlowPilot's
   sign-in, callback and provider-return form buttons 44 px tap targets. The

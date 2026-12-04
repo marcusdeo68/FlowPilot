@@ -1348,7 +1348,8 @@ async function loadWorkspaces(created, preferredId) {
   notes.clear();
   access.clear();
   data.clear();
-  invitations.clear();
+  // Invitations belong to the person, not the workspace: keep the user ID, Copy and
+  // Register controls through a reload (the panel is inert while busy). Sign-out clears them.
   clearTodayLists();
   clearScheduleDeadlines();
   week.clear();
@@ -1414,10 +1415,9 @@ async function loadWorkspaces(created, preferredId) {
   } catch (status) {
     if (version !== sessionVersion || expired(status)) return;
     workspaceStatus.textContent = "Could not load workspaces.";
-    // The select is empty now: hide the views and restore the invitation controls.
+    // The select is empty now: hide the views. Invitations keep their last state.
     noWorkspaces = true;
     syncWorkspaceNavigation();
-    invitations.show(ownId, session.can_write);
     return false;
   } finally {
     if (version === sessionVersion) {

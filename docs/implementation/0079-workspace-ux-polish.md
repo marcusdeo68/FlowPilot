@@ -56,8 +56,11 @@ flag starts true at sign-in (`clearSession()`), so the views stay hidden until
 the first list arrives instead of flashing disabled. It changes only when a
 load finishes, never while one is in flight, so a refresh does not make the
 tabs blink. A load that fails leaves the select empty, so it also sets the
-flag, keeps the welcome text, and restores the Invitations controls next to
-"Could not load workspaces." When a load finds no workspace, the remembered
+flag and keeps the welcome text next to "Could not load workspaces."
+Invitations belong to the person, not the workspace, so a reload no longer
+clears them: the user ID, Copy user ID and Register profile stay on screen
+(inert while the list loads) and keep their state if the load fails.
+Sign-out still clears them. When a load finds no workspace, the remembered
 view resets to Work items, so the next first workspace never reopens an old
 Notes or Your data view. `loadWorkspaces()` reports whether it succeeded, and
 after a final delete or leave a failed reload is shown next to the
