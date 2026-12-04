@@ -160,3 +160,119 @@ def test_reminder_toggle_shows_its_state(login_browser, scheme):
     )
     on = colors()
     assert on["toggle"] == on["pressed"] != on["surface"]
+
+
+def hold_next_list(page, origin):
+    held = []
+    page.route(origin + "/api/v2/workspaces?limit=100", lambda route: held.append(route), times=1)
+    return held
+
+
+def wait_for(page, held):
+    for _ in range(200):
+        if held:
+            return held[0]
+        page.wait_for_timeout(50)
+    raise AssertionError("the workspace list request was not sent")
+
+
+def test_views_stay_hidden_while_the_first_list_loads(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    held = hold_next_list(page, origin)
+    lb.go_to_provider(page, provider)
+    page.get_by_role("link", name="Return to FlowPilot").click()
+    page.get_by_role("button", name="Continue sign-in").click()
+    route = wait_for(page, held)
+    expect(page.locator("#workspace-status")).to_have_text("Loading workspaces…")
+    expect(views(page)).to_be_hidden()
+    expect(page.locator("#work-panel")).to_be_hidden()
+    route.continue_()
+    expect(page.locator("#first-run")).to_be_visible()
+    expect(views(page)).to_be_hidden()
+
+
+def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    page.get_by_role("button", name="Register profile", exact=True).click()
+    copy = page.get_by_role("button", name="Copy user ID", exact=True)
+    expect(copy).to_be_visible()
+    expect(page.locator("#first-run")).to_be_visible()
+    held = hold_next_list(page, origin)
+    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
+    route = wait_for(page, held)
+    # The welcome stays while the list reloads.
+    expect(page.locator("#first-run")).to_be_visible()
+    route.fulfill(status=503, json={"detail": "Unavailable"})
+    expect(page.locator("#workspace-status")).to_have_text("Could not load workspaces.")
+    expect(page.locator("#first-run")).to_be_visible()
+    expect(copy).to_be_visible()
+    expect(views(page)).to_be_hidden()
+
+    # A workspace whose refresh fails also hides the views (its select is empty).
+    lb.create_workspace_in_browser(page, origin, "Refresh workspace")
+    expect(views(page)).to_be_visible()
+    held = hold_next_list(page, origin)
+    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
+    wait_for(page, held).fulfill(status=503, json={"detail": "Unavailable"})
+    expect(page.locator("#workspace-status")).to_have_text("Could not load workspaces.")
+    expect(views(page)).to_be_hidden()
+    expect(copy).to_be_visible()
+
+
+def test_deleting_the_last_workspace_reports_a_failed_reload(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    lb.create_workspace_in_browser(page, origin, "Last workspace")
+    page.get_by_role("button", name="Your data", exact=True).click()
+    page.get_by_label("Type Last workspace to confirm").fill("Last workspace")
+    held = hold_next_list(page, origin)
+    page.get_by_role("button", name="Delete workspace permanently").click()
+    wait_for(page, held).fulfill(status=503, json={"detail": "Unavailable"})
+    expect(page.locator("#workspace-status")).to_have_text(
+        "The workspace was deleted. Could not load workspaces."
+    )
+    expect(views(page)).to_be_hidden()
+    expect(page.locator("#data-panel")).to_be_hidden()
+
+
+def test_a_first_workspace_after_losing_access_opens_on_work_items(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Gone workspace")
+    page.get_by_role("button", name="Notes", exact=True).click()
+    expect(page.locator("#notes-panel")).to_be_visible()
+    # Elsewhere (another tab), the workspace is deleted.
+    summary = lb.fetch(page, f"/api/v2/workspaces/{workspace}/my-data")
+    assert summary["status"] == 200
+    csrf = json.loads(lb.fetch(page, "/api/v2/session")["text"])["csrf_token"]
+    deleted = lb.fetch(
+        page,
+        f"/api/v2/workspaces/{workspace}/delete",
+        method="POST",
+        headers={"Content-Type": "application/json", "X-CSRF-Token": csrf},
+        body=json.dumps(
+            {
+                "expected_version": json.loads(summary["text"])["membership_version"],
+                "confirm_name": "Gone workspace",
+            }
+        ),
+    )
+    assert deleted["status"] == 204
+    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
+    expect(page.locator("#first-run")).to_be_visible()
+    expect(views(page)).to_be_hidden()
+    lb.create_workspace_in_browser(page, origin, "Fresh workspace")
+    expect(page.get_by_role("button", name="Work items", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator("#work-panel")).to_be_visible()
+    expect(page.locator("#notes-panel")).to_be_hidden()

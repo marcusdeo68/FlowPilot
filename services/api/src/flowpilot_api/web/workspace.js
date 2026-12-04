@@ -138,8 +138,9 @@ let accessSaving = false;
 let invitationSaving = false;
 let dataSaving = false;
 let workspaceSelectionBusy = false;
-// True only after a successful load finds no workspace: show only the setup (0079).
-let noWorkspaces = false;
+// True until a load lists a workspace, and again after a load lists none or fails
+// (the select is then empty): the views stay hidden and only the setup shows (0079).
+let noWorkspaces = true;
 let projects = [];
 let projectsWorkspace = "";
 let projectVersion = 0;
@@ -284,9 +285,10 @@ const data = createWorkspaceData({
     for (const option of select.options) if (option.value === id) option.remove();
     workspaceView = "work";
     syncWorkspaceNavigation();
-    await loadWorkspaces();
+    const loaded = await loadWorkspaces();
     if (version !== sessionVersion) return;
-    workspaceStatus.textContent = message;
+    // Keep a failed reload visible next to the confirmed removal.
+    workspaceStatus.textContent = loaded ? message : `${message} Could not load workspaces.`;
     // With no workspace left the select is disabled; focus the create form instead.
     (select.disabled ? nameInput : select).focus();
   },
@@ -408,7 +410,7 @@ function clearSession() {
   session = undefined;
   ownId = undefined;
   workspaceSelectionBusy = false;
-  noWorkspaces = false;
+  noWorkspaces = true;
   writeLimitStatus.textContent = "";
   clearTimeout(expiresTimer);
   inbox.clear();
@@ -1354,7 +1356,6 @@ async function loadWorkspaces(created, preferredId) {
   select.replaceChildren();
   syncWorkControls();
   workspaceStatus.textContent = "Loading workspaces…";
-  firstRun.hidden = true;
   try {
     const workspaces = await request("workspaces?limit=100");
     if (version !== sessionVersion) return;
@@ -1404,12 +1405,20 @@ async function loadWorkspaces(created, preferredId) {
       workspaceStatus.textContent += " Could not load your profile. Refresh workspaces to edit tasks.";
     }
     noWorkspaces = !options.length;
+    // A later first workspace opens on Work items, not a view left over from before.
+    if (noWorkspaces) workspaceView = "work";
     syncWorkspaceNavigation();
     invitations.show(ownId, session.can_write, unregistered);
     loadSelectedWorkspaceView();
+    return true;
   } catch (status) {
     if (version !== sessionVersion || expired(status)) return;
     workspaceStatus.textContent = "Could not load workspaces.";
+    // The select is empty now: hide the views and restore the invitation controls.
+    noWorkspaces = true;
+    syncWorkspaceNavigation();
+    invitations.show(ownId, session.can_write);
+    return false;
   } finally {
     if (version === sessionVersion) {
       workspaceSelectionBusy = false;

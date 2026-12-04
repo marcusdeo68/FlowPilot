@@ -609,4 +609,3 @@ narrow the window below 8.5rem of content width: which value stops the
 overflow? Check your answers against
 `tests/test_workspace_layout_browser.py`. See
 [0079](implementation/0079-workspace-ux-polish.md).
-

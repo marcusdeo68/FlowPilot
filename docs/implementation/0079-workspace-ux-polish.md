@@ -52,9 +52,17 @@ Nothing new is requested. `loadWorkspaces()` in `workspace.js` already fetches
 workspace is missing from that list). After a successful load it now sets
 `noWorkspaces = !options.length` and calls `syncWorkspaceNavigation()`, which
 hides the `#workspace-views` nav and each panel while the flag is true. The
-flag changes only after a successful load. While a refresh is in flight, or
-after one fails, it keeps its previous value, so the views do not flicker.
-`clearSession()` resets it on sign-out.
+flag starts true at sign-in (`clearSession()`), so the views stay hidden until
+the first list arrives instead of flashing disabled. It changes only when a
+load finishes, never while one is in flight, so a refresh does not make the
+tabs blink. A load that fails leaves the select empty, so it also sets the
+flag, keeps the welcome text, and restores the Invitations controls next to
+"Could not load workspaces." When a load finds no workspace, the remembered
+view resets to Work items, so the next first workspace never reopens an old
+Notes or Your data view. `loadWorkspaces()` reports whether it succeeded, and
+after a final delete or leave a failed reload is shown next to the
+confirmation ("The workspace was deleted. Could not load workspaces.") rather
+than hidden by it.
 
 ## Why it is structured this way
 
@@ -67,9 +75,10 @@ after one fails, it keeps its previous value, so the views do not flicker.
 - **Hide only what cannot be used.** With no workspace, every tab and filter is
   already disabled. Hiding them removes noise without hiding anything a person
   could act on. A read-only session with no workspaces gets the same view.
-- **Set the flag only on success.** Hiding the views at the start of every
-  reload would make the tabs blink on each refresh, and on a failed load would
-  hide work that is still valid.
+- **Set the flag only when a load finishes.** Hiding the views at the start of
+  every reload would make the tabs blink on each refresh. After a failed load
+  nothing in the views is usable (the select and lists are already cleared),
+  so hiding them leaves the error and Refresh workspaces as the next step.
 - **`minmax(min(100%, 8.5rem), 1fr)` with `min-width: 0`.** `auto-fill` makes
   as many columns as fit, giving two on a 360 px phone and four on a desktop.
   The `min(100%, …)` stops a cell from being wider than a very narrow
@@ -90,7 +99,14 @@ New `tests/test_workspace_layout_browser.py` (Chromium):
   - the four filters share one row (1280) or form two rows of two (360);
   - Create project is below the list;
   - with a 100-character project selected there is no horizontal overflow,
-    tap targets are at least 44 px, and axe is clean.
+    tap targets are at least 44 px, and axe 4.14.1 reports no serious or
+    critical violations for the WCAG 2.x A/AA and best-practice tags the mobile baseline (0061)
+    runs. This is a baseline, not a conformance claim.
+- **State changes (added after the first audit):** the views stay hidden
+  while the first list request is held; a failed refresh keeps the welcome
+  and Copy user ID; a failed reload after deleting the last workspace hides
+  the views and shows both messages; and a first workspace created after the
+  old one was deleted elsewhere opens on Work items, not Notes.
 - **Reminder toggle in light and dark:** the outlined colors when off, the
   filled colors when on.
 
