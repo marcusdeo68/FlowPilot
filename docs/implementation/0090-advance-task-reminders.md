@@ -76,7 +76,27 @@ and storing the setting on the server (decision 0042). See decision 0043.
 
 ## Validation evidence
 
-BUILDER_EVIDENCE
+- PostgreSQL (`tests/test_reminders.py`): the due range at leads 0, 1, 2 and 7
+  (yesterday and day 8 excluded), due-date order before creation time,
+  completed, private and other-workspace tasks excluded, the observer and owner
+  views, priority with a lead, the five-task limit with `has_more`, and the
+  service and endpoint validation (−1, 8, 1.5, empty, `9999-12-31` with lead 1
+  in any category; lead 0 identical to no parameter; 401 and 403 unchanged).
+- Chromium (`tests/test_reminder_heads_up_browser.py`, `en-US` locale, fake
+  clock):
+  - labels and keys for due today, tomorrow, 2 and 7 days ahead, and the
+    relabel and rekey at midnight while the next response is held;
+  - a dismissed and a snoozed heads-up each return as **Due today** under the
+    due-day key, and the expired `:before` key leaves storage;
+  - the parameter is sent only when needed, survives a reload, and follows
+    another tab's change.
+- `test_untrusted_reminder_storage_fails_safe[hostile]` now also plants
+  `taskLead: "999"` and a `task:…:after` key; both are discarded.
+- All three Chromium cases fail on the 0089 code. Removing the midnight rekey
+  fails the first; removing the `taskLead` restart check fails the third.
+- Builder runs: 38 reminder, persistence, reopen and login reminder tests, and
+  24 layout, dark-mode, phone/axe, Firefox/WebKit smoke and preview tests
+  passed; ruff, format and pyright 1.1.407 were clean.
 
 ## Limitations
 
