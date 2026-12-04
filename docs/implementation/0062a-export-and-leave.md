@@ -31,7 +31,9 @@ leaving**:
   - account and workspace details;
   - projects;
   - every work item the member can see, with evidence projected through
-    `visible_evidence` and its history;
+    `visible_evidence` and the history the member may see (since
+    [0085](0085-private-evidence-history.md), other people's private evidence
+    links and their events are filtered out before the caps);
   - the member's own sources (with any suggestion) and notes.
 
   It is an attachment marked `no-store`. A cookie request must carry the tab's

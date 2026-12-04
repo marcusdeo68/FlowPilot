@@ -98,10 +98,11 @@ exports beside each item.
 - The flag is read with the list. If evidence is linked or erased later, the
   button appears or disappears on the next load. Pressing a stale button
   shows "No source evidence available."
-- Linking private evidence still increases the task's version and adds an
-  `evidence_linked` entry to its history, which other readers of a shared task
-  can see. This predates 0084 and is tracked as FP-068.
+- Linking private evidence used to increase the task's version and add an
+  `evidence_linked` entry to its history that other readers of a shared task
+  could see (FP-068). [0085](0085-private-evidence-history.md) fixes that.
 
 ## Next increment
 
-Hide **View blocked tasks** in Today when nothing is blocked, then FP-068.
+FP-068 ([0085](0085-private-evidence-history.md)), then hiding **View blocked
+tasks** in Today when nothing is blocked.

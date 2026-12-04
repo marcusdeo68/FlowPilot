@@ -47,6 +47,9 @@ mistakes, not against someone holding the database role. A sole active owner
 can also delete a workspace after typing its name, leaving only an ID, actor,
 and time ([0062b](implementation/0062b-delete-workspace.md)). Deleted data may remain in backups
 until they expire. See [0062a](implementation/0062a-export-and-leave.md).
+The export filters evidence and history to what the member may see before it
+applies its row caps, so other people's private links never count toward them
+([0085](implementation/0085-private-evidence-history.md)).
 
 ## Pilot feedback
 
@@ -281,8 +284,10 @@ catch mistakes; it is not a secret or a MAC. See
 
 Authors with write capability can review a private work item and the exact
 evidence projection visible to other members. Confirmation binds to the
-reviewed work version. Linking evidence increments that version and requires
-a fresh review. Sharing publishes the canonical fields and history to the
+reviewed work version. Linking shared evidence increments that version and
+requires a fresh review. A private link changes neither the version nor any
+history other members see, because sharing never publishes it
+([0085](implementation/0085-private-evidence-history.md)). Sharing publishes the canonical fields and history to the
 workspace and retains the separate source and evidence authorization rules.
 See [0030](implementation/0030-workspace-sharing.md).
 

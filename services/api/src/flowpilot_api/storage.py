@@ -6,7 +6,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool, QueuePool
 
-SCHEMA_REVISION = "0021_write_limits"
+SCHEMA_REVISION = "0022_evidence_event_audience"
 
 
 def create_database_engine(url: str | None = None) -> Engine:

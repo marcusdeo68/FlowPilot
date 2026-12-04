@@ -102,6 +102,17 @@ class StoredWork:
     has_evidence: bool = False
 
 
+# Who may see an audit event, mirroring access.may_see_evidence with the event's actor
+# as the source owner: an evidence_linked event for a private link (or one recorded
+# before 0085, when the visibility was not stored) is shown only to its actor (0085).
+VISIBLE_HISTORY_SQL = (
+    "(operation <> 'evidence_linked' OR actor_id = :user"
+    " OR COALESCE(evidence_visibility, 'private') <> 'private')"
+)
+# Evidence links this viewer may see, applied before a cap counts them (0085).
+VISIBLE_EVIDENCE_SQL = "(e.source_owner_id = :user OR e.visibility <> 'private')"
+
+
 @dataclass(frozen=True)
 class TransitionResult(StoredWork):
     """A status change, plus the next occurrence created by completing a repeating task."""
@@ -374,12 +385,16 @@ class WorkService:
     ) -> StoredWork:
         return self._with_evidence(connection, member, [item])[0]
 
-    def _audit(self, connection, member, item, operation, from_status=None):
+    def _audit(
+        self, connection, member, item, operation, from_status=None, *, evidence_visibility=None
+    ):
         connection.execute(
             text("""
             INSERT INTO audit_events
-                (id, workspace_id, work_id, actor_id, operation, from_status, to_status, version)
-            VALUES (:id, :workspace, :work, :actor, :operation, :before, :after, :version)
+                (id, workspace_id, work_id, actor_id, operation, from_status, to_status, version,
+                 evidence_visibility)
+            VALUES (:id, :workspace, :work, :actor, :operation, :before, :after, :version,
+                    :evidence_visibility)
         """),
             {
                 "id": uuid4(),
@@ -390,6 +405,7 @@ class WorkService:
                 "before": from_status,
                 "after": item.data.status,
                 "version": item.version,
+                "evidence_visibility": evidence_visibility,
             },
         )
 
@@ -1231,7 +1247,7 @@ class WorkService:
     ) -> SharePreview:
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id, write=True)
-            # Evidence linking locks this same row before changing links and its version.
+            # Evidence linking locks this same row; shared links also change its version.
             item = self._shareable_work(connection, member, work_id)
             if isinstance(item.data, Event) and item.data.status != "scheduled":
                 raise InvalidTransition("Only scheduled events can be previewed")
@@ -1384,17 +1400,28 @@ class WorkService:
                     "actor": member.user_id if shared else None,
                 },
             )
-            row = (
-                connection.execute(
-                    text("""UPDATE work_items SET version = version + 1,
-                updated_at = now() WHERE workspace_id = :workspace AND id = :id RETURNING *"""),
-                    {"workspace": workspace_id, "id": work_id},
+            # Only shared links reach share review's projection, so only they change the
+            # version it binds to. A private link leaves the version and update time
+            # alone, so other readers see no new activity (0085, FP-068).
+            updated = current
+            if shared:
+                row = (
+                    connection.execute(
+                        text("""UPDATE work_items SET version = version + 1,
+                    updated_at = now() WHERE workspace_id = :workspace AND id = :id
+                    RETURNING *"""),
+                        {"workspace": workspace_id, "id": work_id},
+                    )
+                    .mappings()
+                    .one()
                 )
-                .mappings()
-                .one()
+                updated = _stored(row)
+            # The actor owns the linked source (checked above), so the event's audience
+            # is may_see_evidence with the actor as owner. A path that links someone
+            # else's source would need to record the owner too.
+            self._audit(
+                connection, member, updated, "evidence_linked", evidence_visibility=visibility
             )
-            updated = _stored(row)
-            self._audit(connection, member, updated, "evidence_linked")
             return self._one_with_evidence(connection, member, updated)
 
     def _evidence_rows(self, connection: Connection, workspace_id: UUID, work_id: UUID):
@@ -1430,9 +1457,13 @@ class WorkService:
             member = self._member(connection, principal, workspace_id)
             self._work(connection, member, work_id)
             rows = connection.execute(
-                text("""SELECT operation, actor_id, from_status,
+                text(
+                    """SELECT operation, actor_id, from_status,
                 to_status, version, created_at FROM audit_events
-                WHERE workspace_id = :workspace AND work_id = :work ORDER BY version, created_at, id"""),
-                {"workspace": workspace_id, "work": work_id},
+                WHERE workspace_id = :workspace AND work_id = :work AND """
+                    + VISIBLE_HISTORY_SQL
+                    + " ORDER BY version, created_at, id"
+                ),
+                {"workspace": workspace_id, "work": work_id, "user": member.user_id},
             ).mappings()
             return [dict(row) for row in rows]
