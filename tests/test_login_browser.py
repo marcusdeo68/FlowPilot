@@ -3015,10 +3015,14 @@ def test_today_opens_blocked_tasks_across_work_filters(login_browser):
     shortcut = page.get_by_role("button", name="View blocked tasks")
     expect(shortcut).to_be_hidden()
     page.get_by_role("button", name="Today", exact=True).click()
+    # Shown once Today's one-row check finds a blocked task (0087).
+    expect(shortcut).to_be_visible()
     page.get_by_role("button", name="New task", exact=True).click()
     expect(shortcut).to_be_disabled()
     page.get_by_role("button", name="Cancel", exact=True).click()
-    with page.expect_request("**/work-page?*") as sent:
+    with page.expect_request(
+        lambda r: "/work-page?" in r.url and "limit=20" in urlsplit(r.url).query
+    ) as sent:
         shortcut.press("Enter")
     assert sent.value.method == "GET"
     assert parse_qs(urlsplit(sent.value.url).query) == {"limit": ["20"], "task_status": ["blocked"]}

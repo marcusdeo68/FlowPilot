@@ -112,6 +112,10 @@ let sessionVersion = 0;
 let workVersion = 0;
 let reviewVersion = 0;
 let eventVersion = 0;
+// Today shows View blocked tasks only after a one-row check finds a visible blocked
+// task (0087). The version drops late answers from an earlier workspace or view.
+let blockedVersion = 0;
+let blockedShortcut = false;
 let scheduleDeadlineVersion = 0;
 let scheduleDeadlineDate = "";
 let nextDeadlineCursor;
@@ -482,7 +486,7 @@ function syncWorkspaceNavigation() {
   dataPanel.hidden = noWorkspaces || workspaceView !== "data";
   workHeading.textContent = today ? "Today" : "Work items";
   todayReviews.hidden = !today;
-  openBlockedTasks.hidden = !today;
+  syncBlockedShortcut();
   todayEvents.hidden = !today;
   workViewLabel.hidden = workView.hidden = today;
   showToday.setAttribute("aria-pressed", String(today));
@@ -1059,6 +1063,8 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   if (!session || !select.value) return;
   if (workView.value === "saved-task") return loadSavedTask();
   const today = workspaceView === "today" ? localDate() : undefined;
+  // Keep the last answer while Today reloads, so the shortcut does not blink.
+  if (today && !append) void loadBlockedShortcut();
   const dueOnly = isDueView();
   const dueTasks = isDueTasksView();
   const dueFrom = dueTasks ? dueFilterDate : "";
@@ -1188,6 +1194,38 @@ function clearTodayEvents() {
 function clearTodayLists() {
   clearTodayReviews();
   clearTodayEvents();
+  clearBlockedShortcut();
+}
+
+function syncBlockedShortcut() {
+  const today = workspaceView === "today";
+  const hide = !today || !blockedShortcut;
+  // Hiding a focused button would drop focus to the page; keep it in Today.
+  if (hide && today && document.activeElement === openBlockedTasks) showToday.focus();
+  openBlockedTasks.hidden = hide;
+}
+
+function clearBlockedShortcut() {
+  blockedVersion += 1;
+  blockedShortcut = false;
+  syncBlockedShortcut();
+}
+
+async function loadBlockedShortcut() {
+  if (workspaceView !== "today" || !session || !select.value) return;
+  const version = ++blockedVersion;
+  const path = "workspaces/" + encodeURIComponent(select.value) + "/work-page?"
+    + new URLSearchParams({ limit: "1", task_status: "blocked" });
+  try {
+    const page = await request(path);
+    if (version !== blockedVersion) return;
+    blockedShortcut = page.items.length > 0;
+  } catch (status) {
+    if (version !== blockedVersion || expired(status) || clearDeniedFocus(status)) return;
+    // Fail open, as before 0087: the blocked list reports its own errors.
+    blockedShortcut = true;
+  }
+  syncBlockedShortcut();
 }
 
 function clearDeniedFocus(status) {
