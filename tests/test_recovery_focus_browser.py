@@ -30,6 +30,15 @@ def fail(page, pattern, outcome):
         page.route(pattern, lose, times=1)
 
 
+def captured(page, held):
+    """Wait until the route handler has held the request, then return it."""
+    for _ in range(100):
+        if held:
+            return held.pop()
+        page.wait_for_timeout(50)
+    raise AssertionError("the request was never held")
+
+
 def retry(page):
     return page.get_by_role("button", name="Retry work list", exact=True)
 
@@ -82,7 +91,7 @@ def test_unconfirmed_share_leaves_focus_moved_elsewhere(login_browser):
     heading = page.locator("#share-heading")
     heading.focus()
     expect(heading).to_be_focused()
-    held.pop().fulfill(status=503)
+    captured(page, held).fulfill(status=503)
     page.unroute("**/share")
     expect(page.get_by_text(SHARE_UNCONFIRMED, exact=True)).to_be_visible()
     expect(heading).to_be_focused()
@@ -126,7 +135,7 @@ def test_unconfirmed_checklist_write_leaves_focus_moved_elsewhere(login_browser)
     heading = page.locator("#work-heading")
     heading.focus()
     expect(heading).to_be_focused()
-    held.pop().fulfill(status=503)
+    captured(page, held).fulfill(status=503)
     page.unroute("**/check")
     expect(row.get_by_text(CHECKLIST_UNCONFIRMED, exact=True)).to_be_visible()
     expect(retry(page)).to_be_visible()
