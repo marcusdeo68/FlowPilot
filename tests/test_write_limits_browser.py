@@ -66,6 +66,7 @@ def test_limited_task_create_explains_the_wait_and_keeps_the_draft(login_browser
     expect(status).to_have_text(FRIENDLY)
     expect(status).to_have_attribute("role", "status")
     expect(title).to_have_value("Draft kept while limited")
+    expect(page.get_by_role("button", name="Create task", exact=True)).to_be_focused()
     expect(page.locator("#task-feedback")).to_have_text(
         "Not saved yet. Wait a moment, then save again."
     )

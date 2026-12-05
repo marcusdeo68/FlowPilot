@@ -1069,8 +1069,10 @@ def test_workspace_browser_creates_edits_and_recovers_from_stale_task(login_brow
     expect(title).to_have_value("Draft in the older editor")
     expect(save).to_be_disabled()
     assert not title.evaluate("element => element.readOnly")
-    page.get_by_role("button", name="Cancel", exact=True).click()
-    page.get_by_role("button", name="Retry work list", exact=True).click()
+    expect(page.get_by_role("button", name="Cancel", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
     latest_row = page.get_by_role("listitem").filter(has_text="Agenda changed")
     latest_row.get_by_role("button", name="Edit task", exact=True).click()
     expect(title).to_have_value(latest.replace("\r\n", "\n"))
@@ -1507,6 +1509,7 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     save = page.get_by_role("button", name="Create event", exact=True)
     save.click()
     expect(page.get_by_text("This local time does not exist", exact=False)).to_be_visible()
+    expect(save).to_be_focused()
     expect(page.get_by_label("Event title", exact=True)).to_have_value(title)
     expect(page.get_by_label("Workspace", exact=True)).to_be_disabled()
     expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_disabled()
@@ -1585,6 +1588,37 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     expect(page.get_by_role("button", name="New event", exact=True)).to_be_hidden()
 
 
+@pytest.mark.parametrize("kind", ["task", "event"])
+def test_editor_failure_preserves_focus_moved_during_save(login_browser, kind):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    workspace = create_workspace_in_browser(page, origin, "Pending editor save")
+    page.get_by_role("button", name=f"New {kind}", exact=True).click()
+    title = page.get_by_label(f"{kind.title()} title", exact=True)
+    title.fill("Synthetic draft")
+    if kind == "event":
+        page.get_by_label("Start date and time").fill("2030-06-15T09:30")
+        page.get_by_label("End date and time").fill("2030-06-15T10:30")
+    path = "work-events" if kind == "event" else "work"
+    url = origin + f"/api/v2/workspaces/{workspace}/{path}"
+    held = []
+    page.route(url, lambda route: held.append(route))
+    save = page.get_by_role("button", name=f"Create {kind}", exact=True)
+    with page.expect_request(url):
+        save.press("Enter")
+    sign_out = page.get_by_role("button", name="Sign out", exact=True)
+    sign_out.focus()
+    expect(sign_out).to_be_focused()
+    held.pop().fulfill(status=503)
+    expect(page.get_by_text("Could not confirm the save.", exact=False)).to_be_visible()
+    expect(save).to_be_disabled()
+    expect(title).to_have_value("Synthetic draft")
+    expect(sign_out).to_be_focused()
+    page.unroute(url)
+
+
 def test_workspace_browser_preserves_an_event_draft_after_stale_save(login_browser):
     from playwright.sync_api import expect
 
@@ -1631,8 +1665,10 @@ def test_workspace_browser_preserves_an_event_draft_after_stale_save(login_brows
     expect(page.get_by_text("This event changed.", exact=False)).to_be_visible()
     expect(title).to_have_value("My stale draft")
     expect(save).to_be_disabled()
-    page.get_by_role("button", name="Close event editor", exact=True).click()
-    page.get_by_role("button", name="Retry work list", exact=True).click()
+    expect(page.get_by_role("button", name="Close event editor", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
     expect(page.get_by_text("Current event", exact=True)).to_be_visible()
     expect(page.get_by_text("My stale draft", exact=True)).to_have_count(0)
 
