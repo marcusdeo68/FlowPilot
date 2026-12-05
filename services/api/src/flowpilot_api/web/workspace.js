@@ -222,6 +222,7 @@ const week = createWorkspaceWeek({
 const sharing = createWorkspaceSharing({
   request,
   expired,
+  focusLost,
   context() {
     const option = select.selectedOptions[0];
     if (!canWriteWork() || workspaceSelectionBusy || workspaceView !== "work") return;
@@ -239,6 +240,8 @@ const sharing = createWorkspaceSharing({
 const checklist = createWorkspaceChecklist({
   request,
   expired,
+  focusLost,
+  focusRetry: focusRetryWork,
   context() {
     if (!session || !select.value || workspaceSelectionBusy) return;
     return "workspaces/" + encodeURIComponent(select.value);
@@ -1933,6 +1936,7 @@ createProject.addEventListener("submit", async (event) => {
   const id = select.value;
   const version = sessionVersion;
   projectSaving = true;
+  let recoveryControl;
   syncWorkControls();
   projectFeedback.textContent = "Creating project…";
   try {
@@ -1958,10 +1962,12 @@ createProject.addEventListener("submit", async (event) => {
     projectFeedback.textContent = status === 409
       ? "A project with that name already exists."
       : "Could not confirm project creation. Refresh workspaces before retrying.";
+    recoveryControl = status === 409 ? projectName : refreshWorkspaces;
   } finally {
     if (version === sessionVersion && id === select.value) {
       projectSaving = false;
       syncWorkControls();
+      if (recoveryControl && focusLost()) recoveryControl.focus();
     }
   }
 });

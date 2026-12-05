@@ -7,7 +7,7 @@ function repeatPhrase(repeat) {
   return "every " + repeat.interval + " " + nouns[repeat.unit] + "s";
 }
 
-function createWorkspaceSharing({ request, expired, context, syncControls, reload, deny, offerReload }) {
+function createWorkspaceSharing({ request, expired, context, syncControls, reload, deny, offerReload, focusLost }) {
   const form = document.querySelector("#share-preview");
   const heading = document.querySelector("#share-heading");
   const details = document.querySelector("#share-details");
@@ -132,7 +132,10 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
         ? "This item changed. Close the review and refresh the work list."
         : "Could not confirm sharing. Close the review and check the work list before trying again.");
     } finally {
-      if (active === generation) close.disabled = false;
+      if (active === generation) {
+        close.disabled = false;
+        if (paused && focusLost()) close.focus();
+      }
     }
   });
 

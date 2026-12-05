@@ -113,6 +113,8 @@ function createWorkspaceEvents({
       if (version === generation) {
         pending = false;
         syncControls();
+        if (editor.hidden && paused) focusRetry();
+        else if (editor.hidden && trigger.isConnected && focusLost()) trigger.focus();
       }
     }
   }
