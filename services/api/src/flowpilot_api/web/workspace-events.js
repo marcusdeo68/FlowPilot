@@ -23,7 +23,9 @@ function renderEventTimes(row, event) {
   }
 }
 
-function createWorkspaceEvents({ request, context, expired, reload, offerReload, deny, syncControls }) {
+function createWorkspaceEvents({
+  request, context, expired, reload, offerReload, focusRetry, deny, syncControls,
+}) {
   const editor = document.querySelector("#event-editor");
   const heading = document.querySelector("#event-editor-heading");
   const fields = document.querySelector("#event-fields");
@@ -164,6 +166,8 @@ function createWorkspaceEvents({ request, context, expired, reload, offerReload,
         close.disabled = fields.disabled = false;
         save.disabled = paused;
         syncControls();
+        // Retry work list is inert until syncControls runs; an open editor keeps it inert (FP-073).
+        if (paused && editor.hidden) focusRetry();
       }
     }
   }

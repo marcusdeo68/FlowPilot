@@ -86,6 +86,8 @@ the events, sharing and checklist modules through their `deny` callbacks) calls
   only the smoke suite in CI, not these tests.
 - Focusing **Refresh workspaces** scrolls to the top of the page, where that
   button is. That is intended, because the message names it.
+- A conflict, a server error or a lost response was not covered here;
+  [0096](0096-status-change-failure-focus.md) handles it for status changes.
 
 ## Next increment
 
