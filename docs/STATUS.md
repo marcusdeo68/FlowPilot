@@ -1,10 +1,14 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-04. This file records implementation evidence, known issues, and
+Updated: 2026-12-05. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0101](implementation/0101-cross-browser-editor-recovery.md) verifies stale
+  task editor keyboard recovery in Firefox and WebKit as well as Chromium.
+  FP-009 still tracks physical devices and screen-reader validation.
 
 - 0100 adds the coverage the #103 audit asked for, with no product change:
   `tests/test_recovery_focus_browser.py` covers sharing and checklist writes

@@ -41,7 +41,8 @@ uv run --no-sync pytest -q tests/test_workspace_browser_smoke.py
 The Ubuntu job also installs the operating system dependencies with
 `playwright install --with-deps firefox webkit`. The Chromium baseline runs
 when `FLOWPILOT_ALT_BROWSER_SMOKE` is unset. In that mode pytest collects
-only the Chromium case, so it reports no skipped Firefox or WebKit cases.
+only the Chromium cases, so it reports no skipped Firefox or WebKit cases.
+The smoke file also covers [stale task editor keyboard recovery](0101-cross-browser-editor-recovery.md).
 The verification results are recorded in [STATUS](../STATUS.md).
 
 ## Coverage limits
