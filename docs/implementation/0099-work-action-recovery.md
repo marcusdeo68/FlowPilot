@@ -62,6 +62,11 @@ displayed recovery action; nothing retries automatically.
   old revert already refocused the box; it guards that behaviour.
 - Existing tests were strengthened, not weakened: their `click()` steps now
   assert focus and use the keyboard.
+- Follow-up from the #103 audit: `tests/test_recovery_focus_browser.py` adds a
+  503 and a lost response for **Confirm sharing** and for a checklist check
+  (all 4 fail on `83bb6a9`), and guards that leave focus a person moved to the
+  sharing heading or the work heading in place. Removing the `focusLost()`
+  check in `workspace-sharing.js` or in `focusRetryWork()` fails its guard.
 
 ## Limitations
 
