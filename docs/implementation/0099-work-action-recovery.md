@@ -16,24 +16,62 @@ listed under FP-073 in [the tracker](../STATUS.md).
 | Edit event cannot load its details | Edit event again |
 | The event details have a newer version than the row | Retry work list |
 
-For example, checking a step after a collaborator changed the task sends its
+## Example
+
+Checking a step after a collaborator changed the task sends its
 previous version to the existing checklist endpoint. On a conflict the panel
 restores the saved checkbox state, locks the stale list, and focuses Retry.
 After a validation error the panel remains editable. A replaced checkbox is
 found by its existing ID once the controls have synchronized.
 
-Each handler chooses its destination after its request and control updates.
-The existing generation or workspace checks discard stale responses, and
-the focus check from [0096](0096-status-change-failure-focus.md) preserves
-an active usable control. A failed read or ambiguous write still requires the
-person to initiate the displayed recovery action.
+## Request and data path
 
-## Validation and remaining work
+No request changes. Each handler already knew the outcome; it now picks a
+focus target once its controls are re-enabled:
 
-Four Chromium regressions reached their focus assertions and failed on
-`83bb6a9`. Coverage includes a real version conflict during sharing and
-checklist updates, duplicate project names, an uncertain project write,
-event detail load errors and stale versions, and validation failures across
-the four checklist actions. The real-device and screen-reader pass remains
-tracked under FP-009. The next product increment follows the
+- `workspace-sharing.js`: after a 409 or uncertain confirm, the `finally`
+  block re-enables **Close sharing review** and focuses it. Closing the review
+  then hands focus to **Retry work list**, as before.
+- `workspace-checklist.js`: `write()` takes the control that started the
+  request (`correction`). A conflict or uncertain result focuses Retry through
+  `focusRetry`; a validation error refocuses the correction, looking a
+  re-rendered checkbox up again by its ID.
+- `workspace.js`: **Create project** remembers `projectName` (409) or
+  **Refresh workspaces** (uncertain) and focuses it after `syncWorkControls()`.
+- `workspace-events.js`: `openExisting` focuses Retry when the loaded details
+  are newer than the row, and the **Edit event** button that started the load
+  when the load fails.
+
+## Why it is structured this way
+
+Each handler chooses its destination after its request and control updates,
+because a disabled or inert control cannot take focus. The existing generation
+or workspace checks discard stale responses, and the `focusLost()` check from
+[0096](0096-status-change-failure-focus.md) preserves an active usable control.
+The target is always the control that performs the recovery the message names.
+A failed read or ambiguous write still requires the person to start the
+displayed recovery action; nothing retries automatically.
+
+## Validation evidence
+
+- With the previous JavaScript, 7 Chromium cases fail on their focus
+  assertions: `test_stale_checklist_offers_retry`,
+  `test_rejected_checklist_write_focuses_correction` [add, rename, delete], and
+  in `tests/test_login_browser.py` the stale event draft, project creation and
+  sharing review tests. The `check` case passes on the base too, because the
+  old revert already refocused the box; it guards that behaviour.
+- Existing tests were strengthened, not weakened: their `click()` steps now
+  assert focus and use the keyboard.
+
+## Limitations
+
+- Chromium only; the real-device and screen-reader pass remains tracked under
+  FP-009.
+- A checklist conflict locks the whole stale panel, so focus moves to Retry
+  even if the person had moved to another step, because that step is now
+  disabled.
+
+## Next increment
+
+FP-073 is closed. The next product increment follows the
 [pilot roadmap](../ROADMAP.md#stage-8--hosted-portfolio-pilot).
