@@ -64,6 +64,7 @@ def test_undo_completion_in_today(login_browser):
     undo = page.get_by_role("button", name="Undo completion", exact=True)
     expect(undo).to_be_hidden()
     click_status(page, plants, "Start task")
+    expect(plants.get_by_role("button", name="Edit task", exact=True)).to_be_focused()
     done = click_status(page, plants, "Complete task")
     assert done.json()["data"]["status"] == "completed"
     expect(plants).to_have_count(0)
@@ -155,6 +156,7 @@ def test_reopen_task_from_filters_and_after_cancel(login_browser):
     expect(page.get_by_text("Task reopened.", exact=True)).to_be_visible()
     expect(chore).to_have_count(0)
     expect(page.get_by_text("No tasks match the current filters.", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
 
     # The canceled row reopens in place in the unfiltered list.
     page.get_by_label("Task status", exact=True).select_option("")

@@ -362,6 +362,11 @@ focus a work row's button, then remove the row from the console and inspect
 button. Why does `focusAfterDenied` check `[hidden]` as well as `isConnected`,
 and why must it leave alone focus that a person has moved somewhere else?
 
+Then try [0097](implementation/0097-work-focus-restoration.md). Activate
+**Retry work list** by keyboard and check that the heading receives focus.
+Press Tab and then Shift+Tab. What does `tabindex="-1"` let the app do that
+normal tab navigation does not?
+
 ## Disabled and inert controls lose focus
 
 Read [0096](implementation/0096-status-change-failure-focus.md). In Chromium

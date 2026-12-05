@@ -633,6 +633,7 @@ def test_workspace_browser_opens_saved_task_by_id_beyond_first_page(login_browse
     # The re-rendered row keeps its evidence button (0084).
     expect(rows.get_by_role("button", name="View source evidence", exact=True)).to_be_visible()
     expect(rows).to_contain_text("active")
+    expect(rows.get_by_role("button", name="Edit task", exact=True)).to_be_focused()
     expect(rows).to_have_count(1)
     expect(rows).to_have_attribute("data-work-id", task_id)
 
@@ -667,6 +668,7 @@ def test_workspace_browser_retries_saved_task_after_reopening_inbox(login_browse
     assert retried.value.status == 200 and retried.value.request.method == "GET"
     expect(rows).to_have_attribute("data-work-id", task_id)
     expect(rows.get_by_role("button", name="Start task", exact=True)).to_be_enabled()
+    expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
 
     # A denied reread after a successful edit must clear the previously writable row.
     rows.get_by_role("button", name="Edit task", exact=True).click()

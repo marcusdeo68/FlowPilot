@@ -73,6 +73,7 @@ def test_failed_status_change_focuses_retry(login_browser, action, outcome):
     page.keyboard.press("Enter")
     after = {"Start task": ("open", "active"), "Undo completion": ("completed", "open")}[action]
     expect(laundry).to_contain_text(after[0] if outcome == 503 else after[1])
+    expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
     page.unroute(TRANSITIONS)
 
 
@@ -161,3 +162,100 @@ def test_failed_status_change_leaves_focus_moved_elsewhere(login_browser):
     expect(page.get_by_text(TASK_UNCONFIRMED, exact=True)).to_be_visible()
     expect(retry(page)).to_be_visible()
     expect(name).to_be_focused()
+
+
+def test_retry_load_failure_focuses_retry_again(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, _ = seeded(page, origin, provider, "Retry twice", task("File synthetic notes"))
+    start = row(page, "File synthetic notes").get_by_role("button", name="Start task", exact=True)
+    expect(start).to_be_enabled()
+    fail(page, 503)
+    start.press("Enter")
+    expect(retry(page)).to_be_focused()
+    listing = origin + f"/api/v2/workspaces/{workspace}/work-page?limit=20"
+    page.route(listing, lambda route: route.fulfill(status=503), times=1)
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("Could not load work items.", exact=True)).to_be_visible()
+    expect(retry(page)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(start).to_be_enabled()
+    expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
+
+
+def test_retry_load_preserves_focus_moved_elsewhere(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, _ = seeded(page, origin, provider, "Retry focus elsewhere", task("Fold paper"))
+    start = row(page, "Fold paper").get_by_role("button", name="Start task", exact=True)
+    expect(start).to_be_enabled()
+    fail(page, 503)
+    start.press("Enter")
+    expect(retry(page)).to_be_focused()
+    held = []
+    listing = origin + f"/api/v2/workspaces/{workspace}/work-page?limit=20"
+    page.route(listing, lambda route: held.append(route))
+    with page.expect_request(listing):
+        page.keyboard.press("Enter")
+    expect(page.get_by_text("Loading work items…", exact=True)).to_be_visible()
+    name = page.get_by_label("Workspace name", exact=True)
+    name.focus()
+    held.pop().continue_()
+    page.unroute(listing)
+    expect(start).to_be_enabled()
+    expect(name).to_be_focused()
+
+
+def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Denied Today retry")
+    today = page.evaluate("() => localDate()")
+    api(page, f"/api/v2/workspaces/{workspace}/work", task("Water synthetic basil", today))
+    page.reload()
+    page.get_by_role("button", name="Today", exact=True).click()
+    start = row(page, "Water synthetic basil").get_by_role("button", name="Start task", exact=True)
+    expect(start).to_be_enabled()
+    fail(page, 503)
+    start.press("Enter")
+    expect(retry(page)).to_be_focused()
+
+    held = []
+    path = origin + f"/api/v2/workspaces/{workspace}"
+    listing = path + "/work-due?limit=21"
+    page.route(listing, lambda route: held.append(route))
+    page.route(
+        path + "/work-page?limit=1&task_status=blocked",
+        lambda route: route.fulfill(status=403),
+        times=1,
+    )
+    with page.expect_request(listing):
+        page.keyboard.press("Enter")
+    expect(page.get_by_text("Today is unavailable.", exact=False)).to_be_visible()
+    held.pop().fulfill(status=403)
+    page.unroute(listing)
+    expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()
+
+
+@pytest.mark.parametrize("view", ["schedule", "events"])
+def test_successful_event_cancel_focuses_heading(login_browser, view):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    setup_work(page, origin, provider, [(event("Synthetic recital"), False)], name="Cancel event")
+    page.get_by_label("Work view", exact=True).select_option(view)
+    recital = row(page, "Synthetic recital")
+    cancel = recital.get_by_role("button", name="Cancel event", exact=True)
+    expect(cancel).to_be_enabled()
+    page.once("dialog", lambda dialog: dialog.accept())
+    cancel.press("Enter")
+    expect(page.get_by_text("Event canceled.", exact=True)).to_be_visible()
+    if view == "schedule":
+        expect(recital).to_have_count(0)
+    else:
+        expect(recital).to_contain_text("canceled")
+    expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
