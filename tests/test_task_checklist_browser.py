@@ -144,11 +144,43 @@ def test_stale_checklist_offers_retry(login_browser):
     expect(first).to_be_disabled()
     retry = page.get_by_role("button", name="Retry work list", exact=True)
     expect(retry).to_be_visible()
-    retry.click()
+    expect(retry).to_be_focused()
+    page.keyboard.press("Enter")
     fresh = page.locator("#work-items > li").filter(has_text="Stale checklist task")
     fresh.get_by_role("button", name="Checklist 0/2", exact=True).click()
     fresh.get_by_role("checkbox", name="First").check()
     expect(fresh.get_by_role("button", name="Checklist 1/2", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize("action", ["add", "rename", "check", "delete"])
+def test_rejected_checklist_write_focuses_correction(login_browser, action):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, task, row = own_task(page, origin, provider, "Rejected step", ["First"])
+    row.get_by_role("button", name="Checklist 0/1", exact=True).click()
+    checkbox = row.get_by_role("checkbox", name="First")
+    expect(checkbox).to_be_enabled()
+    if action == "add":
+        target = row.get_by_label("New step", exact=True)
+        target.fill("Another step")
+        submit = row.get_by_role("button", name="Add step")
+    elif action == "rename":
+        row.get_by_role("button", name="Rename step 1").click()
+        target = row.get_by_label("Step 1 text")
+        target.fill("Revised step")
+        submit = row.get_by_role("button", name="Save", exact=True)
+    elif action == "check":
+        submit = target = checkbox
+    else:
+        submit = target = row.get_by_role("button", name="Delete step 1")
+    path = origin + f"/api/v2/workspaces/{workspace}/work/{task['id']}/checklist**"
+    page.route(path, lambda route: route.fulfill(status=422), times=1)
+    submit.press("Space" if action == "check" else "Enter")
+    expect(row.get_by_text("characters on one line.", exact=False)).to_be_visible()
+    expect(target).to_be_focused()
+    if action == "check":
+        expect(checkbox).not_to_be_checked()
 
 
 def test_sharing_member_and_read_only_views(login_browser, pg):

@@ -7,7 +7,8 @@
 // editor, or a sharing or event dialog) is pending, so the row may be replaced.
 // `detached(message)` reports a checklist result whose row is no longer shown.
 function createWorkspaceChecklist({
-  request, expired, context, ownId, canWrite, locked, syncControls, deny, offerReload, detached,
+  request, expired, context, ownId, canWrite, locked, syncControls, deny, offerReload,
+  focusLost, focusRetry, detached,
 }) {
   // Unicode line and paragraph separators also break a step onto two lines.
   const separators = [String.fromCharCode(0x2028), String.fromCharCode(0x2029)];
@@ -87,7 +88,7 @@ function createWorkspaceChecklist({
         void write("", "POST", { text }, () => {
           addInput.value = "";
           addInput.focus();
-        });
+        }, addInput);
       });
     }
     actions.append(toggle);
@@ -145,11 +146,8 @@ function createWorkspaceChecklist({
       entry.append(line);
       box.addEventListener("change", () => {
         const focusBox = () => document.getElementById(box.id)?.focus();
-        void write("/" + encodeURIComponent(step.id) + "/check", "POST", { done: box.checked }, focusBox, () => {
-          // Show the saved state again when the change was not confirmed.
-          renderSteps();
-          focusBox();
-        });
+        void write("/" + encodeURIComponent(step.id) + "/check", "POST", { done: box.checked },
+          focusBox, box, renderSteps);
       });
       if (editable()) {
         const controls = document.createElement("div");
@@ -170,7 +168,7 @@ function createWorkspaceChecklist({
           void write("/" + encodeURIComponent(step.id) + "/delete", "POST", {}, () => {
             const next = list.querySelectorAll("input[type=checkbox]")[index];
             (next ?? addInput ?? toggle).focus();
-          });
+          }, remove);
         });
       }
       return entry;
@@ -215,7 +213,7 @@ function createWorkspaceChecklist({
         event.preventDefault();
         const text = input.value.trim();
         if (!valid(text)) return;
-        void write("/" + encodeURIComponent(step.id), "PATCH", { text }, restore);
+        void write("/" + encodeURIComponent(step.id), "PATCH", { text }, restore, input);
       });
     }
 
@@ -225,9 +223,10 @@ function createWorkspaceChecklist({
       state = "refresh";
       detached("This task changed while its checklist was saving. Refresh the work list to see its current steps.");
       syncControls();
+      focusRetry();
     }
 
-    async function write(suffix, method, body, focus, revert) {
+    async function write(suffix, method, body, focus, correction, revert) {
       const path = context();
       if (!path || state || locked() || !canWrite() || !row.isConnected) {
         revert?.();
@@ -291,6 +290,11 @@ function createWorkspaceChecklist({
         }
         syncControls();
         sync();
+        if (state === "refresh") focusRetry();
+        else if (focusLost()) {
+          // Reverting a checkbox recreates it with its original ID.
+          (correction.isConnected ? correction : document.getElementById(correction.id))?.focus();
+        }
       }
     }
 
