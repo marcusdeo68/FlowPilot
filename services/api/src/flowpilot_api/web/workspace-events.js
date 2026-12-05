@@ -117,7 +117,7 @@ function createWorkspaceEvents({
     }
   }
 
-  async function mutate(path, method, body, success) {
+  async function mutate(path, method, body, success, restoreFocus = false) {
     const current = context();
     if (!current || pending || paused) return;
     const version = generation;
@@ -146,7 +146,7 @@ function createWorkspaceEvents({
           validationError = "Event end must follow start.";
         }
       });
-      if (version === generation) reload(success);
+      if (version === generation) reload(success, restoreFocus);
     } catch (status) {
       if (version !== generation || expired(status)) return;
       if (status === 403 || status === 404) {
@@ -230,7 +230,7 @@ function createWorkspaceEvents({
       if (!window.confirm("Cancel this event? It cannot be reopened.")) return;
       void mutate("/work/" + encodeURIComponent(record.id) + "/transitions", "POST", {
         expected_version: record.version, target: "canceled",
-      }, "Event canceled.");
+      }, "Event canceled.", true);
     });
     row.append(actions);
   }

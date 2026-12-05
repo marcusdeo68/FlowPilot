@@ -110,6 +110,7 @@ const deadlineDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medi
 let session;
 let sessionVersion = 0;
 let workVersion = 0;
+let workFocusPending = false;
 let reviewVersion = 0;
 let eventVersion = 0;
 // Today shows View blocked tasks only after a one-row check finds a visible blocked
@@ -185,7 +186,9 @@ const events = createWorkspaceEvents({
     if (!canWriteWork() || workspaceSelectionBusy) return;
     return { path: "workspaces/" + encodeURIComponent(select.value), csrf: session.csrf_token };
   },
-  reload(message) { void loadWork(false, "", message); },
+  reload(message, restoreFocus) {
+    void loadWork(false, "", message, "", restoreFocus ? focusWorkResult : undefined);
+  },
   offerReload() { retryWork.hidden = false; },
   focusRetry: focusRetryWork,
   deny(status) {
@@ -407,6 +410,7 @@ function closeTaskEditor() {
 
 function clearWork() {
   workVersion += 1;
+  workFocusPending = false;
   nextCursor = undefined;
   loadingDueMore = false;
   items.replaceChildren();
@@ -667,12 +671,13 @@ async function changeTaskStatus(item, target, row) {
     }
     // Reloading clears the work list, its pending state, and every checklist panel.
     if (updated.next_occurrence || isDueView() || selectedTaskStatus()) {
-      void loadWork(false, message);
+      void loadWork(false, message, "", "", () => focusWorkResult(item.id));
     } else {
       row.replaceWith(renderItem(updated));
       taskUpdate = undefined;
       syncWorkControls();
       taskFeedback.textContent = message;
+      if (!completed) focusWorkResult(item.id);
     }
     // Show Undo after any reload: loadWork clears the list (and Undo) before its first await.
     if (completed) {
@@ -714,15 +719,7 @@ function showUndo(state) {
   undoTaskStatus.hidden = false;
   syncWorkControls();
   // The clicked "Complete task" button left with its row; keep keyboard focus nearby.
-  const focused = document.activeElement;
-  if (!focused || focused === document.body || !focused.isConnected) undoTaskStatus.focus();
-}
-
-function focusReopenedRow(id) {
-  const focused = document.activeElement;
-  if (focused && focused !== document.body && focused !== undoTaskStatus && focused.isConnected) return;
-  const row = Array.from(items.children).find(child => child.dataset.workId === id);
-  row?.querySelector("button:not(:disabled)")?.focus();
+  if (focusLost()) undoTaskStatus.focus();
 }
 
 // Reopen the last completed task without needing its row, which a reload may have removed.
@@ -747,7 +744,8 @@ async function reopenTask() {
     });
     // Clearing the list, switching workspace or view, or signing out drops undoState.
     if (undoState !== state) return;
-    void loadWork(false, reopenedMessage(state.hadRepeat, updated)).then(() => focusReopenedRow(state.id));
+    void loadWork(false, reopenedMessage(state.hadRepeat, updated), "", "",
+      () => focusWorkResult(state.id));
   } catch (status) {
     if (undoState !== state || expired(status)) return;
     if (status === 403 || status === 404) {
@@ -1147,7 +1145,7 @@ function savedItemNoun() {
   return savedTaskOption.dataset.kind === "event" ? "saved event" : "saved task";
 }
 
-async function loadSavedTask() {
+async function loadSavedTask(focusResult) {
   const version = workVersion;
   const noun = savedItemNoun();
   workStatus.textContent = "Loading " + noun + "…";
@@ -1159,16 +1157,18 @@ async function loadSavedTask() {
     items.append(renderItem(task));
     workStatus.textContent = "";
     syncWorkControls();
+    focusResult?.();
   } catch (status) {
     if (version !== workVersion || expired(status)) return;
     if (status === 403) clearDeniedWork(status);
     workStatus.textContent = status === 403 || status === 404
       ? "This " + noun + " is unavailable." : "Could not load the " + noun + ".";
     retryWork.hidden = false;
+    if (focusResult) focusRetryWork();
   }
 }
 
-async function loadWork(append = false, savedMessage = "", eventMessage = "", shareMessage = "") {
+async function loadWork(append = false, savedMessage = "", eventMessage = "", shareMessage = "", focusResult) {
   // Week layout reads /work-week instead (workspace-week.js).
   if (isWeekView()) return;
   if (append && (!nextCursor || more.inert || more.disabled)) return;
@@ -1179,7 +1179,8 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
     sharing.showFeedback(shareMessage);
   }
   if (!session || !select.value) return;
-  if (workView.value === "saved-task") return loadSavedTask();
+  if (workView.value === "saved-task") return loadSavedTask(focusResult);
+  workFocusPending = Boolean(focusResult);
   const today = workspaceView === "today" ? localDate() : undefined;
   // Keep the last answer while Today reloads, so the shortcut does not blink.
   if (today && !append) void loadBlockedShortcut();
@@ -1227,6 +1228,7 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       : request(path + "?" + new URLSearchParams(query));
     const [page] = await Promise.all([listing, !eventsOnly && loadProjects()]);
     if (version !== workVersion || !session) return;
+    workFocusPending = false;
     if (append && listLabel && overlapsLoadedRows(items, page.items)) {
       restartWorkList(listLabel);
       return;
@@ -1264,6 +1266,7 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
         : titleQuery ? "No work titles match your search."
         : eventsOnly ? "No events yet." : sharedOnly ? "No shared work yet." : "No work items yet.";
     }
+    focusResult?.();
   } catch (status) {
     if (active !== sessionVersion || version !== workVersion || expired(status)) return;
     if (clearDeniedFocus(status)) {
@@ -1292,6 +1295,7 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       ? "This work list is unavailable. Refresh your workspaces or retry."
       : "Could not load work items.";
     retryWork.hidden = false;
+    if (focusResult) focusRetryWork();
   }
 }
 
@@ -1349,6 +1353,8 @@ async function loadBlockedShortcut() {
 function clearDeniedFocus(status) {
   const today = workspaceView === "today";
   if (status !== 403 || (!today && !isScheduleView())) return false;
+  // A companion request can invalidate the main list before its read settles.
+  const restoreFocus = workFocusPending || document.activeElement === retryWork;
   clearWork();
   clearProjectCatalog();
   if (today) clearTodayLists();
@@ -1357,6 +1363,7 @@ function clearDeniedFocus(status) {
     week.clear();
   }
   workStatus.textContent = (today ? "Today" : "Schedule") + " is unavailable. Refresh your workspaces to try again.";
+  if (restoreFocus) focusAfterDenied();
   return true;
 }
 
@@ -1366,6 +1373,13 @@ function focusLost() {
   const focused = document.activeElement;
   return !focused || focused === document.body || !focused.isConnected
     || Boolean(focused.closest("[hidden]")) || focused.matches(":disabled");
+}
+
+// A successful refresh may have replaced the row or excluded it from the view.
+function focusWorkResult(id) {
+  if (!focusLost()) return;
+  const row = id ? Array.from(items.children).find(child => child.dataset.workId === id) : undefined;
+  (row?.querySelector("button:not(:disabled)") ?? workHeading).focus();
 }
 
 // A denied change clears the list. If that removed or hid the focused control
@@ -1962,7 +1976,7 @@ clearWorkSearch.addEventListener("click", () => {
   void loadWork();
 });
 more.addEventListener("click", () => loadWork(true));
-retryWork.addEventListener("click", () => loadWork());
+retryWork.addEventListener("click", () => loadWork(false, "", "", "", focusWorkResult));
 undoTaskStatus.addEventListener("click", () => void reopenTask());
 refreshWorkspaces.addEventListener("click", () => loadWorkspaces());
 retrySession.addEventListener("click", start);
