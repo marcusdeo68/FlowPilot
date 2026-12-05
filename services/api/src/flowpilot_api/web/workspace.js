@@ -191,6 +191,7 @@ const events = createWorkspaceEvents({
   },
   offerReload() { retryWork.hidden = false; },
   focusRetry: focusRetryWork,
+  focusLost,
   deny(status) {
     clearDeniedWork(status);
     events.showFeedback("You no longer have permission to save this event.");
@@ -1808,6 +1809,7 @@ taskEditor.addEventListener("submit", async (event) => {
       cancelTask.disabled = false;
       taskTitle.readOnly = taskDescription.readOnly = taskDueDate.readOnly = false;
       syncWorkControls();
+      if (!taskEditor.hidden && focusLost()) (saveTask.disabled ? cancelTask : saveTask).focus();
     }
   }
 });
@@ -1822,7 +1824,7 @@ taskDueDate.addEventListener("input", () => {
 });
 taskRepeat.addEventListener("change", syncWorkControls);
 cancelTask.addEventListener("click", () => {
-  const opener = taskOpener;
+  const opener = saveTask.disabled ? retryWork : taskOpener;
   closeTaskEditor();
   if (opener?.isConnected) opener.focus();
 });
