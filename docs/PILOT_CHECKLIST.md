@@ -43,8 +43,9 @@ secrets or personal details here.
   2026-11-30). The database service does not sleep.
 - [ ] Measure pilot latency and usage (FP-044). On 2026-11-30, three runs after
   15 idle minutes took 5.5 s, 4.8 s and 5.3 s for the whole check, against 2.4 s
-  and 2.9 s warm. Sleep was unconfirmed. Signed-in latency and a week of
-  usage are still open. Follow the
+  and 2.9 s warm. Sleep was unconfirmed. Three signed-in Edge trials on
+  2026-12-06 UTC had a median of **0.914 s**. The seven-day usage comparison
+  remains open. Follow the
   [pilot measurement procedure](implementation/0080-pilot-measurements.md)
   for paired public checks, the signed-in trial, and seven-day usage snapshots.
 - [x] Teardown rehearsal (2026-11-30, Railway CLI):
