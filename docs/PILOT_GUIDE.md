@@ -29,6 +29,9 @@ On your first visit, FlowPilot suggests a workspace called **My workspace**.
 Rename it if you like, then choose **Create workspace**. Only you can see it
 unless you invite someone.
 
+FlowPilot reopens where you left off in this browser: the same workspace,
+view and Work items choices. **Sign out** forgets it.
+
 To repeat a task, give it a due date and choose **Repeat**. Completing it
 creates the next one, due one step later, with its checklist unchecked.
 

@@ -6,6 +6,9 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0105b](implementation/0105b-remember-where-i-was.md) reopens FlowPilot on the
+  last workspace, view and Work items choices, saved in this browser by user ID
+  (decision 0049). Sign out forgets it. No API or migration change.
 - [0105a](implementation/0105a-unfinished-by-default.md) starts Work items on
   **Unfinished** (open, active and blocked tasks plus scheduled events) through
   a new `task_status=unfinished_work` filter, and explains any finished or

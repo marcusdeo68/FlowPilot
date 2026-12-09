@@ -724,3 +724,14 @@ would see if 18 of the first 20 rows were completed, and why **Load more**
 could then show an empty page. Then explain why adding `status NOT IN
 ('completed', 'canceled')` to the SQL, before `LIMIT`, avoids both problems, and
 why the cursor must remember which filter it was made under.
+
+## Stored state is input
+
+Read [0105b](implementation/0105b-remember-where-i-was.md). Anyone with access
+to the browser, or a bug in another version of the page, can change
+`flowpilot.place.v1.<id>`. List what could go wrong if the page trusted it:
+select a workspace ID that is not in the list, reopen on **Your data**, or set
+a `<select>` to a value it does not offer. Then explain why the page checks the
+workspace against the list it just fetched instead of asking the server for
+the stored ID, and why a `storage` event from another tab's sign-out stops this
+page from writing the entry back.

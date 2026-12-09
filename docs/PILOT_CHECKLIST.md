@@ -179,6 +179,10 @@ secrets or personal details here.
 > result), never the text, for 90 days, or until your account is removed;
 > they are in your download. Turn it off with **Turn off AI suggestions**.
 >
+> **Where you left off.** Your browser also remembers which workspace and view
+> you used last, without any titles, so FlowPilot reopens there. Sign out
+> removes it.
+>
 > **Who can see it.** I run the database and can technically read it, so
 > please don't add anything sensitive.
 >
