@@ -42,6 +42,28 @@ SCOPES = "flowpilot:read flowpilot:write"
 Exchange = Callable[[str, str], str]
 EXCHANGE_SECONDS = 5.0
 SIGN_IN_STYLE = "form button[type=submit] { min-width: 44px; min-height: 44px; }"
+# Every sign-in problem page offers a fixed same-origin way forward (0104). The
+# links never carry request data.
+SIGN_IN_AGAIN = '<p><a href="/api/v2/login">Sign in again</a></p>'
+OPEN_FLOWPILOT = '<p><a href="/api/v2/workspace">Open FlowPilot</a></p>'
+ALREADY_SIGNED_IN = (
+    "<h1>You're already signed in</h1>"
+    "<p>To use a different account, sign out in FlowPilot first.</p>" + OPEN_FLOWPILOT
+)
+SIGN_IN_PENDING = (
+    "<h1>Sign-in already in progress</h1>"
+    "<p>A sign-in started in this browser in the last 5 minutes. Finish it in the other"
+    " tab or window, or wait up to 5 minutes, then sign in again.</p>" + SIGN_IN_AGAIN
+)
+# A callback after the 5-minute pending sign-in expired, or one already used, lands here.
+INVALID_CALLBACK = (
+    "<h1>Invalid sign-in callback</h1><p>This sign-in took too long or was already"
+    " used. Start a new sign-in.</p>" + SIGN_IN_AGAIN
+)
+INVALID_REQUEST = "<h1>Invalid sign-in request</h1><p>Start a new sign-in.</p>" + SIGN_IN_AGAIN
+SIGN_IN_UNAVAILABLE = (
+    "<h1>Sign-in unavailable</h1><p>Start again in a few minutes.</p>" + SIGN_IN_AGAIN
+)
 SIGN_IN_STYLE_HASH = base64.b64encode(
     hashlib.sha256(SIGN_IN_STYLE.encode("ascii")).digest()
 ).decode("ascii")
@@ -293,8 +315,11 @@ class LoginFlow:
             )
         )
 
+    def _has_session(self, request: Request) -> bool:
+        return "authorization" in request.headers or session_cookie(request) is not None
+
     def _no_session(self, request: Request):
-        if "authorization" in request.headers or session_cookie(request) is not None:
+        if self._has_session(request):
             raise HTTPException(409, "Sign out before starting another login")
 
     def _origin(self, request: Request):
@@ -350,7 +375,10 @@ class LoginFlow:
             self.transactions.consume(fields["state"], verifier)
             if "error" in fields:
                 return self._clear(
-                    self._page("<h1>Sign-in cancelled</h1><p>Start again when ready.</p>", 400)
+                    self._page(
+                        "<h1>Sign-in cancelled</h1><p>Start again when ready.</p>" + SIGN_IN_AGAIN,
+                        400,
+                    )
                 )
             identity = self.verifier.verify(
                 self.exchange(fields["code"], verifier), expected_client_id=self.config.client_id
@@ -379,18 +407,23 @@ class LoginFlow:
         except HTTPException as exc:
             return self._clear(
                 self._page(
-                    "<h1>Sign-in could not complete</h1><p>Sign out or start again.</p>",
+                    "<h1>Sign-in could not complete</h1><p>If you are already signed in,"
+                    " open FlowPilot. Otherwise start a new sign-in.</p>"
+                    + OPEN_FLOWPILOT
+                    + SIGN_IN_AGAIN,
                     exc.status_code,
                 )
             )
         except (InvalidLoginTransaction, InvalidAccessToken, InvalidSession):
             return self._clear(
-                self._page("<h1>Sign-in could not complete</h1><p>Start a new sign-in.</p>", 400)
+                self._page(
+                    "<h1>Sign-in could not complete</h1><p>Start a new sign-in.</p>"
+                    + SIGN_IN_AGAIN,
+                    400,
+                )
             )
         except (IdentityUnavailable, LoginStorageUnavailable, SessionUnavailable):
-            return self._clear(
-                self._page("<h1>Sign-in unavailable</h1><p>Start again later.</p>", 503)
-            )
+            return self._clear(self._page(SIGN_IN_UNAVAILABLE, 503))
 
     def routes(self) -> APIRouter:
         router = APIRouter()
@@ -422,17 +455,21 @@ class LoginFlow:
         @router.post(LOGIN_PATH)
         def begin(request: Request):
             self.browser.check_origin(request, required=True)
-            self._no_session(request)
+            # Keep the 409s, but as pages a person can act on rather than raw JSON (FP-074).
+            if self._has_session(request):
+                return self._page(ALREADY_SIGNED_IN, 409)
             if PENDING_COOKIE in request.cookies:
-                raise HTTPException(409, "A login is already pending; retry after it expires")
+                return self._page(SIGN_IN_PENDING, 409)
             try:
                 pending = self.transactions.begin()
             except LoginBusy as exc:
-                busy = self._page("<h1>Sign-in is busy</h1><p>Try again later.</p>", 429)
+                busy = self._page(
+                    "<h1>Sign-in is busy</h1><p>Try again later.</p>" + SIGN_IN_AGAIN, 429
+                )
                 busy.headers["Retry-After"] = str(exc.retry_after)
                 return busy
             except LoginStorageUnavailable:
-                return self._page("<h1>Sign-in unavailable</h1><p>Start again later.</p>", 503)
+                return self._page(SIGN_IN_UNAVAILABLE, 503)
             url = (
                 self.config.authorization_url
                 + "?"
@@ -484,22 +521,22 @@ class LoginFlow:
                     sign_in_form=True,
                 )
             except (InvalidLoginTransaction, UnicodeError):
-                return self._page("<h1>Invalid sign-in callback</h1>", 400)
+                return self._page(INVALID_CALLBACK, 400)
 
         @router.post(LOGIN_PATH + "/complete")
         async def complete(request: Request):
             self.browser.check_origin(request, required=True)
             if request.headers.get("content-type") != "application/x-www-form-urlencoded":
-                return self._clear(self._page("<h1>Invalid sign-in request</h1>", 400))
+                return self._clear(self._page(INVALID_REQUEST, 400))
             raw = bytearray()
             async for chunk in request.stream():
                 if len(raw) + len(chunk) > 8192:
-                    return self._clear(self._page("<h1>Invalid sign-in request</h1>", 400))
+                    return self._clear(self._page(INVALID_REQUEST, 400))
                 raw.extend(chunk)
             try:
                 decoded = raw.decode("ascii")
             except UnicodeError:
-                return self._clear(self._page("<h1>Invalid sign-in request</h1>", 400))
+                return self._clear(self._page(INVALID_REQUEST, 400))
             return await run_in_threadpool(self._complete, request, decoded)
 
         return router

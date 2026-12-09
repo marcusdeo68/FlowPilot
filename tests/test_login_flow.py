@@ -856,3 +856,84 @@ def test_unavailable_sign_in_storage_shows_the_unavailable_page(login_client, mo
     assert page.headers["cache-control"] == "no-store"
     assert "default-src 'none'" in page.headers["content-security-policy"]
     assert client.cookies.get(PENDING_COOKIE) is None and calls == []
+
+
+def assert_recovery_page(response, status, heading, link):
+    """A sign-in problem is a readable page with a fixed same-origin way forward (0104)."""
+    assert response.status_code == status
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-security-policy"].startswith("default-src 'none'")
+    assert f"<h1>{heading}</h1>" in response.text
+    assert link in response.text
+    assert "detail" not in response.text and "location" not in response.headers
+
+
+@pytest.mark.postgres
+def test_sign_in_conflicts_are_readable_pages(login_client):
+    client, calls, _, _, _ = login_client
+    state, verifier, _, _ = begin(client)
+    pending = client.post(LOGIN_PATH, headers={"Origin": ORIGIN}, follow_redirects=False)
+    assert_recovery_page(
+        pending, 409, "Sign-in already in progress", '<a href="/api/v2/login">Sign in again</a>'
+    )
+    assert "5 minutes" in pending.text
+    assert client.cookies.get(PENDING_COOKIE) == verifier
+    assert signed_in(complete(client, state))
+    already = client.post(LOGIN_PATH, headers={"Origin": ORIGIN}, follow_redirects=False)
+    assert_recovery_page(
+        already, 409, "You're already signed in", '<a href="/api/v2/workspace">Open FlowPilot</a>'
+    )
+    assert len(calls) == 1
+
+
+@pytest.mark.postgres
+def test_failed_sign_in_pages_offer_a_way_forward_without_reflecting_input(login_client):
+    client, _, _, _, _ = login_client
+    state, _, _, _ = begin(client)
+    marker = "<script>synthetic-marker</script>"
+    body = {
+        "state": state,
+        "iss": "https://identity.example",
+        "error": "access_denied",
+        "error_description": marker,
+    }
+    cancelled = client.post(
+        LOGIN_PATH + "/complete",
+        content=urlencode(body),
+        headers={"Origin": ORIGIN, "Content-Type": "application/x-www-form-urlencoded"},
+        follow_redirects=False,
+    )
+    assert_recovery_page(
+        cancelled, 400, "Sign-in cancelled", '<a href="/api/v2/login">Sign in again</a>'
+    )
+    begin(client)
+    failed = complete(client, "unknown-" + marker)
+    assert_recovery_page(
+        failed, 400, "Sign-in could not complete", '<a href="/api/v2/login">Sign in again</a>'
+    )
+    for page in (cancelled, failed):
+        assert "synthetic-marker" not in page.text
+
+
+@pytest.mark.postgres
+def test_expired_callback_and_invalid_completion_offer_a_way_forward(login_client):
+    """A callback after the 5-minute pending sign-in expired is not a dead end (#108 audit)."""
+    client, _, _, _, _ = login_client
+    state, _, _, _ = begin(client)
+    client.cookies.delete(PENDING_COOKIE, path=LOGIN_PATH)
+    query = urlencode({"state": state, "iss": "https://identity.example", "code": "synthetic"})
+    expired = client.get(LOGIN_PATH + "/callback?" + query)
+    assert_recovery_page(
+        expired, 400, "Invalid sign-in callback", '<a href="/api/v2/login">Sign in again</a>'
+    )
+    assert "took too long" in expired.text and "synthetic" not in expired.text
+    wrong_type = client.post(
+        LOGIN_PATH + "/complete",
+        content="state=x",
+        headers={"Origin": ORIGIN, "Content-Type": "text/plain"},
+        follow_redirects=False,
+    )
+    assert_recovery_page(
+        wrong_type, 400, "Invalid sign-in request", '<a href="/api/v2/login">Sign in again</a>'
+    )

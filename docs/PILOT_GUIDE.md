@@ -18,6 +18,8 @@ password.
 3. Enter your email and password on the Auth0 page, then choose **Continue
    sign-in** (or press Enter). You land in your workspace.
 4. If the first load is slow, the app was asleep. Wait a few seconds.
+5. If a page says a sign-in is already in progress, finish it in the other tab or
+   wait up to 5 minutes, then choose **Sign in again**.
 
 A sign-in lasts up to 12 hours. FlowPilot works on phones as well as computers.
 
