@@ -16,7 +16,9 @@ pilot-readiness review.
 | Provider reports cancellation | 400 | "Sign-in cancelled" | **Sign in again** |
 | Invalid or stale completion | 400 | "Sign-in could not complete" | **Sign in again** |
 | Completion while a session exists | 409 | "Sign-in could not complete" | **Open FlowPilot** and **Sign in again** |
-| Too many sign-ins starting | 429 | "Sign-in is busy" | **Sign in again** |
+| Callback after the 5-minute pending sign-in expired, or already used | 400 | "Invalid sign-in callback" and what happened | **Sign in again** |
+| Malformed completion request | 400 | "Invalid sign-in request" | **Sign in again** |
+| Too many sign-ins starting | 429 | "Sign-in is busy" ("Try again later", since the limit can last up to an hour) | **Sign in again** |
 | Identity or storage unavailable | 503 | "Sign-in unavailable" | **Sign in again** |
 
 ## Request and data path
@@ -58,6 +60,9 @@ up to 5 minutes, then sign in again" and offers **Sign in again**.
   shows the pending page and its link returns to the sign-in page; signing in
   from a second tab while signed in offers **Open FlowPilot**, which loads the
   workspace.
+- `test_expired_callback_and_invalid_completion_offer_a_way_forward` (added
+  after the #108 audit, finding F1) covers a callback whose pending cookie
+  expired and a completion with the wrong content type.
 - The existing status-code assertions in `tests/test_login_flow.py` and
   `tests/test_login_browser.py` pass unchanged.
 

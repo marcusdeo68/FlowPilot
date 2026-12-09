@@ -55,6 +55,12 @@ SIGN_IN_PENDING = (
     "<p>A sign-in started in this browser in the last 5 minutes. Finish it in the other"
     " tab or window, or wait up to 5 minutes, then sign in again.</p>" + SIGN_IN_AGAIN
 )
+# A callback after the 5-minute pending sign-in expired, or one already used, lands here.
+INVALID_CALLBACK = (
+    "<h1>Invalid sign-in callback</h1><p>This sign-in took too long or was already"
+    " used. Start a new sign-in.</p>" + SIGN_IN_AGAIN
+)
+INVALID_REQUEST = "<h1>Invalid sign-in request</h1><p>Start a new sign-in.</p>" + SIGN_IN_AGAIN
 SIGN_IN_UNAVAILABLE = (
     "<h1>Sign-in unavailable</h1><p>Start again in a few minutes.</p>" + SIGN_IN_AGAIN
 )
@@ -458,7 +464,7 @@ class LoginFlow:
                 pending = self.transactions.begin()
             except LoginBusy as exc:
                 busy = self._page(
-                    "<h1>Sign-in is busy</h1><p>Try again in a minute.</p>" + SIGN_IN_AGAIN, 429
+                    "<h1>Sign-in is busy</h1><p>Try again later.</p>" + SIGN_IN_AGAIN, 429
                 )
                 busy.headers["Retry-After"] = str(exc.retry_after)
                 return busy
@@ -515,22 +521,22 @@ class LoginFlow:
                     sign_in_form=True,
                 )
             except (InvalidLoginTransaction, UnicodeError):
-                return self._page("<h1>Invalid sign-in callback</h1>", 400)
+                return self._page(INVALID_CALLBACK, 400)
 
         @router.post(LOGIN_PATH + "/complete")
         async def complete(request: Request):
             self.browser.check_origin(request, required=True)
             if request.headers.get("content-type") != "application/x-www-form-urlencoded":
-                return self._clear(self._page("<h1>Invalid sign-in request</h1>", 400))
+                return self._clear(self._page(INVALID_REQUEST, 400))
             raw = bytearray()
             async for chunk in request.stream():
                 if len(raw) + len(chunk) > 8192:
-                    return self._clear(self._page("<h1>Invalid sign-in request</h1>", 400))
+                    return self._clear(self._page(INVALID_REQUEST, 400))
                 raw.extend(chunk)
             try:
                 decoded = raw.decode("ascii")
             except UnicodeError:
-                return self._clear(self._page("<h1>Invalid sign-in request</h1>", 400))
+                return self._clear(self._page(INVALID_REQUEST, 400))
             return await run_in_threadpool(self._complete, request, decoded)
 
         return router

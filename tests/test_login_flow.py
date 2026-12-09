@@ -914,3 +914,26 @@ def test_failed_sign_in_pages_offer_a_way_forward_without_reflecting_input(login
     )
     for page in (cancelled, failed):
         assert "synthetic-marker" not in page.text
+
+
+@pytest.mark.postgres
+def test_expired_callback_and_invalid_completion_offer_a_way_forward(login_client):
+    """A callback after the 5-minute pending sign-in expired is not a dead end (#108 audit)."""
+    client, _, _, _, _ = login_client
+    state, _, _, _ = begin(client)
+    client.cookies.delete(PENDING_COOKIE, path=LOGIN_PATH)
+    query = urlencode({"state": state, "iss": "https://identity.example", "code": "synthetic"})
+    expired = client.get(LOGIN_PATH + "/callback?" + query)
+    assert_recovery_page(
+        expired, 400, "Invalid sign-in callback", '<a href="/api/v2/login">Sign in again</a>'
+    )
+    assert "took too long" in expired.text and "synthetic" not in expired.text
+    wrong_type = client.post(
+        LOGIN_PATH + "/complete",
+        content="state=x",
+        headers={"Origin": ORIGIN, "Content-Type": "text/plain"},
+        follow_redirects=False,
+    )
+    assert_recovery_page(
+        wrong_type, 400, "Invalid sign-in request", '<a href="/api/v2/login">Sign in again</a>'
+    )
