@@ -32,6 +32,9 @@ verification for each revision. Update this file when an item's state changes.
   a new `task_status=unfinished_work` filter, and explains any finished or
   saved item that leaves the list on screen. **New task** on Today is due today.
   Resolves FP-075.
+- [0104](implementation/0104-sign-in-recovery-pages.md) turns the two sign-in
+  conflicts from raw JSON into readable pages and gives every sign-in problem page
+  a fixed same-origin link forward. Status codes are unchanged. Resolves FP-074.
 - [0101](implementation/0101-cross-browser-editor-recovery.md) verifies stale
   task editor keyboard recovery in Firefox and WebKit as well as Chromium.
   FP-009 still tracks physical devices and screen-reader validation.
