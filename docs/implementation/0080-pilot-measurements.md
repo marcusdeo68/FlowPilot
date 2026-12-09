@@ -55,6 +55,7 @@ out of the shared record.
 
 ## Seven days of usage
 
+
 1. In Railway workspace settings open **Usage** and select the FlowPilot
    project. Check the current plan and remaining allowance before starting.
    Choose a seven-day period inside one billing cycle.
@@ -83,5 +84,22 @@ Seven local tests passed across the public checker with mocked HTTPS responses
 and the sign-in, workspace selection and smoke workflows with synthetic HTTPS
 identity, Chromium and disposable PostgreSQL. A separate check confirmed that
 the PowerShell stopwatch captures elapsed time on a command failure and that
-the sample usage calculation yields $0.22. The live signed-in timing and
-one-week comparison remain open under [FP-044](../STATUS.md#open-issues-and-verification-gaps).
+the sample usage calculation yields $0.22.
+
+### Live signed-in trials on 2026-12-06 UTC
+
+Three fresh Edge 158.0.4370.61 sessions used the synthetic pilot account on
+Railway revision `90acad71`. The timer started on submission of **Continue
+sign-in** and stopped when the workspace selector was visible, enabled, and
+contained an enabled workspace option. The operator completed the three
+workspace checks and signed out between trials.
+
+| Start time (UTC) | Result | Seconds |
+| --- | --- | ---: |
+| 05:34:59.643 | Pass | 1.217 |
+| 05:35:36.215 | Pass | 0.877 |
+| 05:36:01.694 | Pass | 0.914 |
+
+The median was **0.914 seconds** on this browser, device and network.
+Credential entry occurred before timing began. The seven-day usage comparison
+remains open under [FP-044](../STATUS.md#open-issues-and-verification-gaps).
