@@ -57,6 +57,29 @@ class BrowserAuth:
         ):
             raise HTTPException(403, "Same-origin browser request required")
 
+    def check_navigation(self, request: Request) -> None:
+        """Allow a top-level page load from a link on another site (FP-077).
+
+        The page itself holds no user data, and the Strict session cookie is not
+        sent with a cross-site navigation, so following a link from webmail or chat
+        only loads the empty shell. The host and any Origin must still match, and
+        anything other than a document navigation keeps the same-origin rule.
+        """
+        fetch_sites = request.headers.getlist("sec-fetch-site")
+        if fetch_sites in (["cross-site"], ["same-site"]) and (
+            request.headers.getlist("sec-fetch-mode") == ["navigate"]
+            and request.headers.getlist("sec-fetch-dest") == ["document"]
+            and request.method == "GET"
+        ):
+            origin = self.sessions.browser.origin
+            origins = request.headers.getlist("origin")
+            if f"{request.url.scheme}://{request.url.netloc}" != origin or (
+                origins and origins != [origin]
+            ):
+                raise HTTPException(403, "Same-origin browser request required")
+            return
+        self.check_origin(request, required=False)
+
     def check_csrf(self, request: Request, credential: str) -> None:
         tokens = request.headers.getlist("x-csrf-token")
         if len(tokens) != 1 or not hmac.compare_digest(
