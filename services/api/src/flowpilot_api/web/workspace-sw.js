@@ -1,6 +1,6 @@
 "use strict";
 
-// Background reminder notifications (0102). The page shows each notification through
+// Background reminder notifications (0103). The page shows each notification through
 // this worker's registration. The worker has no fetch handler and keeps no stored
 // copies, so it never sees or saves FlowPilot's private responses. It only brings FlowPilot
 // forward when a notification is clicked.

@@ -1,4 +1,4 @@
-"""Background reminder notifications while a FlowPilot tab is open (0102)."""
+"""Background reminder notifications while a FlowPilot tab is open (0103)."""
 
 import json
 from datetime import UTC, datetime
@@ -277,3 +277,65 @@ def test_blocked_or_missing_notifications_keep_in_app_reminders(login_browser):
     notify = page.get_by_role("button", name="Background notifications", exact=True)
     expect(notify).to_be_disabled()
     expect(controls(page)["popup"].get_by_text("Synthetic yoga", exact=True)).to_be_visible()
+
+
+def test_hidden_tab_wakes_past_events_already_under_way(login_browser):
+    """The event list starts with events already under way (#107 audit F1)."""
+    page, _, origin, provider, _, _ = login_browser
+    workspace = start(page, origin, provider, "Busy wake")
+    for index in range(5):
+        seed_event(page, workspace, f"Ongoing synthetic block {index}", -10)
+    seed_event(page, workspace, "Later synthetic review", 40)
+    opt_in(page)
+    polls = requests_to(page, "/reminders?")
+    with page.expect_response(lambda response: "/work-events?" in response.url):
+        hide(page)
+    page.clock.fast_forward(20 * 60_000)
+    assert polls == []
+    with page.expect_response(is_poll):
+        page.clock.fast_forward(6 * 60_000)
+    assert len(polls) == 1
+
+
+def test_cut_off_event_list_still_wakes_within_15_minutes(login_browser):
+    """When more events exist than one page holds, the tab wakes to look again."""
+
+    def more(route):
+        response = route.fetch()
+        body = response.json()
+        body["has_more"] = True
+        route.fulfill(response=response, json=body)
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace = start(page, origin, provider, "Cut off wake")
+    seed_event(page, workspace, "Ongoing synthetic shift", -10)
+    opt_in(page)
+    page.route("**/work-events?*", more)
+    polls = requests_to(page, "/reminders?")
+    with page.expect_response(lambda response: "/work-events?" in response.url):
+        hide(page)
+    page.clock.fast_forward(14 * 60_000)
+    assert polls == []
+    with page.expect_response(is_poll):
+        page.clock.fast_forward(2 * 60_000)
+    assert len(polls) == 1
+
+
+def test_withdrawn_permission_asks_again_instead_of_turning_off(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    start(page, origin, provider, "Withdrawn permission")
+    _, notify = opt_in(page)
+    page.evaluate(
+        """() => Object.defineProperty(Notification, "permission", {
+          configurable: true, get: () => "denied",
+        })"""
+    )
+    notify.click()
+    expect(
+        page.get_by_text("Your browser blocks FlowPilot notifications.", exact=False)
+    ).to_be_visible()
+    expect(notify).to_have_attribute("aria-pressed", "false")
+    assert '"notify": true' not in json.dumps(saved(page))
+    assert '\\"notify\\":true' not in json.dumps(saved(page))

@@ -49,10 +49,15 @@ No new API, migration or server data.
    passes a `background` flag (hidden, unfocused, or a wake) to `announce`,
    which shows a notification through the worker registration for keys this
    tab has not seen.
-3. When the tab is hidden, `armWake` reads `GET /work-events?limit=5` once and
+3. When the tab is hidden, `armWake` reads `GET /work-events?limit=100` once and
    sets one timer for the earliest future moment an event enters its lead time,
-   or a snooze ends, but never past the session's expiry. When it fires,
-   `poll(true)` makes one `/reminders` request and then arms the next wake.
+   or a snooze ends, but never past the session's expiry. That list starts with
+   events already under way, so it reads the most it can. If the list is cut off
+   (`has_more`), the timer is set no later than the moment the first unlisted
+   event could open (the last listed start minus the lead time), or 15 minutes
+   from now if that moment has passed. When it fires, `poll(true)` makes one
+   `/reminders` request and then arms the next wake. Reminder choices changed
+   in another tab re-arm the wake.
 4. The server authorizes every request as before. Browser state can only hide
    reminders.
 5. `workspace_ui.py` serves the worker with `Content-Security-Policy:
@@ -81,7 +86,7 @@ No new API, migration or server data.
 
 ## Validation evidence
 
-- `tests/test_reminder_notifications_browser.py` (7 Chromium tests):
+- `tests/test_reminder_notifications_browser.py` (10 Chromium tests):
   - the worker route's headers and a source check for no `fetch`, `push`,
     stored copies or `importScripts`;
   - opt-in registers the worker and stores `notify` with no titles; a new
@@ -92,6 +97,12 @@ No new API, migration or server data.
     enters its lead time, and none after that wake;
   - a snooze ending in a hidden tab announces the reminder once;
   - a dismissed reminder never wakes the tab;
+  - five events already under way do not stop the wake for a later event, and
+    a cut-off event list wakes the tab after 15 minutes (both from the #107
+    audit, finding F1, and both fail on the audited revision);
+  - if the browser's permission was withdrawn, a click asks again and turns the
+    stored choice off when refused, instead of saying "off" while the button
+    looked off (finding F3);
   - Sign out unregisters the worker and removes the saved entry;
   - a refused permission keeps the toggle off, and a browser without
     notifications disables it, with in-app reminders still working.
@@ -116,7 +127,17 @@ No new API, migration or server data.
 - The browser permission prompt itself is not exercised by the automated
   tests, and Firefox and WebKit run only the smoke suite (FP-009).
 - Each tab announces separately; the shared tag makes their notifications
-  replace each other rather than stack.
+  replace each other rather than stack, and a replacement does not alert again
+  (`renotify: false`).
+- A failed request during a hidden wake is not retried; the reminder appears
+  when the tab is next visible.
+- Chrome's Energy Saver can freeze a background tab, which delays its wake
+  until the tab is shown.
+- A session that simply expires leaves the worker registered and any
+  notification open. Both carry only the constant text, and the next Sign out
+  removes the worker.
+- With more than 100 events in the next week, the cut-off rule can wake the
+  tab every 15 minutes until the list fits.
 
 ## Next increment
 

@@ -16,7 +16,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   const dismiss = document.querySelector("#dismiss-reminders");
   const notifyToggle = document.querySelector("#toggle-reminder-notifications");
   const workspaces = new Map();
-  // Background notifications (0102) carry constant text: lock screens and the
+  // Background notifications (0103) carry constant text: lock screens and the
   // notification history must never show a title, a count, or a workspace.
   const NOTICE_TITLE = "FlowPilot";
   const NOTICE_BODY = "You have a reminder. Open FlowPilot to see it.";
@@ -98,13 +98,21 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     const times = [...state.snoozed.values()].filter(until => until > now);
     if (state.preferences.category !== "tasks") {
       try {
+        // The list starts with events already under way, so read as many as allowed.
         const page = await request("workspaces/" + encodeURIComponent(workspace)
-          + "/work-events?limit=5", { headers: { "X-CSRF-Token": session.csrf_token } });
+          + "/work-events?limit=100", { headers: { "X-CSRF-Token": session.csrf_token } });
         if (version !== generation || !document.hidden || !notifying()) return;
         const leadTime = Number(state.preferences.lead) * 60_000;
         for (const event of page.items) {
           const opens = Date.parse(event.data.starts_at) - leadTime;
           if (opens > Date.now()) times.push(opens);
+        }
+        // Unlisted events start no earlier than the last listed one. Wake by the time
+        // the first of them could open, or after 15 minutes if that has passed.
+        const last = page.items.at(-1);
+        if (page.has_more && last) {
+          const earliest = Date.parse(last.data.starts_at) - leadTime;
+          times.push(earliest > Date.now() ? earliest : Date.now() + 15 * 60_000);
         }
       } catch (failure) {
         if (version !== generation || expired(failure)) return;
@@ -421,7 +429,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     notifyToggle.setAttribute("aria-pressed", String(notifying()));
   }
 
-  // `woken` is a hidden tab's single timed check (0102); otherwise only a visible tab polls.
+  // `woken` is a hidden tab's single timed check (0103); otherwise only a visible tab polls.
   async function poll(woken = false) {
     if (!workspace || !state?.enabled || (document.hidden && !woken) || pending) return;
     if (session.expires_at * 1000 <= Date.now()) {
@@ -540,7 +548,9 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   notifyToggle.addEventListener("click", async () => {
     if (!workspace || !state?.enabled) return;
     const id = workspace;
-    if (state.notify) {
+    // Follow what the button shows: if the browser's permission was withdrawn, a click
+    // asks again instead of turning off a choice that no longer works.
+    if (notifying()) {
       state.notify = false;
       persist();
       clearTimeout(wakeTimer);
@@ -559,6 +569,10 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
       ? await Notification.requestPermission() : Notification.permission;
     if (id !== workspace || !state?.enabled) return;
     if (permission !== "granted") {
+      if (state.notify) {
+        state.notify = false;
+        persist();
+      }
       syncSettings();
       note("Your browser blocks FlowPilot notifications. Allow them in this site's browser settings.");
       return;
@@ -619,6 +633,8 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
       applyPreferences(previous.preferences);
       if (!popup.hidden) display(shown.filter(item => !suppressed(item.key)), !overflow.hidden);
     } else syncSettings();
+    // A hidden tab does not poll, so choices from another tab re-arm its single wake.
+    if (document.hidden) void armWake();
   });
 
   function applyAction(name, key) {
