@@ -90,11 +90,15 @@ they choose **New task**; the due date is already today's date.
   **Canceled**) explicitly, with every assertion kept: the deletion helper
   `setup_work`, the reopen helper `seeded(..., any_status=True)`, and
   `test_read_only_member_sees_no_delete`, which would otherwise pass without
-  testing anything. The exact-query assertions in
+  testing anything. Three `tests/test_login_browser.py` tests (due tasks, the
+  event lifecycle, and private sources) and
+  `tests/test_task_recurrence_browser.py` select **Any status** before looking
+  for finished work. The exact-query assertions in
   `tests/test_work_sorting_browser.py` and the routed list URLs in
   `tests/test_status_failure_focus_browser.py` now include
   `task_status=unfinished_work`. One assertion records an intended change:
-  switching workspace now resets **Task status** to `unfinished_work`, not `""`.
+  switching workspace, and **Go to work list** from the inbox, now set **Task
+  status** to `unfinished_work`, not `""`.
 
 ## Limitations
 
