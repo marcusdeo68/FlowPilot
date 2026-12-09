@@ -11,6 +11,17 @@ strict rule (every friend clicking an emailed link got a 403); a `Lax` session
 cookie (would send the credential on cross-site navigations); an interstitial
 page (another click for no security gain). See
 [0108](implementation/0108-links-from-other-sites.md).
+## 0048 - Work items defaults to unfinished work through a new server filter value
+
+The browser's **Task status** filter starts on `unfinished_work`, a new
+`task_status` value that excludes completed and canceled items of every kind
+and keeps scheduled events. The owner chose "default to Unfinished" on
+2026-12-09. `unfinished` keeps its documented tasks-only meaning and is offered
+as **Unfinished tasks only**. Rejected: redefining `unfinished` (breaks the API
+contract and its tests); filtering in the browser (breaks keyset pages and
+**Load more**); a separate "Hide finished" toggle (one more control); keeping
+canceled events in the default (they are finished). See
+[0105a](implementation/0105a-unfinished-by-default.md).
 
 ## 0047 - Background notifications come from an open tab, with constant text; no push until a scheduler exists
 

@@ -87,7 +87,12 @@ def test_due_sort_orders_tasks_and_loads_more(login_browser):
     with page.expect_request("**/work-page/sorted?*") as sent:
         sort_control(page).select_option("due")
     assert sent.value.method == "GET"
-    assert query_of(sent.value) == {"limit": ["20"], "sort": ["due"]}
+    # The default Task status is Unfinished (0105a).
+    assert query_of(sent.value) == {
+        "limit": ["20"],
+        "sort": ["due"],
+        "task_status": ["unfinished_work"],
+    }
     expected = [f"Dated {i:02}" for i in range(21, 0, -1)] + ["Undated B", "Undated A"]
     expect(titles(page)).to_have_text(expected[:20])
     expect(page.locator("#work-status")).to_have_text(BY_DUE)
@@ -102,7 +107,7 @@ def test_due_sort_orders_tasks_and_loads_more(login_browser):
     # Newest first again sends the original request.
     with page.expect_request("**/work-page?*") as plain:
         sort_control(page).select_option("")
-    assert query_of(plain.value) == {"limit": ["20"]}
+    assert query_of(plain.value) == {"limit": ["20"], "task_status": ["unfinished_work"]}
     expect(titles(page).first).to_have_text("Dated 21")
     expect(page.locator("#work-status")).to_have_text("")
     expect(page.get_by_role("button", name="New event", exact=True)).to_be_visible()
@@ -289,7 +294,12 @@ def test_sort_visibility_persistence_and_reset(login_browser):
     expect(sort).to_be_hidden()
     with page.expect_request("**/work-page/sorted?*") as sent:
         view.select_option("all")
-    assert query_of(sent.value) == {"limit": ["20"], "sort": ["due"]}
+    # The default Task status is Unfinished (0105a).
+    assert query_of(sent.value) == {
+        "limit": ["20"],
+        "sort": ["due"],
+        "task_status": ["unfinished_work"],
+    }
     expect(sort).to_have_value("due")
 
     # The Today shortcut resets the sort and sends no sort.
@@ -313,7 +323,8 @@ def test_sort_visibility_persistence_and_reset(login_browser):
     with page.expect_request("**/work-page?*"):
         page.get_by_label("Workspace", exact=True).select_option(workspace)
     expect(sort).to_have_value("")
-    expect(page.get_by_label("Task status", exact=True)).to_have_value("")
+    # Switching workspace restores the default status filter (0105a).
+    expect(page.get_by_label("Task status", exact=True)).to_have_value("unfinished_work")
 
     # Signing out resets it as well.
     sort.select_option("due")

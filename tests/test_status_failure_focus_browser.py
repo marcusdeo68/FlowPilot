@@ -43,7 +43,9 @@ def test_failed_status_change_focuses_retry(login_browser, action, outcome):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
-    workspace, (created,) = seeded(page, origin, provider, "Failed status", task("Fold laundry"))
+    workspace, (created,) = seeded(
+        page, origin, provider, "Failed status", task("Fold laundry"), any_status=True
+    )
     laundry = row(page, "Fold laundry")
     start = laundry.get_by_role("button", name="Start task", exact=True)
     if action == "Undo completion":
@@ -174,7 +176,9 @@ def test_retry_load_failure_focuses_retry_again(login_browser):
     fail(page, 503)
     start.press("Enter")
     expect(retry(page)).to_be_focused()
-    listing = origin + f"/api/v2/workspaces/{workspace}/work-page?limit=20"
+    listing = (
+        origin + f"/api/v2/workspaces/{workspace}/work-page?limit=20&task_status=unfinished_work"
+    )
     page.route(listing, lambda route: route.fulfill(status=503), times=1)
     page.keyboard.press("Enter")
     expect(page.get_by_text("Could not load work items.", exact=True)).to_be_visible()
@@ -195,7 +199,9 @@ def test_retry_load_preserves_focus_moved_elsewhere(login_browser):
     start.press("Enter")
     expect(retry(page)).to_be_focused()
     held = []
-    listing = origin + f"/api/v2/workspaces/{workspace}/work-page?limit=20"
+    listing = (
+        origin + f"/api/v2/workspaces/{workspace}/work-page?limit=20&task_status=unfinished_work"
+    )
     page.route(listing, lambda route: held.append(route))
     with page.expect_request(listing):
         page.keyboard.press("Enter")

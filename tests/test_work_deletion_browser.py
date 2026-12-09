@@ -51,14 +51,22 @@ def event(title):
     }
 
 
-def setup_work(page, origin, provider, items, name="Work deletion"):
+def setup_work(page, origin, provider, items, name="Work deletion", any_status=True):
     lb.open_workspace(page, origin, provider)
     workspace = lb.create_workspace_in_browser(page, origin, name)
     made = [make(page, workspace, *args) for args in items]
     page.reload()
     lb.wait_for_workspace_list(page)
     page.get_by_label("Workspace", exact=True).select_option(workspace)
+    if any_status:
+        # Canceled work is listed under Any status, not the Unfinished default (0105a).
+        show_any_status(page)
     return workspace, made
+
+
+def show_any_status(page):
+    with page.expect_response(lambda response: "/work-page" in response.url):
+        page.get_by_label("Task status", exact=True).select_option("")
 
 
 def row(page, title):
@@ -266,6 +274,7 @@ def test_read_only_member_sees_no_delete(login_browser, pg):
     page.reload()
     lb.wait_for_workspace_list(page)
     page.get_by_label("Workspace", exact=True).select_option(workspace)
+    show_any_status(page)
     expect(row(page, "Read only canceled")).to_be_visible()
     expect(page.get_by_role("button", name="Delete permanently…", exact=True)).to_have_count(0)
 

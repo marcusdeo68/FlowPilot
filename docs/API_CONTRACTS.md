@@ -351,6 +351,11 @@ instead. Read scope and active membership are required; private tasks
 stay creator-only, and nothing is written. `task_status=unfinished` (open,
 active, or blocked tasks) is accepted on `work-page`, `work-page/search`, and
 both sorted routes. See [0070](implementation/0070-tidy-work-items.md).
+`task_status=unfinished_work` is accepted on the same routes and lists every
+item that is not completed or canceled: open, active and blocked tasks and
+scheduled events. The browser uses it as the default filter. The sorted routes
+list tasks only, so there it returns the same rows as `unfinished`. See
+[0105a](implementation/0105a-unfinished-by-default.md).
 
 `work-page` accepts an optional `visibility=private|workspace`. It applies the
 filter before pagination and requires the cursor to match the filter as well as

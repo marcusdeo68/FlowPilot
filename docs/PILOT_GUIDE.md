@@ -35,8 +35,10 @@ creates the next one, due one step later, with its checklist unchecked.
 Completed something by mistake? Choose **Undo completion**, or filter Work
 items by Completed and choose **Reopen task**.
 
-To see only what is left to do, choose **Unfinished** in **Task status**. To
-put tasks in order, choose **Due date** or **Priority** in **Sort by**; tasks
+Work items starts on **Unfinished** in **Task status**: open, active and
+blocked tasks and upcoming events. Finished work moves out of the list; choose
+**Any status** or **Completed** to see it again. **New task** on Today is due
+today. To put tasks in order, choose **Due date** or **Priority** in **Sort by**; tasks
 without a due date come last, and events are listed only under **Newest
 first**.
 
@@ -44,8 +46,9 @@ To get rid of a note, archive it first, then open **Archived notes** and choose
 **Delete permanently…**. This cannot be undone. Copies you already sent to
 **Private inbox** with **Review as task** stay there.
 
-To get rid of a private task or event made by mistake, cancel it first, then
-choose **Delete permanently…** on it in **Work items**. This also deletes its
+To get rid of a private task or event made by mistake, cancel it first, choose
+**Any status** or **Canceled** in **Task status**, then choose **Delete
+permanently…** on it in **Work items**. This also deletes its
 checklist and history, and cannot be undone. Sources stay in **Private inbox**.
 Shared items cannot be deleted.
 
