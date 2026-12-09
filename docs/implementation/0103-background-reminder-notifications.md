@@ -1,0 +1,125 @@
+# Implementation 0103 — Background reminder notifications
+
+In-app reminders ([0026](0026-in-app-reminders.md),
+[0089](0089-persistent-reminder-choices.md)) appeared only while FlowPilot was
+on screen. A person working in another tab or window missed them. This
+increment adds an opt-in OS notification while a FlowPilot tab is open, with
+text that reveals nothing. Delivery while FlowPilot is closed is not part of it
+(see Limitations and decision 0047).
+
+## Changed behavior
+
+- **Reminder settings** has a **Background notifications** toggle
+  (`aria-pressed`). It is off by default and is available only while **In-app
+  reminders** is on. It is saved with the other reminder choices for that
+  workspace in this browser.
+- Turning it on asks the browser for notification permission, from the click.
+  If the browser refuses, the toggle stays off and the status says "Your
+  browser blocks FlowPilot notifications. Allow them in this site's browser
+  settings." If the browser lacks notifications or service workers, the toggle
+  is disabled and in-app reminders keep working.
+- While it is on, each reminder that first appears while the page is unfocused
+  or hidden shows one notification: title "FlowPilot", body "You have a
+  reminder. Open FlowPilot to see it.", tag `flowpilot-reminder`. Several
+  reminders, or several tabs, replace one notification instead of stacking. A
+  reminder already shown on screen is never announced; a snoozed one can be
+  announced again when its snooze ends.
+- Clicking the notification brings an open FlowPilot window forward, or opens
+  `/api/v2/workspace`.
+- Turning the toggle or reminders off, losing access to the workspace, a
+  sign-out in another tab, Sign out and Reset session close FlowPilot's
+  notifications. Sign out and Reset session also unregister the service worker.
+
+## Example
+
+A pilot user turns on reminders and **Background notifications**, then switches
+to another tab to write an email. Fifteen minutes before their synthetic
+"Standup" event, the hidden FlowPilot tab wakes once, asks the server for
+reminders, and the OS shows "FlowPilot — You have a reminder. Open FlowPilot to
+see it." Clicking it returns to FlowPilot, where the popup shows "Standup".
+
+## Request and data path
+
+No new API, migration or server data.
+
+1. `workspace-reminders.js` registers `/api/v2/workspace-sw.js` with scope
+   `/api/v2/workspace` when the person opts in (and on later loads while the
+   choice is on).
+2. A visible tab keeps polling `GET /reminders` every 30 seconds. `render`
+   passes a `background` flag (hidden, unfocused, or a wake) to `announce`,
+   which shows a notification through the worker registration for keys this
+   tab has not seen.
+3. When the tab is hidden, `armWake` reads `GET /work-events?limit=5` once and
+   sets one timer for the earliest future moment an event enters its lead time,
+   or a snooze ends, but never past the session's expiry. When it fires,
+   `poll(true)` makes one `/reminders` request and then arms the next wake.
+4. The server authorizes every request as before. Browser state can only hide
+   reminders.
+5. `workspace_ui.py` serves the worker with `Content-Security-Policy:
+   default-src 'none'`; the middleware adds `Cache-Control: no-store`.
+
+## Why it is structured this way
+
+- **Constant text.** Lock screens and OS notification history are outside
+  FlowPilot's control and outlive sign-out, so the notification must say
+  nothing a passer-by should not see.
+- **A worker with no fetch handler.** Chromium shows page-created
+  notifications only through a service worker registration, and a click needs
+  a handler. Without a fetch handler or stored copies, the worker cannot see,
+  serve or keep private responses, so it adds no data path.
+- **One timed wake instead of polling.** Decision 0042 forbids polling hidden
+  tabs, which would keep the free Railway app awake. A wake happens only when a
+  reminder can newly appear. Task reminders change at day boundaries, so they
+  do not wake a hidden tab; they are announced on the next visible or wake
+  poll.
+- **No Web Push yet.** Push would need a scheduler that runs while the app
+  sleeps. Railway's Free plan has no cron and stops idle services; the Hobby
+  plan costs $5 a month. Push also sends endpoints and timing to Google,
+  Mozilla, Apple or Microsoft. Decision 0047 records the options.
+- **Browser-only choice.** Like the other reminder choices, it lives in
+  `localStorage`, so export, erasure and audit are unchanged.
+
+## Validation evidence
+
+- `tests/test_reminder_notifications_browser.py` (7 Chromium tests):
+  - the worker route's headers and a source check for no `fetch`, `push`,
+    stored copies or `importScripts`;
+  - opt-in registers the worker and stores `notify` with no titles; a new
+    reminder while focused is shown but not announced; a new reminder while
+    unfocused gives exactly one notification with the constant text and no
+    synthetic title; turning it off stops further notifications;
+  - a hidden tab makes no reminder request for 20 minutes, one when the event
+    enters its lead time, and none after that wake;
+  - a snooze ending in a hidden tab announces the reminder once;
+  - a dismissed reminder never wakes the tab;
+  - Sign out unregisters the worker and removes the saved entry;
+  - a refused permission keeps the toggle off, and a browser without
+    notifications disables it, with in-app reminders still working.
+- Headless Chromium denies notification permission whatever the context
+  grants, so the tests present "granted" to the page and record
+  `showNotification` calls. Test identity tokens last five minutes, so the
+  tests extend the page's view of the session; the server still checks the
+  real credential.
+- Mutation checks: announcing while focused, polling a hidden tab after a wake,
+  not re-announcing after a snooze, and putting the title in the body each fail
+  a named test.
+- The existing reminder, persistence, heads-up and accessibility tests pass
+  unchanged.
+
+## Limitations
+
+- Nothing arrives while FlowPilot is closed. Most phones pause background tabs,
+  and iOS offers notifications only to installed web apps, so this mostly
+  helps desktop browsers.
+- Browsers slow timers in hidden tabs, so a notification can arrive up to about
+  a minute late.
+- The browser permission prompt itself is not exercised by the automated
+  tests, and Firefox and WebKit run only the smoke suite (FP-009).
+- Each tab announces separately; the shared tag makes their notifications
+  replace each other rather than stack.
+
+## Next increment
+
+Closed-app delivery needs the owner's Railway plan decision: Web Push with
+VAPID keys and a Railway cron sender on the Hobby plan ($5 a month), or a
+zero-cost external scheduler with best-effort timing.

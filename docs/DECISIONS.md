@@ -11,6 +11,25 @@ strict rule (every friend clicking an emailed link got a 403); a `Lax` session
 cookie (would send the credential on cross-site navigations); an interstitial
 page (another click for no security gain). See
 [0108](implementation/0108-links-from-other-sites.md).
+## 0047 - Background notifications come from an open tab, with constant text; no push until a scheduler exists
+
+After opt-in, a FlowPilot tab shows one OS notification, "You have a reminder.
+Open FlowPilot to see it.", when a reminder first appears while the page is
+unfocused or hidden. The text never includes a title, count, workspace or ID,
+because lock screens and notification history outlive sign-out. Notifications
+are shown through a same-origin service worker that has no fetch handler and
+stores nothing; it only focuses FlowPilot when a notification is clicked. A
+hidden tab still never polls (0042): it sets one timer for the next moment a
+reminder can appear (an event entering its lead time, or a snooze ending) and
+makes one reminder request then. The choice is stored with the other reminder
+choices in this browser, so nothing is added to the server, export or erasure.
+Rejected for now: Web Push with VAPID keys (Railway's Free plan has no cron and
+sleeps idle apps, so nothing could send at reminder time; Hobby costs $5 a
+month); an external scheduler (a new provider and a public trigger endpoint);
+Notification Triggers and periodic background sync (not shipped, or
+Chromium-only with browser-chosen hours); polling hidden tabs (keeps the app
+awake); titles in notifications (privacy). See
+[0103](implementation/0103-background-reminder-notifications.md).
 
 ## 0046 - Delete only an unused source, with its suggestion, under a per-source erasure grant
 

@@ -99,9 +99,12 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
   with timing, snooze/dismiss controls, grouped updates and duplicate-alert
   suppression, delivered within an open FlowPilot view (0026, 0027, 0051, 0052,
   0089, 0090).
-- [ ] Browser/OS notifications and closed-app delivery: a service worker, a Web
-  Push provider and privacy review, generic notification text, and a server that
-  wakes at reminder time (decision 0042).
+- [x] Browser/OS notifications with generic text while a FlowPilot tab is open,
+  through a service worker with no fetch handler (decision 0047,
+  [0103](implementation/0103-background-reminder-notifications.md)).
+- [ ] Closed-app delivery: Web Push with VAPID keys, a push-service privacy
+  review, and a scheduler that wakes at reminder time. Railway's Free plan has
+  no cron, so this needs the owner's plan decision (decision 0047).
 - [x] First local dashboard shell with a today view and API-backed manual commitment capture.
 - [x] Capture and browse private manual sources and review task suggestions in the signed-in workspace (0020).
 - [x] ~~Replace sample-only inbox and schedule cards with typed synthetic source/evidence fixtures.~~

@@ -360,10 +360,25 @@ tokens. Every read treats the entry as untrusted: unknown values fall back to
 defaults, keys must have the expected shape and still matter, snoozes are capped
 at 30 minutes, and oversized entries are ignored. The entry can only hide
 reminders the server authorized. Sign out and Reset session remove it. A
-script injected into the page could read it, but it holds no secrets. FlowPilot
-shows no browser or OS notifications: titles on lock screens and in OS
-notification history would outlive sign-out. Future notifications should
-default to generic text (decision 0042). Since
+script injected into the page could read it, but it holds no secrets. Since
+[0103](implementation/0103-background-reminder-notifications.md), a person can
+opt in to **Background notifications** (decision 0047). The text is constant
+("You have a reminder. Open FlowPilot to see it."), with no title, count,
+workspace, icon or ID, because lock screens and OS notification history
+outlive sign-out. The notification is shown locally by the browser: no push
+service (Google, Mozilla, Apple, Microsoft) is contacted and nothing is stored
+on the server. A same-origin service worker scoped to `/api/v2/workspace`
+shows it. The worker has no fetch handler and keeps no stored copies, so it
+cannot see or serve private responses; its script is sent with
+`Content-Security-Policy: default-src 'none'`, and Sign out and Reset session
+unregister it and close FlowPilot's notifications. A hidden tab makes one
+reminder request at the next moment a reminder can appear, never a periodic
+poll, and every request is still authorized by the server. Browser permission
+is requested only from the person's click and can be withdrawn in the
+browser's site settings; the in-app toggle turns notifications off without
+it. Closed-app delivery (Web Push) would add a third-party push service,
+capability-URL endpoints, a server-side sender and a scheduler; it needs its
+own review. Since
 [0090](implementation/0090-advance-task-reminders.md), due-task reminders can
 cover up to seven days ahead. They return only tasks the viewer can already see
 in Work items, and a heads-up's stored key adds only a `:before` suffix, so no

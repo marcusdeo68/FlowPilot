@@ -377,6 +377,17 @@ happens? Explain why `mutate` in `workspace-events.js` asks for focus only after
 `syncControls()` has run, and why `focusLost()` also checks `:disabled` even
 though Chromium already moves focus to the body.
 
+## Service workers without a fetch handler
+
+Read [0103](implementation/0103-background-reminder-notifications.md). A
+service worker's scope decides which pages it controls, and a `fetch` handler
+is what lets it intercept their requests. In Chromium devtools, open
+Application → Service workers after opting in: which scope is shown, and why
+does `/api/v2/workspaces/...` fall inside it? Explain why FlowPilot's worker
+can control those pages without seeing any of their responses. Then explain
+why the hidden tab's single timer does not keep the Railway app awake, while a
+30-second poll would.
+
 ## Lock order and deadlocks
 
 Read [0095](implementation/0095-delete-inbox-sources.md). In a scratch copy,

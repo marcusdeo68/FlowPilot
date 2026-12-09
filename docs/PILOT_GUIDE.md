@@ -95,9 +95,14 @@ remembers these choices, and the reminders you snooze or dismiss, for each
 workspace in this browser, across reloads and tabs.
 
 Reminders appear only while FlowPilot is open and on screen. FlowPilot checks
-every 30 seconds and as soon as you come back to the tab. There are no phone or
-desktop notifications, and nothing arrives while FlowPilot is closed. **Sign
-out** removes the saved reminder choices from this browser.
+every 30 seconds and as soon as you come back to the tab. To be told about a
+reminder while FlowPilot is in a background tab or window, open **Reminder
+settings** and choose **Background notifications**, then allow notifications
+when your browser asks. The notification says only "You have a reminder";
+click it to return to FlowPilot. It works only while FlowPilot is open in a
+tab: nothing arrives while FlowPilot is closed, and most phones pause
+background tabs. **Sign out** removes the saved reminder choices from this
+browser and turns notifications off.
 
 ### On a shared computer
 

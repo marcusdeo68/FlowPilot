@@ -141,9 +141,15 @@
             </select>
           </div>
         </div>
+        <div class="actions">
+          <button id="toggle-reminder-notifications" type="button" aria-pressed="false" disabled>Background notifications</button>
+        </div>
+        <p id="reminder-notification-note">Notifications say only "You have a reminder" and appear
+          only while FlowPilot is open in a tab, even one in the background. Closed tabs and most
+          phones get nothing. Your browser's site settings control whether FlowPilot may show them.</p>
         <p id="reminder-storage-note">FlowPilot saves these choices, and the reminders you snooze
-          or dismiss, in this browser only. Reminders appear only while FlowPilot is open on
-          screen. Sign out to remove them.</p>
+          or dismiss, in this browser only. In-app reminders appear only while FlowPilot is open
+          on screen. Sign out to remove them.</p>
       </details>
       <aside id="reminder-popup" aria-labelledby="reminder-heading" hidden>
         <h2 id="reminder-heading">Reminders</h2>
