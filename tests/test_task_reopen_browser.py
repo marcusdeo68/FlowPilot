@@ -332,3 +332,48 @@ def test_denied_undo_in_today_focuses_refresh_workspaces(login_browser):
     assert denied.value.status == 403
     expect(page.get_by_text("Today is unavailable.", exact=False)).to_be_visible()
     expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()
+
+
+@pytest.mark.parametrize("outcome", ["denied", "reopened"])
+def test_undo_during_today_reload_places_focus_when_it_settles(login_browser, outcome):
+    """Undo pressed before the completion's reload settles keeps its focus (FP-076)."""
+    from playwright.sync_api import Route, expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Denied undo reload")
+    today = page.evaluate("() => localDate()")
+    api(page, f"/api/v2/workspaces/{workspace}/work", task("Mop synthetic hall", today))
+    page.reload()
+    page.get_by_role("button", name="Today", exact=True).click()
+    hall = row(page, "Mop synthetic hall")
+    click_status(page, hall, "Start task")
+    expect(hall.get_by_role("button", name="Complete task", exact=True)).to_be_enabled()
+    reloads: list[Route] = []
+    page.route("**/work-due?*", lambda route: reloads.append(route))
+    click_status(page, hall, "Complete task")
+    undo = page.get_by_role("button", name="Undo completion", exact=True)
+    expect(undo).to_be_focused()
+    expect(page.get_by_text("Loading work items…", exact=True)).to_be_visible()
+    reopens: list[Route] = []
+    page.route("**/work/*/transitions", lambda route: reopens.append(route))
+    page.keyboard.press("Enter")
+    expect(undo).to_be_disabled()
+    page.wait_for_function("() => true")  # one round trip delivers the held-route events
+    assert len(reloads) == 1 and len(reopens) == 1
+    # The completion's reload settles while Undo's own request is still pending.
+    reloads[0].continue_()
+    expect(page.get_by_text("No tasks due today or overdue.", exact=True)).to_be_visible()
+    if outcome == "reopened":
+        page.unroute("**/work-due?*")
+        with page.expect_response(lambda r: r.url.endswith("/transitions")) as reopened:
+            reopens[0].continue_()
+        assert reopened.value.status == 200
+        expect(page.get_by_text("Task reopened.", exact=True)).to_be_visible()
+        expect(hall.get_by_role("button", name="Edit task", exact=True)).to_be_focused()
+        return
+    with page.expect_response(lambda r: r.url.endswith("/transitions")) as denied:
+        reopens[0].fulfill(status=403)
+    assert denied.value.status == 403
+    expect(page.get_by_text("Today is unavailable.", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()

@@ -1380,8 +1380,10 @@ function focusLost() {
 }
 
 // A successful refresh may have replaced the row or excluded it from the view.
+// A change started while it loaded (Undo pressed during the reload) disabled its own
+// button; leave focus there, because that change places focus when it settles.
 function focusWorkResult(id) {
-  if (!focusLost()) return;
+  if (!focusLost() || taskUpdate === "pending") return;
   const row = id ? Array.from(items.children).find(child => child.dataset.workId === id) : undefined;
   (row?.querySelector("button:not(:disabled)") ?? workHeading).focus();
 }
