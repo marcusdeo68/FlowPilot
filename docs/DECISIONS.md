@@ -12,6 +12,18 @@ cookie (would send the credential on cross-site navigations); an interstitial
 page (another click for no security gain). See
 [0108](implementation/0108-links-from-other-sites.md).
 
+## 0049 - Remember the last workspace, view and Work choices in browser storage
+
+FlowPilot reopens where a person left off using one `localStorage` entry keyed
+by their user ID, holding only a workspace ID and option values. It follows the
+reminder-choice rules of 0042 and 0089: validated as untrusted, used only for
+a workspace in the list just returned, removed by Sign out and Reset session,
+kept when a session expires. Rejected: a server-side preference (a migration,
+export and erasure work for a convenience); restoring the project filter (an
+extra request before the first list); restoring Workspace access or Your data
+(reopening on the delete screen every day). See
+[0105b](implementation/0105b-remember-where-i-was.md).
+
 ## 0048 - Work items defaults to unfinished work through a new server filter value
 
 The browser's **Task status** filter starts on `unfinished_work`, a new

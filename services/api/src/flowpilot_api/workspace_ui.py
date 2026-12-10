@@ -78,6 +78,10 @@ def workspace_ui(
     def reminders_script():
         return FileResponse(ASSETS / "workspace-reminders.js", media_type="text/javascript")
 
+    @router.get(WORKSPACE_URL + "-place.js", include_in_schema=False)
+    def place_script():
+        return FileResponse(ASSETS / "workspace-place.js", media_type="text/javascript")
+
     @router.get(WORKSPACE_URL + "-access.js", include_in_schema=False)
     def access_script():
         return FileResponse(ASSETS / "workspace-access.js", media_type="text/javascript")

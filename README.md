@@ -252,6 +252,8 @@ node --check services/api/src/flowpilot_api/web/workspace-inbox.js
 node --check services/api/src/flowpilot_api/web/workspace-notes.js
 node --check services/api/src/flowpilot_api/web/workspace-events.js
 node --check services/api/src/flowpilot_api/web/workspace-reminders.js
+node --check services/api/src/flowpilot_api/web/workspace-sw.js
+node --check services/api/src/flowpilot_api/web/workspace-place.js
 node --check services/api/src/flowpilot_api/web/workspace-access.js
 node --check services/api/src/flowpilot_api/web/workspace-invitations.js
 node --check services/api/src/flowpilot_api/web/workspace-sharing.js

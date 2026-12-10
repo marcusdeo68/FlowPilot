@@ -384,6 +384,12 @@ cover up to seven days ahead. They return only tasks the viewer can already see
 in Work items, and a heads-up's stored key adds only a `:before` suffix, so no
 title or new kind of data is stored.
 
+Since [0105b](implementation/0105b-remember-where-i-was.md), the browser also
+keeps `flowpilot.place.v1.<user ID>` in `localStorage`: the last workspace ID,
+view and Work items option values, never titles. It is read as untrusted, used
+only for a workspace the server just listed (so it causes no request), and
+removed by Sign out and Reset session. It grants no access.
+
 ## Provider-specific review notes
 
 - Gmail read scopes for message bodies are restricted. Google states that storing or transmitting restricted-scope data on servers requires a security assessment; verify current OAuth verification and policy obligations before a live integration ([scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes), [Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
