@@ -86,8 +86,9 @@ a title to open it.
 1. Under **Invitations**, at the bottom of the page, choose **Copy user ID** and send the ID to the
    workspace owner. It is not a password. It only lets them offer you an
    invitation.
-2. When they say it is sent, choose **Refresh invitations**, then **Accept
-   invitation**.
+2. When they say it is sent, reload FlowPilot or choose **Refresh
+   invitations**. A notice at the top of the page says an invitation is
+   waiting: choose **Go to invitations**, then **Accept invitation**.
 3. Switch between workspaces with the **Workspace** selector.
 
 ### Your data

@@ -277,6 +277,8 @@ function createWorkspaceChecklist({
           deny(status);
           return;
         }
+        // A fast response may arrive while the disabled submitter still holds focus.
+        const focusCorrection = status === 422 && focusLost();
         if (status === 422) {
           feedback.textContent = "Enter 1–200 characters on one line.";
           revert?.();
@@ -291,7 +293,7 @@ function createWorkspaceChecklist({
         syncControls();
         sync();
         if (state === "refresh") focusRetry();
-        else if (focusLost()) {
+        else if (focusCorrection) {
           // Reverting a checkbox recreates it with its original ID.
           (correction.isConnected ? correction : document.getElementById(correction.id))?.focus();
         }

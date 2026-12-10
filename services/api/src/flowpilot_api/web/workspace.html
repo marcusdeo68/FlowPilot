@@ -71,7 +71,11 @@
       </section>
       <section aria-labelledby="choose-heading">
         <h2 id="choose-heading">Choose a workspace</h2>
-        <p id="first-run" hidden>Welcome to FlowPilot. Start with your own private workspace: only you can see it unless you invite someone. To join a friend's shared workspace, send them your user ID from Invitations.</p>
+        <div id="invitation-notice" hidden>
+          <p id="invitation-notice-text"></p>
+          <button id="go-to-invitations" type="button" aria-describedby="invitation-notice-text">Go to invitations</button>
+        </div>
+        <p id="first-run" hidden>Welcome to FlowPilot. Start with your own private workspace: only you can see it unless you invite someone. To join a friend's shared workspace, send them your user ID from Invitations below. For a short guide, choose Help at the top of the page.</p>
         <label for="workspace-select">Workspace</label>
         <select id="workspace-select" disabled></select>
         <p id="workspace-status" role="status"></p>
@@ -543,7 +547,7 @@
         </section>
       </section>
       <section id="invitations-panel" aria-labelledby="invitations-heading">
-        <h2 id="invitations-heading">Invitations</h2>
+        <h2 id="invitations-heading" tabindex="-1">Invitations</h2>
         <div id="invitation-profile" hidden>
           <span>Your registered user ID </span><code id="invitation-user-id"></code>
           <p id="invitation-id-help">To join a shared workspace, send this ID to its owner. It only lets them offer you an invitation; you decide whether to accept.</p>

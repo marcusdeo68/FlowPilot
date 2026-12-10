@@ -183,6 +183,30 @@ def test_rejected_checklist_write_focuses_correction(login_browser, action):
         expect(checkbox).not_to_be_checked()
 
 
+def test_fast_checklist_validation_returns_focus_to_new_step(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, task, row = own_task(page, origin, provider, "Fast checklist validation", ["First"])
+    row.get_by_role("button", name="Checklist 0/1", exact=True).click()
+    expect(row.get_by_role("checkbox", name="First")).to_be_enabled()
+    target = row.get_by_label("New step", exact=True)
+    target.fill("Another step")
+    # Settle before the next rendering opportunity, when a disabled button
+    # can still be the active element. All other requests use the real API.
+    page.evaluate(
+        """path => {
+            const fetch = window.fetch.bind(window);
+            window.fetch = (url, options) => url === path && options?.method === "POST"
+              ? Promise.resolve(new Response(null, {status: 422})) : fetch(url, options);
+        }""",
+        f"/api/v2/workspaces/{workspace}/work/{task['id']}/checklist",
+    )
+    row.get_by_role("button", name="Add step").press("Enter")
+    expect(row.get_by_text("characters on one line.", exact=False)).to_be_visible()
+    expect(target).to_be_focused()
+
+
 def test_sharing_member_and_read_only_views(login_browser, pg):
     from playwright.sync_api import expect
 

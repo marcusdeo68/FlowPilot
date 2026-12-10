@@ -4105,6 +4105,7 @@ def test_first_run_creates_private_workspace_in_one_step(login_browser):
     welcome = page.locator("#first-run")
     expect(welcome).to_be_visible()
     expect(welcome).to_contain_text("private workspace")
+    expect(welcome).to_contain_text("choose Help at the top of the page")
     name = page.get_by_role("textbox", name="Workspace name")
     expect(name).to_have_value("My workspace")
     with page.expect_response(
