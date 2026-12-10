@@ -266,6 +266,9 @@ def _page_filters(
         sql += " AND kind = 'task' AND status IN :unfinished"
         params["unfinished"] = UNFINISHED_TASK_STATUSES
         unfinished = True
+    elif task_status == "unfinished_work":
+        # Fixed SQL: open, active and blocked tasks plus scheduled events (0105a).
+        sql += " AND status NOT IN ('completed', 'canceled')"
     elif task_status is not None:
         sql += " AND kind = 'task' AND status = :task_status"
         params["task_status"] = task_status

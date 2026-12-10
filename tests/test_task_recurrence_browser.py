@@ -116,6 +116,8 @@ def test_repeating_task_completes_into_next_occurrence(login_browser):
     assert stopped.value.json()["repeat"] is None
 
     # A finished task cannot start a new rule; the editor says so without a request.
+    # Finished tasks are listed under Any status, not the default (0105a).
+    page.get_by_label("Task status", exact=True).select_option("")
     finished = page.locator("#work-items > li").filter(has_text="Due 2026-01-31")
     expect(finished).to_contain_text("completed")
     finished.get_by_role("button", name="Edit task", exact=True).click()

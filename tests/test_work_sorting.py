@@ -471,6 +471,107 @@ def test_unfinished_filter_on_existing_routes(workspace_client):
         assert client.post(base + path, headers=read, json=body).status_code == 422
 
 
+def test_unfinished_work_filter_keeps_events_and_drops_finished(workspace_client):
+    """The browser's default list (0105a): nothing completed or canceled, events kept."""
+    client, ws, _, _, sign = workspace_client
+    base = f"/api/v2/workspaces/{ws}"
+    read = auth(sign, "observer", "flowpilot:read")
+    event = {
+        "kind": "event",
+        "starts_at": "2026-12-02T09:00:00Z",
+        "ends_at": "2026-12-02T10:00:00Z",
+        "time_zone": "UTC",
+    }
+    open_task = create(client, ws, sign, {"kind": "task", "title": "Open walk"})
+    active = transition(
+        client, ws, sign, create(client, ws, sign, {"kind": "task", "title": "Active"}), "active"
+    )
+    blocked = transition(
+        client,
+        ws,
+        sign,
+        create(client, ws, sign, {"kind": "task", "title": "Blocked walk"}),
+        "active",
+        "blocked",
+    )
+    transition(
+        client,
+        ws,
+        sign,
+        create(client, ws, sign, {"kind": "task", "title": "Done walk"}),
+        "active",
+        "completed",
+    )
+    transition(
+        client, ws, sign, create(client, ws, sign, {"kind": "task", "title": "Dropped"}), "canceled"
+    )
+    scheduled = create(client, ws, sign, {**event, "title": "Scheduled walk"})
+    transition(client, ws, sign, create(client, ws, sign, {**event, "title": "Off"}), "canceled")
+    create(client, ws, sign, {"kind": "task", "title": "Private walk"}, visibility="private")
+    want = [scheduled["id"], blocked["id"], active["id"], open_task["id"]]
+    query = "?task_status=unfinished_work"
+    listed = client.get(base + "/work-page" + query, headers=read)
+    assert listed.status_code == 200
+    assert [i["id"] for i in listed.json()["items"]] == want
+    seen, after = [], None
+    while True:
+        page = client.get(
+            base + "/work-page" + query + "&limit=1" + (f"&after={after}" if after else ""),
+            headers=read,
+        ).json()
+        seen.extend(i["id"] for i in page["items"])
+        if page["next_after"] is None:
+            break
+        after = page["next_after"]
+    assert seen == want
+    searched = client.post(
+        base + "/work-page/search",
+        headers=read,
+        json={"q": "walk", "task_status": "unfinished_work"},
+    )
+    assert [i["id"] for i in searched.json()["items"]] == [
+        scheduled["id"],
+        blocked["id"],
+        open_task["id"],
+    ]
+    shared = client.get(base + "/work-page" + query + "&visibility=workspace", headers=read)
+    assert [i["id"] for i in shared.json()["items"]] == want
+    high = client.get(base + "/work-page" + query + "&priority=normal", headers=read)
+    assert [i["id"] for i in high.json()["items"]] == want[1:]
+    # The sorted routes list tasks only, so both values give the same rows, but a
+    # cursor still belongs to the filter it was made under.
+    for sort in ("due", "priority"):
+        rows = {}
+        for value in ("unfinished", "unfinished_work"):
+            page = client.get(
+                base + f"/work-page/sorted?sort={sort}&task_status={value}", headers=read
+            )
+            assert page.status_code == 200
+            rows[value] = [i["id"] for i in page.json()["items"]]
+        assert rows["unfinished"] == rows["unfinished_work"]
+        assert set(rows["unfinished_work"]) == set(want[1:])
+    first = client.get(
+        base + "/work-page/sorted?sort=due&limit=1&task_status=unfinished", headers=read
+    ).json()
+    reused = client.get(
+        base
+        + "/work-page/sorted?sort=due&task_status=unfinished_work&cursor="
+        + first["next_cursor"],
+        headers=read,
+    )
+    assert reused.status_code == 422
+    sorted_search = client.post(
+        base + "/work-page/sorted/search",
+        headers=read,
+        json={"sort": "due", "task_status": "unfinished_work"},
+    )
+    assert sorted_search.status_code == 200
+    assert client.get(base + "/work-page?task_status=finished", headers=read).status_code == 422
+    assert (
+        client.get(base + "/work-page" + query, headers=auth(sign, "outsider")).status_code == 403
+    )
+
+
 def test_sorted_routes_authorization_and_shape(workspace_client, setup):
     client, ws, _, users, sign = workspace_client
     service = setup[0]
@@ -646,3 +747,25 @@ def test_sorted_route_validation(workspace_client):
     )
     assert impossible.json() == CURSOR_DETAIL
     assert client.get(path + "?sort=due&cursor=" + cursor, headers=read).status_code == 200
+
+
+@pytest.mark.postgres
+def test_unfinished_work_keeps_open_commitments(workspace_client):
+    """Unfinished work means any kind that is not completed or canceled (#109 audit)."""
+    client, ws, _, _, sign = workspace_client
+    read = auth(sign, "observer", "flowpilot:read")
+    commitment = create(client, ws, sign, {"kind": "commitment", "title": "Promise"})
+    done = transition(
+        client,
+        ws,
+        sign,
+        create(client, ws, sign, {"kind": "task", "title": "Done"}),
+        "active",
+        "completed",
+    )
+    listed = client.get(
+        f"/api/v2/workspaces/{ws}/work-page?task_status=unfinished_work", headers=read
+    )
+    assert listed.status_code == 200
+    ids = [i["id"] for i in listed.json()["items"]]
+    assert commitment["id"] in ids and done["id"] not in ids

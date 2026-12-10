@@ -714,3 +714,13 @@ if both used one key. Then explain why the day difference is computed from
 `Date.UTC(year, month - 1, day)` parts instead of `new Date("2026-11-30")`
 (see the time-zone pitfall above), and why the label is formatted with
 `timeZone: "UTC"`.
+
+## Filtering before or after the page is cut
+
+Read [0105a](implementation/0105a-unfinished-by-default.md). Work items asks
+the server for 20 rows after a keyset cursor. Suppose the browser asked for
+every status and then hid the completed rows itself. Work out what a person
+would see if 18 of the first 20 rows were completed, and why **Load more**
+could then show an empty page. Then explain why adding `status NOT IN
+('completed', 'canceled')` to the SQL, before `LIMIT`, avoids both problems, and
+why the cursor must remember which filter it was made under.

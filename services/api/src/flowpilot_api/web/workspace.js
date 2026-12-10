@@ -65,6 +65,8 @@ const workView = document.querySelector("#work-view");
 const savedTaskOption = new Option("Saved task", "saved-task");
 const taskStatusFilter = document.querySelector("#task-status-filter");
 const workTaskStatus = document.querySelector("#work-task-status");
+// Work items hides completed and canceled work by default but keeps events (0105a).
+const DEFAULT_TASK_STATUS = "unfinished_work";
 const workPriority = document.querySelector("#work-priority");
 const workSort = document.querySelector("#work-sort");
 const projectFilter = document.querySelector("#project-filter");
@@ -186,7 +188,11 @@ const events = createWorkspaceEvents({
     if (!canWriteWork() || workspaceSelectionBusy) return;
     return { path: "workspaces/" + encodeURIComponent(select.value), csrf: session.csrf_token };
   },
-  reload(message, restoreFocus) {
+  reload(message, restoreFocus, finished) {
+    // A canceled event leaves the default list; say where it went (0105a).
+    if (finished && selectedTaskStatus() === DEFAULT_TASK_STATUS) {
+      message += " To see it, choose Any status in Task status.";
+    }
     void loadWork(false, "", message, "", restoreFocus ? focusWorkResult : undefined);
   },
   offerReload() { retryWork.hidden = false; },
@@ -632,7 +638,8 @@ function openTaskEditor(task, opener = newTask) {
   saveTask.textContent = task ? "Save changes" : "Create task";
   taskTitle.value = task?.data.title ?? "";
   taskDescription.value = task?.data.description ?? "";
-  taskDueDate.value = task?.data.due_date ?? "";
+  // A task started from Today is due today, so it appears where it was created (FP-075).
+  taskDueDate.value = task ? task.data.due_date ?? "" : workspaceView === "today" ? localDate() : "";
   selectTaskProject(task ? task.project_id ?? "" : selectedProject());
   taskPriority.value = task ? task.priority ?? "normal" : (selectedPriority() || "normal");
   taskRepeat.value = task?.repeat?.unit ?? "";
@@ -674,7 +681,16 @@ async function changeTaskStatus(item, target, row) {
       message = reopenedMessage(Boolean(item.repeat), updated);
     }
     // Reloading clears the work list, its pending state, and every checklist panel.
-    if (updated.next_occurrence || isDueView() || selectedTaskStatus()) {
+    const filter = selectedTaskStatus();
+    const leaves = !statusShown(updated.data.status, filter);
+    // Only the default list hides work a person did not filter out themselves, and a
+    // repeating task's next occurrence stays on screen, so only then add the hint.
+    if (leaves && filter === DEFAULT_TASK_STATUS && !updated.next_occurrence) {
+      const status = updated.data.status;
+      message += " To see it, choose Any status or " + status[0].toUpperCase() + status.slice(1)
+        + " in Task status.";
+    }
+    if (updated.next_occurrence || isDueView() || leaves) {
       void loadWork(false, message, "", "", () => focusWorkResult(item.id));
     } else {
       row.replaceWith(renderItem(updated));
@@ -1042,6 +1058,76 @@ function selectedTaskStatus() {
   return supportsTaskStatus() ? workTaskStatus.value : "";
 }
 
+// Whether a Task status filter lists an item with this status (0105a).
+function statusShown(status, filter) {
+  if (!filter) return true;
+  if (filter === "unfinished" || filter === DEFAULT_TASK_STATUS) {
+    return !["completed", "canceled"].includes(status);
+  }
+  return status === filter;
+}
+
+// An empty Unfinished list is either a new workspace or one with only finished
+// work. One row of the same list with any status tells them apart (0105a).
+async function explainEmptyDefault(path, visibility, version, sort) {
+  const query = { limit: 1 };
+  if (sort) query.sort = sort;
+  if (visibility) query.visibility = visibility;
+  // Unknown when the probe fails for a reason other than access.
+  let finished;
+  try {
+    finished = (await request(path + "?" + new URLSearchParams(query))).items.length > 0;
+  } catch (status) {
+    if (version !== workVersion || expired(status)) return;
+    if (status === 403 || status === 404) {
+      clearDeniedWork(status);
+      return;
+    }
+  }
+  if (version !== workVersion || !session || items.childElementCount) return;
+  const shared = visibility === "workspace";
+  if (sort) {
+    workStatus.textContent = finished
+      ? "No unfinished tasks. Choose Any status in Task status to see finished ones."
+      : finished === false ? "No tasks yet." : "No unfinished tasks.";
+    return;
+  }
+  workStatus.textContent = finished
+    ? "No unfinished " + (shared ? "shared " : "") + "work. Choose Any status in Task status to see"
+      + " completed and canceled items."
+    : finished === false ? (shared ? "No shared work yet." : "No work items yet.")
+    : "No unfinished " + (shared ? "shared " : "") + "work.";
+}
+
+// Why a just-saved task is missing from the list on screen, or "" (FP-075).
+function outsideList(saved) {
+  const due = saved.data.due_date ?? "";
+  if (workspaceView === "today") {
+    if (!due) return "It has no due date, so Today doesn't list it. Find it in Work items.";
+    if (due > localDate()) return "It's due " + due + ", so Today lists it from that day. Find it in Work items.";
+    return "";
+  }
+  if (workspaceView !== "work") return "";
+  if (isDueTasksView()) {
+    if (!due) return "It has no due date, so Due tasks doesn't list it. Find it in All work.";
+    if (dueFilterDate && due < dueFilterDate) {
+      return "It's due before the date you chose, so this list doesn't show it.";
+    }
+    return "";
+  }
+  const visibility = ["private", "workspace"].includes(workView.value) ? workView.value : "";
+  const term = workQuery.toLowerCase();
+  if (!statusShown(saved.data.status, selectedTaskStatus())
+    || (selectedPriority() && (saved.priority ?? "normal") !== selectedPriority())
+    || (selectedProject() && saved.project_id !== selectedProject())
+    || (visibility && saved.visibility !== visibility)
+    || (term && !isDueView() && !saved.data.title.toLowerCase().includes(term))) {
+    return "It doesn't match the current filters or search. Choose Any status, Any priority"
+      + " and All projects, or clear the search, to see it.";
+  }
+  return "";
+}
+
 function selectedProject() {
   return supportsTaskStatus() ? workProject.value : "";
 }
@@ -1106,7 +1192,7 @@ function resetWorkFilters() {
   savedTaskOption.remove();
   resetWorkSearch();
   dueFilterDate = dueFromDate.value = "";
-  workTaskStatus.value = "";
+  workTaskStatus.value = DEFAULT_TASK_STATUS;
   workPriority.value = "";
   workSort.value = "";
   week.reset();
@@ -1241,7 +1327,8 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
     const visible = today ? page.items.filter(item => item.data.due_date <= today) : page.items;
     items.append(...visible.slice(0, 20).map(item => renderItem(item, today)));
     newTask.hidden = !canWriteWork() || eventsOnly || sharedOnly;
-    events.showCreate(!dueOnly && !sharedOnly && !taskStatus && !projectId && !priority && !sort
+    events.showCreate(!dueOnly && !sharedOnly && (!taskStatus || taskStatus === DEFAULT_TASK_STATUS)
+      && !projectId && !priority && !sort
       && canWriteWork());
     loadingDueMore = false;
     syncWorkControls();
@@ -1262,13 +1349,25 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
     } else if (sort) {
       workStatus.textContent = items.childElementCount
         ? sort === "due" ? "Tasks sorted by due date." : "Tasks sorted by priority, then due date."
-        : taskStatus || projectId || priority || titleQuery || visibility
-          ? "No tasks match the current filters." : "No tasks yet.";
+        : (taskStatus && taskStatus !== DEFAULT_TASK_STATUS) || projectId || priority || titleQuery
+          || visibility ? "No tasks match the current filters."
+        : taskStatus ? "" : "No tasks yet.";
+      if (!items.childElementCount && taskStatus === DEFAULT_TASK_STATUS && !projectId && !priority
+        && !titleQuery && !visibility) {
+        void explainEmptyDefault(path, visibility, version, sort);
+      }
     } else {
       workStatus.textContent = items.childElementCount ? ""
-        : taskStatus || projectId || priority ? "No tasks match the current filters."
+        : (taskStatus && taskStatus !== DEFAULT_TASK_STATUS) || projectId || priority
+          ? "No tasks match the current filters."
         : titleQuery ? "No work titles match your search."
-        : eventsOnly ? "No events yet." : sharedOnly ? "No shared work yet." : "No work items yet.";
+        : eventsOnly ? "No events yet."
+        : taskStatus ? ""
+        : sharedOnly ? "No shared work yet." : "No work items yet.";
+      if (!items.childElementCount && taskStatus === DEFAULT_TASK_STATUS && !projectId && !priority
+        && !titleQuery && !eventsOnly) {
+        void explainEmptyDefault(path, visibility, version);
+      }
     }
     focusResult?.();
   } catch (status) {
@@ -1773,7 +1872,7 @@ taskEditor.addEventListener("submit", async (event) => {
   taskFeedback.textContent = "Saving task…";
   let problem;
   try {
-    await request(task ? path + "/" + encodeURIComponent(task.id) + "/task-details" : path, {
+    const saved = await request(task ? path + "/" + encodeURIComponent(task.id) + "/task-details" : path, {
       method: task ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
       body: JSON.stringify(task
@@ -1784,7 +1883,8 @@ taskEditor.addEventListener("submit", async (event) => {
         }),
     }, detail => { problem = detail; });
     if (version !== editorVersion) return;
-    void loadWork(false, task ? "Task updated." : "Task created.");
+    const reason = saved?.data ? outsideList(saved) : "";
+    void loadWork(false, (task ? "Task updated." : "Task created.") + (reason ? " " + reason : ""));
   } catch (status) {
     if (version !== editorVersion || expired(status)) return;
     if (status === 409 && task && problem === seriesContinuedDetail) {
@@ -1853,7 +1953,7 @@ function openWorkItems(status, workId) {
   workView.value = "all";
   resetWorkSearch();
   workPriority.value = workProject.value = workSort.value = "";
-  workTaskStatus.value = status;
+  workTaskStatus.value = status || DEFAULT_TASK_STATUS;
   if (workId) {
     savedTaskOption.textContent = "Saved task";
     delete savedTaskOption.dataset.kind;

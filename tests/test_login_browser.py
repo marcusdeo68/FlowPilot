@@ -534,7 +534,9 @@ def test_workspace_browser_captures_and_reviews_private_sources(login_browser):
     expect(page.get_by_text("Private task created.", exact=True)).to_be_visible()
     expect(accept).to_be_hidden()
     page.get_by_role("button", name="Go to work list", exact=True).click()
-    for label in ("Task status", "Priority filter", "Project filter"):
+    # The work list opens on its defaults: Unfinished, any priority, all projects (0105a).
+    expect(page.get_by_label("Task status", exact=True)).to_have_value("unfinished_work")
+    for label in ("Priority filter", "Project filter"):
         expect(page.get_by_label(label, exact=True)).to_have_value("")
     row = page.get_by_role("listitem").filter(has_text="Send the workshop packet")
     expect(row.get_by_text("Due 2030-07-08")).to_be_visible()
@@ -1182,6 +1184,8 @@ def test_workspace_browser_prioritizes_and_completes_due_tasks(login_browser):
     expect(other).to_have_count(0)
 
     work_view.select_option("all")
+    # Completed and canceled tasks are listed under Any status, not the default (0105a).
+    page.get_by_label("Task status", exact=True).select_option("")
     page.get_by_role("button", name="Load more", exact=True).click()
     expect(row).to_contain_text("completed")
     expect(row.get_by_role("button", name="Start task", exact=True)).to_have_count(0)
@@ -1584,6 +1588,8 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     assert response["status"] == 201
     page.goto(origin + "/api/v2/workspace")
     expect(page.get_by_label("Workspace", exact=True)).to_have_value(workspace)
+    # The canceled event is listed under Any status, not the default (0105a).
+    page.get_by_label("Task status", exact=True).select_option("")
     expect(revised).to_be_visible()
     expect(page.get_by_role("button", name="New event", exact=True)).to_be_hidden()
 

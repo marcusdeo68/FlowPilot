@@ -15,13 +15,23 @@ login_browser_context = lb.login_browser_context
 DETACHED = "Task reopened. Its next occurrence stays in your list, so this one no longer repeats."
 
 
-def seeded(page, origin, provider, name, *tasks):
-    """Sign in, create a workspace and tasks through the API, then reload the list."""
+def seeded(page, origin, provider, name, *tasks, any_status=False):
+    """Sign in, create a workspace and tasks through the API, then reload the list.
+
+    With any_status, finished tasks stay listed (the default hides them, 0105a)."""
     lb.open_workspace(page, origin, provider)
     workspace = lb.create_workspace_in_browser(page, origin, name)
     created = [api(page, f"/api/v2/workspaces/{workspace}/work", body) for body in tasks]
     page.reload()
+    if any_status:
+        show_any_status(page)
     return workspace, created
+
+
+def show_any_status(page):
+    lb.wait_for_workspace_list(page)
+    with page.expect_response(lambda response: "/work-page" in response.url):
+        page.get_by_label("Task status", exact=True).select_option("")
 
 
 def task(title, due=None, repeat=None):
@@ -97,6 +107,7 @@ def test_undo_detaches_a_continued_repeating_task(login_browser):
         provider,
         "Undo repeat",
         task("Pay synthetic rent", "2026-01-31", {"unit": "monthly", "interval": 1}),
+        any_status=True,
     )
     first = row(page, "Due 2026-01-31")
     expect(first).to_contain_text("Repeats monthly")
@@ -130,6 +141,7 @@ def test_reopen_task_from_filters_and_after_cancel(login_browser):
     started = move(page, workspace, finished, "active")
     move(page, workspace, started, "completed")
     page.reload()
+    show_any_status(page)
 
     # Cancel asks first and says the task can be reopened.
     dropped = row(page, "Dropped chore")
@@ -172,7 +184,13 @@ def test_undo_conflict_and_view_change(login_browser):
 
     page, _, origin, provider, _, _ = login_browser
     workspace, (first, second) = seeded(
-        page, origin, provider, "Undo conflicts", task("Conflict chore"), task("Switch chore")
+        page,
+        origin,
+        provider,
+        "Undo conflicts",
+        task("Conflict chore"),
+        task("Switch chore"),
+        any_status=True,
     )
     conflict = row(page, "Conflict chore")
     click_status(page, conflict, "Start task")
@@ -269,7 +287,14 @@ def test_reopen_controls_fit_phones_and_pass_axe(login_browser, login_browser_co
         "console",
         lambda m: csp.append(m.text) if "Content Security Policy" in m.text else None,
     )
-    seeded(page, origin, provider, "Phone reopen", task("Phone chore with a long synthetic title"))
+    seeded(
+        page,
+        origin,
+        provider,
+        "Phone reopen",
+        task("Phone chore with a long synthetic title"),
+        any_status=True,
+    )
     chore = row(page, "Phone chore")
     click_status(page, chore, "Start task")
     click_status(page, chore, "Complete task")
