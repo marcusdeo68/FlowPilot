@@ -57,7 +57,17 @@ def test_help_leaves_out_owner_material_and_runs_no_code():
     for heading in owner:
         assert heading not in text
     lowered = HELP.lower()
-    for marker in ("<script", "<iframe", "<form", "<img", "<object", "<embed", "javascript:"):
+    for marker in (
+        "<script",
+        "<iframe",
+        "<form",
+        "<img",
+        "<object",
+        "<embed",
+        "<base",
+        "http-equiv",
+        "javascript:",
+    ):
         assert marker not in lowered
     assert not re.search(r"<[^>]*\son[a-z]+\s*=", HELP, re.IGNORECASE)
     assert "list_feedback" not in HELP

@@ -6,7 +6,7 @@ that the pilot keeps no backups.
 
 ## Changed behavior
 
-- A **Help** link at the top of every FlowPilot page opens `/api/v2/help` in a
+- A **Help** link at the top of the workspace page opens `/api/v2/help` in a
   new tab: the friend half of the pilot guide, starting with **Getting
   started**. It works signed in or signed out, and from a link in an email.
 - **Getting started** says, in bold, **FlowPilot keeps no backups.**, and
@@ -61,11 +61,19 @@ warning in bold. **Open FlowPilot** at the top returns to the app.
 - `tests/test_help_browser.py` (Chromium, 360 px, light and dark): the header
   link opens a new tab whose `window.opener` is `null`, shows the heading and
   the warning, passes axe and the overflow and tap-target checks with no CSP
-  report, and **Open FlowPilot** returns to the app.
+  report, and **Open FlowPilot** returns to the app. The shared tap-target
+  check measures buttons and fields only, so the test also measures both header
+  links at 44 px or more (the #118 audit found them at 40 px and failing).
 - The mobile accessibility, dark mode and feedback browser tests pass with the
   new header link.
 
 ## Limitations
+
+- The sign-in pages have no header, so Help is reachable from the workspace
+  page and from a direct link, not from those pages.
+- The sync test compares headings and bold labels as sets: reworded sentences,
+  reordered sections or a label removed in only one of several places are not
+  caught.
 
 - The page is English only, like the rest of FlowPilot.
 - It describes the app as it is at this revision; changes to labels need the

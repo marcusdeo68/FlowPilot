@@ -13,6 +13,11 @@ login_browser_provider_logout = lb.login_browser_provider_logout
 login_browser_context = lb.login_browser_context
 
 
+def assert_tap_size(link):
+    box = link.bounding_box()
+    assert box and box["width"] >= 43.5 and box["height"] >= 43.5, box
+
+
 @pytest.mark.parametrize(
     "login_browser_context",
     [mobile.MOBILE["360"], mobile.MOBILE_DARK],
@@ -27,6 +32,8 @@ def test_help_link_opens_the_guide_in_a_new_tab(login_browser, login_browser_con
     help_link = page.get_by_role("link", name="Help (opens in a new tab)", exact=True)
     expect(help_link).to_be_visible()
     mobile.check(page, "header with help", width)
+    # The shared tap-target check covers buttons and fields, not links (#118 audit).
+    assert_tap_size(help_link)
     with context.expect_page() as opened:
         help_link.click()
     guide = opened.value
@@ -38,6 +45,7 @@ def test_help_link_opens_the_guide_in_a_new_tab(login_browser, login_browser_con
     # The opener keeps its signed-in page; the guide has no way to reach it.
     assert guide.evaluate("() => window.opener") is None
     mobile.check(guide, "help page", width)
+    assert_tap_size(guide.get_by_role("link", name="Open FlowPilot", exact=True))
     assert csp == []
     guide.get_by_role("link", name="Open FlowPilot", exact=True).click()
     expect(guide).to_have_url(origin + "/api/v2/workspace")

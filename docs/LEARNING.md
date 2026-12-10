@@ -735,6 +735,7 @@ a `<select>` to a value it does not offer. Then explain why the page checks the
 workspace against the list it just fetched instead of asking the server for
 the stored ID, and why a `storage` event from another tab's sign-out stops this
 page from writing the entry back.
+
 ## Two copies kept honest by a test
 
 Read [0107a](implementation/0107a-help-and-welcome.md). The friend guide exists

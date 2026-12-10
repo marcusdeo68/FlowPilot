@@ -142,11 +142,11 @@ secrets or personal details here.
 > your data can be lost. Use sample or low-stakes content, and download
 > anything you want to keep: under **Your data**, choose **Download my data**.
 >
-> 1. I've added your email address to Auth0, the sign-in service. On the
->    sign-in page, choose **Forgot password?** and enter that address to set
->    your own password.
-> 2. Open https://flowpilot-production-c03bef64.up.railway.app and choose
+> 1. Open https://flowpilot-production-c03bef64.up.railway.app and choose
 >    **Sign in**. The first load can take a few seconds while the app wakes up.
+> 2. I've added your email address to Auth0, the sign-in service. On its
+>    sign-in page, choose **Forgot password?** and enter that address to set
+>    your own password, then sign in with it.
 > 3. Create your workspace, then choose **Help** at the top of the page for a
 >    short guide.
 >
