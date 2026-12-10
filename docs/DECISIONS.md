@@ -20,8 +20,10 @@ because lock screens and notification history outlive sign-out. Notifications
 are shown through a same-origin service worker that has no fetch handler and
 stores nothing; it only focuses FlowPilot when a notification is clicked. A
 hidden tab still never polls (0042): it sets one timer for the next moment a
-reminder can appear (an event entering its lead time, or a snooze ending) and
-makes one reminder request then. The choice is stored with the other reminder
+reminder can appear (an event entering its lead time, a snooze ending, or
+local midnight for tasks) and makes one reminder request then; a tab opened
+while hidden checks once. This refines 0042's "no browser or OS
+notifications" line: notifications are opt-in and constant-text. The choice is stored with the other reminder
 choices in this browser, so nothing is added to the server, export or erasure.
 Rejected for now: Web Push with VAPID keys (Railway's Free plan has no cron and
 sleeps idle apps, so nothing could send at reminder time; Hobby costs $5 a

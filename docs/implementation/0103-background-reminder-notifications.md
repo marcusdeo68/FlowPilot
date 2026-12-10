@@ -74,9 +74,16 @@ No new API, migration or server data.
   serve or keep private responses, so it adds no data path.
 - **One timed wake instead of polling.** Decision 0042 forbids polling hidden
   tabs, which would keep the free Railway app awake. A wake happens only when a
-  reminder can newly appear. Task reminders change at day boundaries, so they
-  do not wake a hidden tab; they are announced on the next visible or wake
-  poll.
+  reminder can newly appear: an event entering its lead time, a snooze
+  ending, or local midnight, when tasks become due and heads-ups start. A tab
+  opened or restored while hidden checks once, so reminders already due are
+  announced. Each wake call carries a token, so two overlapping calls cannot
+  leave a timer that a later change can no longer cancel.
+- **Tolerating clock differences.** The wake time comes from the device
+  clock, but the server decides what is due. If the device runs a little ahead,
+  the wake can arrive before the server lists the event. For two minutes after
+  an event's lead time opens, while it is still unannounced, the tab retries
+  every 20 seconds.
 - **No Web Push yet.** Push would need a scheduler that runs while the app
   sleeps. Railway's Free plan has no cron and stops idle services; the Hobby
   plan costs $5 a month. Push also sends endpoints and timing to Google,
@@ -86,7 +93,7 @@ No new API, migration or server data.
 
 ## Validation evidence
 
-- `tests/test_reminder_notifications_browser.py` (10 Chromium tests):
+- `tests/test_reminder_notifications_browser.py` (14 Chromium tests):
   - the worker route's headers and a source check for no `fetch`, `push`,
     stored copies or `importScripts`;
   - opt-in registers the worker and stores `notify` with no titles; a new
@@ -103,6 +110,13 @@ No new API, migration or server data.
   - if the browser's permission was withdrawn, a click asks again and turns the
     stored choice off when refused, instead of saying "off" while the button
     looked off (finding F3);
+  - from the second #107 audit, each failing on the audited revision 73f2547:
+    a device clock 5 seconds ahead of the server still gets the notification
+    (F1); a hidden tab wakes at local midnight for a task due tomorrow, and a
+    tab opened hidden announces a task already due (F2); two overlapping wakes
+    leave no timer after notifications are turned off in another tab (F3);
+  - the tests run in a time zone where it is about midday, so the midnight
+    wake cannot fall inside their fake-clock waits by chance;
   - Sign out unregisters the worker and removes the saved entry;
   - a refused permission keeps the toggle off, and a browser without
     notifications disables it, with in-app reminders still working.
@@ -129,8 +143,13 @@ No new API, migration or server data.
 - Each tab announces separately; the shared tag makes their notifications
   replace each other rather than stack, and a replacement does not alert again
   (`renotify: false`).
-- A failed request during a hidden wake is not retried; the reminder appears
-  when the tab is next visible.
+- A failed request during a hidden wake is retried every 5 minutes (for
+  example while the free Railway app starts up), not immediately.
+- A device clock more than two minutes ahead of the server can still miss an
+  event's wake; the reminder then appears on the next wake or visible poll.
+- An event added while the tab is hidden (from another device or by a
+  collaborator) is noticed at the next wake: a later event's lead time, a
+  snooze ending, or midnight.
 - Chrome's Energy Saver can freeze a background tab, which delays its wake
   until the tab is shown.
 - A session that simply expires leaves the worker registered and any

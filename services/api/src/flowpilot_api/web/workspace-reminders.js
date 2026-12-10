@@ -58,6 +58,16 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   // removes its key, so the reminder can be announced again when it returns.
   const seen = new Set();
   let wakeTimer;
+  // Each armWake call gets a token, so two overlapping calls never leave a timer
+  // that clearTimeout can no longer reach.
+  let wakeToken = 0;
+  // Set when the last woken poll failed, so the next wake retries sooner.
+  let wakeFailed = false;
+  // A device clock a little ahead of the server's can wake before the server lists
+  // an event. Retry briefly while such an event is still unannounced.
+  const SKEW_WINDOW = 2 * 60_000;
+  const SKEW_RETRY = 20_000;
+  const FAILURE_RETRY = 5 * 60_000;
 
   function notificationsSupported() {
     return window.isSecureContext && "Notification" in window && "serviceWorker" in navigator;
@@ -88,24 +98,43 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
       .then(notices => notices?.forEach(notice => notice.close())).catch(() => {});
   }
 
+  function announcedOrSuppressed(prefix) {
+    const match = key => key.startsWith(prefix);
+    return [...seen].some(match) || [...state.dismissed].some(match)
+      || [...state.snoozed.keys()].some(match);
+  }
+
   // A hidden tab does not poll (0042). It waits once for the next moment a reminder
-  // can appear: an event entering its lead time, or a snooze ending.
+  // can appear: an event entering its lead time, a snooze ending, or local midnight,
+  // when tasks become due and heads-ups start.
   async function armWake() {
     clearTimeout(wakeTimer);
+    const token = ++wakeToken;
     if (!notifying() || !document.hidden || !session) return;
     const version = generation;
     const now = Date.now();
     const times = [...state.snoozed.values()].filter(until => until > now);
+    if (wakeFailed) times.push(now + FAILURE_RETRY);
+    if (state.preferences.category !== "events") {
+      const today = new Date(now);
+      times.push(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime());
+    }
     if (state.preferences.category !== "tasks") {
       try {
         // The list starts with events already under way, so read as many as allowed.
         const page = await request("workspaces/" + encodeURIComponent(workspace)
           + "/work-events?limit=100", { headers: { "X-CSRF-Token": session.csrf_token } });
-        if (version !== generation || !document.hidden || !notifying()) return;
+        if (token !== wakeToken || version !== generation || !document.hidden || !notifying()) return;
         const leadTime = Number(state.preferences.lead) * 60_000;
+        const instant = Date.now();
         for (const event of page.items) {
-          const opens = Date.parse(event.data.starts_at) - leadTime;
-          if (opens > Date.now()) times.push(opens);
+          const starts = Date.parse(event.data.starts_at);
+          const opens = starts - leadTime;
+          if (opens > instant) times.push(opens);
+          else if (instant - opens < SKEW_WINDOW && starts > instant
+            && !announcedOrSuppressed(`event:${event.id}:`)) {
+            times.push(instant + SKEW_RETRY);
+          }
         }
         // Unlisted events start no earlier than the last listed one. Wake by the time
         // the first of them could open, or after 15 minutes if that has passed.
@@ -115,14 +144,16 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
           times.push(earliest > Date.now() ? earliest : Date.now() + 15 * 60_000);
         }
       } catch (failure) {
-        if (version !== generation || expired(failure)) return;
+        if (token !== wakeToken || version !== generation || expired(failure)) return;
         if (failure === 403 || failure === 404) {
           unavailable();
           return;
         }
+        times.push(Date.now() + FAILURE_RETRY);
       }
     }
-    if (!times.length) return;
+    if (token !== wakeToken || !times.length) return;
+    clearTimeout(wakeTimer);
     const next = Math.min(...times);
     if (next >= session.expires_at * 1000) return;
     // Wake just after the moment, so the server already includes the reminder.
@@ -464,6 +495,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
         expired(401);
         return;
       }
+      if (woken) wakeFailed = false;
       if (day === localDate()) {
         render(page, day, woken || document.hidden || !document.hasFocus());
         note("");
@@ -477,6 +509,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
       if (failure === 403 || failure === 404) {
         unavailable();
       } else {
+        if (woken) wakeFailed = true;
         status.textContent = "Reminders could not refresh. Retrying shortly.";
       }
     } finally {
@@ -502,8 +535,11 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     settings.open = false;
     syncSettings();
     status.textContent = "";
-    if (document.hidden) void armWake();
-    else void poll();
+    wakeFailed = false;
+    // A tab opened or restored while hidden checks once if notifications are on, so
+    // reminders already due are announced; after that it only wakes (0103).
+    if (!document.hidden) void poll();
+    else if (notifying()) void poll(true);
   }
 
   function ensureState() {

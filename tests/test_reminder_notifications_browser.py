@@ -1,7 +1,8 @@
 """Background reminder notifications while a FlowPilot tab is open (0103)."""
 
 import json
-from datetime import UTC, datetime
+import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import test_login_browser as lb
@@ -12,7 +13,17 @@ pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 login_browser = lb.login_browser
 login_browser_headless = lb.login_browser_headless
 login_browser_provider_logout = lb.login_browser_provider_logout
-login_browser_context = lb.login_browser_context
+
+
+@pytest.fixture
+def login_browser_context():
+    """Run in a time zone where it is about midday, so the hidden tab's midnight wake
+    (0103) never falls inside these tests' fake-clock waits unless a test moves there."""
+    offset = (12 - datetime.now(UTC).hour + 12) % 24 - 12  # in -12..+11 hours
+    # Etc/GMT names invert the sign: Etc/GMT-3 is UTC+3.
+    zone = "Etc/GMT" if offset == 0 else f"Etc/GMT{-offset:+d}"
+    return {"timezone_id": zone}
+
 
 TITLE = "FlowPilot"
 BODY = "You have a reminder. Open FlowPilot to see it."
@@ -49,17 +60,18 @@ def extend_session(route):
     except ValueError:
         body = None
     if isinstance(body, dict) and isinstance(body.get("expires_at"), int):
-        body["expires_at"] += 3600
+        body["expires_at"] += 86_400
         route.fulfill(response=response, json=body)
     else:
         route.fulfill(response=response)
 
 
-def start(page, origin, provider, name):
-    """Sign in on a fake clock that starts at the real time, so the server agrees on 'now'."""
+def start(page, origin, provider, name, skew=0):
+    """Sign in on a fake clock that starts at the real time, so the server agrees on
+    'now'. A skew in seconds puts the device clock ahead of the server's."""
     page.add_init_script(RECORD)
     page.route("**/api/v2/session", extend_session)
-    page.clock.install(time=datetime.now(UTC))
+    page.clock.install(time=datetime.now(UTC) + timedelta(seconds=skew))
     lb.open_workspace(page, origin, provider)
     return lb.create_workspace_in_browser(page, origin, name)
 
@@ -339,3 +351,116 @@ def test_withdrawn_permission_asks_again_instead_of_turning_off(login_browser):
     expect(notify).to_have_attribute("aria-pressed", "false")
     assert '"notify": true' not in json.dumps(saved(page))
     assert '\\"notify\\":true' not in json.dumps(saved(page))
+
+
+HIDDEN = """
+Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+"""
+
+
+def wait_for_notice(page, seconds):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if notices(page):
+            return notices(page)
+        page.wait_for_timeout(1_000)
+    return notices(page)
+
+
+def test_device_clock_ahead_of_the_server_still_notifies(login_browser):
+    """A wake that reaches the server before it lists the event retries (#107 audit F1)."""
+    page, _, origin, provider, _, _ = login_browser
+    workspace = start(page, origin, provider, "Skewed wake", skew=5)
+    # The 15-minute lead time opens about 25 real seconds from now.
+    seed_event(page, workspace, "Synthetic skewed call", 15 + 25 / 60)
+    opt_in(page)
+    focus(page, False)
+    with page.expect_response(lambda response: "/work-events?" in response.url):
+        hide(page)
+    shown = wait_for_notice(page, 60)
+    assert [notice["body"] for notice in shown] == [BODY]
+
+
+def test_hidden_tab_wakes_at_midnight_for_tasks_due_tomorrow(login_browser):
+    """Tasks become due at local midnight; a hidden tab wakes for them (#107 audit F2)."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace = start(page, origin, provider, "Midnight wake")
+    tomorrow = page.evaluate(
+        "() => { const d = new Date(); d.setDate(d.getDate() + 1);"
+        " return d.toLocaleDateString('en-CA'); }"
+    )
+    lb.seed_browser_work(page, workspace, ["Synthetic rent"], due_date=tomorrow)
+    opt_in(page)
+    polls = requests_to(page, "/reminders?")
+    hide(page)
+    until_midnight = page.evaluate(
+        "() => { const d = new Date(); d.setHours(24, 0, 0, 0); return d - Date.now(); }"
+    )
+    page.clock.fast_forward(until_midnight - 60_000)
+    page.wait_for_timeout(500)
+    assert polls == []
+    with page.expect_response(is_poll):
+        page.clock.fast_forward(2 * 60_000)
+    assert len(polls) == 1
+    expect(page.get_by_text("Synthetic rent", exact=True)).to_have_count(1)
+    assert [notice["body"] for notice in notices(page)] == [BODY]
+
+
+def test_tab_opened_hidden_announces_reminders_already_due(login_browser):
+    """A tab restored in the background checks once before it waits (#107 audit F2)."""
+    page, _, origin, provider, _, _ = login_browser
+    workspace = start(page, origin, provider, "Opened hidden")
+    opt_in(page)
+    day = page.evaluate("() => localDate()")
+    lb.seed_browser_work(page, workspace, ["Synthetic pharmacy pickup"], due_date=day)
+    page.add_init_script(HIDDEN)
+    with page.expect_response(is_poll):
+        page.reload()
+    assert [notice["body"] for notice in wait_for_notice(page, 10)] == [BODY]
+
+
+def test_overlapping_wakes_leave_no_timer_after_notifications_turn_off(login_browser):
+    """Two wakes armed at once must not leak a timer (#107 audit F3)."""
+    page, _, origin, provider, _, _ = login_browser
+    workspace = start(page, origin, provider, "Overlapping wakes")
+    seed_event(page, workspace, "Synthetic later meeting", 40)
+    opt_in(page)
+    with page.expect_response(lambda response: "/work-events?" in response.url):
+        hide(page)
+    polls = requests_to(page, "/reminders?")
+    owner_key = next(iter(saved(page)))
+    page.evaluate(
+        """key => {
+          const fire = () => window.dispatchEvent(new StorageEvent("storage", {
+            key, newValue: localStorage.getItem(key), storageArea: localStorage,
+          }));
+          fire();
+          fire();
+        }""",
+        owner_key,
+    )
+    page.wait_for_timeout(1_000)
+    # Another tab turns background notifications off.
+    page.evaluate(
+        """key => {
+          const off = value => {
+            if (value && typeof value === "object") {
+              if ("notify" in value) value.notify = false;
+              Object.values(value).forEach(off);
+            }
+          };
+          const stored = JSON.parse(localStorage.getItem(key));
+          off(stored);
+          localStorage.setItem(key, JSON.stringify(stored));
+          window.dispatchEvent(new StorageEvent("storage", {
+            key, newValue: localStorage.getItem(key), storageArea: localStorage,
+          }));
+        }""",
+        owner_key,
+    )
+    page.clock.fast_forward(26 * 60_000)
+    page.wait_for_timeout(500)
+    assert polls == []
