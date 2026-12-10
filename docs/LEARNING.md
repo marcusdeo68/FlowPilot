@@ -745,3 +745,12 @@ twice: Markdown in `docs/` and HTML in the app. Rename **Download my data** to
 labels in both directions, and what a one-direction check would miss. Finally,
 open Help from FlowPilot and run `window.opener` in the new tab's console:
 explain what `rel="noopener"` prevents.
+
+## When not to use a live region
+
+Read [0107b](implementation/0107b-first-run-guidance.md). List every path that
+calls `invitations.show()` (page load, **Refresh workspaces**, creating a
+workspace, accepting an invitation). Explain what a screen-reader user would
+hear on each if `#invitation-notice` had `role="status"`, and why
+`#invitation-status`, which reports loading and errors after an action the
+person took, still is one.

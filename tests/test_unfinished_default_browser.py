@@ -225,3 +225,26 @@ def test_failed_empty_list_probe_claims_nothing(login_browser):
     page.route("**/work-page?*", probe)
     setup_work(page, origin, provider, [], name="Probe failure", any_status=False)
     expect(page.locator("#work-status")).to_have_text("No unfinished work.")
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_denied_empty_list_probe_says_unavailable(login_browser, status):
+    """A probe refused for access explains the Retry button it leaves (#109 audit)."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+
+    def probe(route):
+        url = route.request.url
+        if "limit=1" in url and "task_status" not in url:
+            route.fulfill(status=status, json={"detail": "Synthetic denial"})
+        else:
+            route.continue_()
+
+    page.route("**/work-page?*", probe)
+    setup_work(page, origin, provider, [], name="Probe denied", any_status=False)
+    expect(page.locator("#work-status")).to_have_text(
+        "This work list is unavailable. Refresh your workspaces or retry."
+    )
+    expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()

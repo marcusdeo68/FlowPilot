@@ -33,6 +33,7 @@ const inboxPanel = document.querySelector("#inbox-panel");
 const notesPanel = document.querySelector("#notes-panel");
 const accessPanel = document.querySelector("#access-panel");
 const invitationsPanel = document.querySelector("#invitations-panel");
+const goToInvitations = document.querySelector("#go-to-invitations");
 const workPanel = document.querySelector("#work-panel");
 const viewNav = document.querySelector("#workspace-views");
 const workHeading = document.querySelector("#work-heading");
@@ -605,6 +606,7 @@ function syncWorkControls() {
   const checklistPending = checklist.pending();
   invitationsPanel.inert = workspaceSelectionBusy || accessSaving || notesBusy || editorOpen
     || inboxSaving || taskUpdate === "pending" || checklistPending;
+  goToInvitations.disabled = invitationsPanel.inert;
   workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || checklistPending
     || !select.value;
   const savedTask = workView.value === "saved-task";
@@ -1113,6 +1115,7 @@ async function explainEmptyDefault(path, visibility, version, sort) {
     if (version !== workVersion || expired(status)) return;
     if (status === 403 || status === 404) {
       clearDeniedWork(status);
+      workStatus.textContent = "This work list is unavailable. Refresh your workspaces or retry.";
       return;
     }
   }

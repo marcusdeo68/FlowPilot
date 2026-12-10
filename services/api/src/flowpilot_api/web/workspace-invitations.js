@@ -10,6 +10,12 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   const feedback = document.querySelector("#invitation-feedback");
   const copy = document.querySelector("#copy-user-id");
   const copyStatus = document.querySelector("#copy-status");
+  // Invitations sit at the bottom of the page, so a notice near the top says one is
+  // waiting (0107b). It is not a live region: every workspace reload re-reads the list.
+  const notice = document.querySelector("#invitation-notice");
+  const noticeText = document.querySelector("#invitation-notice-text");
+  const goTo = document.querySelector("#go-to-invitations");
+  const heading = document.querySelector("#invitations-heading");
   let copyVersion = 0;
   const labels = { owner: "Owner", member: "Member", observer: "Observer" };
   let canWrite = false;
@@ -22,7 +28,15 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     lockNavigation(value);
   }
 
+  function showNotice(count) {
+    if (!count && notice.contains(document.activeElement)) heading.focus();
+    notice.hidden = !count;
+    noticeText.textContent = count === 1 ? "You have a pending invitation to a shared workspace."
+      : count ? `You have ${count} pending invitations to shared workspaces.` : "";
+  }
+
   function clear() {
+    showNotice(0);
     generation += 1;
     copyVersion += 1;
     copyStatus.textContent = "";
@@ -67,10 +81,12 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
       if (version !== generation) return;
       incoming.replaceChildren(...invitations.map(render));
       incoming.hidden = invitations.length === 0;
+      showNotice(invitations.length);
       status.textContent = invitations.length === 20 ? "Showing up to 20 pending invitations."
         : invitations.length ? "" : "No pending invitations.";
     } catch (failure) {
       if (version !== generation || expired(failure)) return;
+      showNotice(0);
       status.textContent = "Could not load invitations. Try refreshing.";
     } finally {
       if (version === generation) refresh.disabled = false;
@@ -141,6 +157,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   });
 
   refresh.addEventListener("click", () => void load());
+  goTo.addEventListener("click", () => heading.focus());
   return {
     clear,
     show(id, write, unregistered = false) {
@@ -151,6 +168,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
         register.hidden = true;
         void load();
       } else {
+        showNotice(0);
         register.hidden = !unregistered || !canWrite;
         status.textContent = !unregistered ? "Refresh workspaces to check your profile."
           : canWrite ? "To join a shared workspace, register to get your user ID, then send it to the workspace owner."

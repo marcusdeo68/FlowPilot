@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0107b](implementation/0107b-first-run-guidance.md) shows a notice under
+  **Choose a workspace** when an invitation is waiting, with **Go to
+  invitations**; the first-run welcome points to **Help**; and a refused
+  empty-list probe now says the list is unavailable next to **Retry work
+  list** (#109 audit follow-up).
 - [0107a](implementation/0107a-help-and-welcome.md) adds a **Help** link that
   opens the friend guide at `/api/v2/help` (static, no script, decision 0051),
   with a bold no-backups warning under **Getting started**, and a welcome
@@ -1076,6 +1081,7 @@ verification for each revision. Update this file when an item's state changes.
 
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
+| FP-078 | Reopen precedence / low, open | Found by the #117 audit (probe P2): if loading the person's profile fails, a view or filter chosen before **Refresh workspaces** is replaced by the saved place when the pending reopen runs ([0105b](implementation/0105b-remember-where-i-was.md)). Only a workspace pick cancels it. Nothing is lost on the server; it happens only in that degraded state. | Clear `placePending` on explicit view and filter changes. Close with a browser test that fails on 7442997. |
 | FP-067 | Browser CI setup timeout / mitigation in verification | In run `47167205128` Playwright setup took 9m26s. The 10-minute job canceled the browser suite and skipped the preview. It passed on retry. Run `47245090143` canceled during Chromium installation. Run `47252978691` canceled during Firefox and WebKit installation. Setup can consume the budget before pytest runs, delaying sign-off. | [0082](implementation/0082-browser-ci-time-budget.md) raises both browser job budgets to 20 minutes. Require green candidate CI for all browser tests and record the next run that completes after slow setup. If a job times out again, capture step timings and the setup output. |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. [0075](implementation/0075-browser-engine-smoke.md) adds Firefox and WebKit smoke coverage for sign-in, task persistence, and dark mode. [0081](implementation/0081-mobile-sign-in-targets.md) checks the 44 px targets on FlowPilot's sign-in forms. Open areas include broader alternate-engine coverage, iOS Safari, real devices, visual comparison, manual screen-reader review, and moderate and minor axe items. | Expand browser coverage based on pilot issues and do a manual screen-reader check. |
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Sign-in starts are capped (0056), and request bodies are bounded per route before they are read ([0069](implementation/0069-request-body-limits.md): `tests/test_request_limits.py`, including real-server and hosted image checks). Invitation delivery and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
