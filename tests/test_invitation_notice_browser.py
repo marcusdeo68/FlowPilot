@@ -70,6 +70,18 @@ def test_notice_points_to_a_pending_invitation(login_browser, pg, with_workspace
     expect(notice(page)).to_be_hidden()
 
 
+def test_notice_qualifies_a_full_page_of_invitations(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    invite(pg, provider, [f"Synthetic club {number}" for number in range(21)])
+    lb.open_workspace(page, origin, provider)
+    expect(page.locator("#incoming-invitations li")).to_have_count(20)
+    expect(page.locator("#invitation-notice-text")).to_have_text(
+        "You have at least 20 pending invitations to shared workspaces."
+    )
+
+
 def test_notice_counts_and_follows_decisions(login_browser, pg):
     from playwright.sync_api import expect
 

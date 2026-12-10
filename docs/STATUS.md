@@ -1,6 +1,6 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-09 UTC. This file records implementation evidence, known issues, and
+Updated: 2026-12-10 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
@@ -10,7 +10,9 @@ verification for each revision. Update this file when an item's state changes.
   **Choose a workspace** when an invitation is waiting, with **Go to
   invitations**; the first-run welcome points to **Help**; and a refused
   empty-list probe now says the list is unavailable next to **Retry work
-  list** (#109 audit follow-up).
+  list** (#109 audit follow-up). At the 20-row limit the notice reports a lower
+  bound. A fast checklist validation response now returns focus to the correction
+  field before a keyboard user retries (FP-079).
 - [0107a](implementation/0107a-help-and-welcome.md) adds a **Help** link that
   opens the friend guide at `/api/v2/help` (static, no script, decision 0051),
   with a bold no-backups warning under **Getting started**, and a welcome
@@ -1099,6 +1101,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-079 | A fast 422 could leave keyboard focus on Add step after a rejected checklist write. The handler now checks focus while the submitter is disabled and restores it once the correction field is usable. | The Chromium regression `test_fast_checklist_validation_returns_focus_to_new_step` reproduces the failing CI behavior on `5fa0a65`. See [0107b](implementation/0107b-first-run-guidance.md). |
 | FP-077 | Following the FlowPilot address from a link on another site (webmail, chat web apps) returned a JSON 403, because `/api/v2/workspace` refused any `Sec-Fetch-Site: cross-site` request and the `/` redirect kept that marking. Typed addresses and bookmarks worked. Found by the 2026-12-09 first-run planning review. [0108](implementation/0108-links-from-other-sites.md) accepts only single top-level `navigate`/`document` GETs to the static shell; data routes are unchanged. | `tests/test_hosted_workspace.py::test_shell_opens_from_a_link_on_another_site[cross-site, same-site]` fail before the change and pass after it, including the refused non-navigation, foreign-Origin, duplicate-header and data-route cases. |
 | FP-076 | Pressing **Undo completion** on Today before the completion's reload settled let that reload move focus to the Today heading, because Undo had disabled itself; a denied undo then left focus on the heading and a successful one did not reach the reopened row. This made `test_denied_undo_in_today_focuses_refresh_workspaces` fail in about 5 of 25 CI runs. `focusWorkResult` now leaves focus alone while a task change is pending, because that change places focus when it settles. | `tests/test_task_reopen_browser.py::test_undo_during_today_reload_places_focus_when_it_settles[denied, reopened]` hold the reload and the undo deterministically; both fail without the fix and pass with it. |
 | FP-075 | A task created from **Today** without a due date (the editor opened with an empty date) was saved but missing from Today, which lists only tasks due by today; the page said only "Task created." Tasks saved outside other filtered lists vanished the same way. Found by the 2026-12-09 pilot-readiness review. [0105a](implementation/0105a-unfinished-by-default.md) pre-fills today's local date on Today and says why a saved task is not listed and where to find it. | `tests/test_unfinished_default_browser.py::test_today_new_task_is_due_today_or_explained` and `::test_filtered_work_views_explain_a_hidden_new_task` fail before the change and pass after it. |

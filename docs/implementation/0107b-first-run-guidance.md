@@ -80,12 +80,21 @@ Invitations heading, and chooses **Accept invitation**. The notice disappears.
   `role="status"` fails the first test's two cases.
 - No existing assertion changed.
 
+The first CI run also exposed FP-079. With a fast checklist validation
+response, the disabled Add step button could retain focus until the code
+enabled it again. The handler now checks whether focus needs recovery
+before unlocking the controls and focuses the correction field afterward.
+`test_fast_checklist_validation_returns_focus_to_new_step` reproduces this
+ordering with an immediate 422. It failed on `5fa0a65`.
+
 ## Limitations
 
 - Invitations are read on page load and on the refresh actions above, not
   polled, so an invitation sent while FlowPilot is open appears after a
   reload or **Refresh invitations**.
-- The list, and so the count, stops at 20.
+- The API returns up to 20 invitations. When the page is full, the notice
+  says **at least 20**. A Chromium regression with 21 real invitations
+  verifies that the notice reports this lower bound.
 - A read-only session sees the notice, but the panel offers no **Accept
   invitation** there (pilot sign-ins can write).
 - Screen-reader and device checks remain under FP-009.

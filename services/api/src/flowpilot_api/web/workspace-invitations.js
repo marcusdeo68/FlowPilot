@@ -16,6 +16,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   const noticeText = document.querySelector("#invitation-notice-text");
   const goTo = document.querySelector("#go-to-invitations");
   const heading = document.querySelector("#invitations-heading");
+  const pageLimit = 20;
   let copyVersion = 0;
   const labels = { owner: "Owner", member: "Member", observer: "Observer" };
   let canWrite = false;
@@ -31,8 +32,9 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   function showNotice(count) {
     if (!count && notice.contains(document.activeElement)) heading.focus();
     notice.hidden = !count;
+    const quantity = count === pageLimit ? "at least " + count : count;
     noticeText.textContent = count === 1 ? "You have a pending invitation to a shared workspace."
-      : count ? `You have ${count} pending invitations to shared workspaces.` : "";
+      : count ? `You have ${quantity} pending invitations to shared workspaces.` : "";
   }
 
   function clear() {
@@ -77,12 +79,12 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     incoming.replaceChildren();
     status.textContent = "Loading invitations…";
     try {
-      const invitations = await request("invitations?limit=20");
+      const invitations = await request("invitations?limit=" + pageLimit);
       if (version !== generation) return;
       incoming.replaceChildren(...invitations.map(render));
       incoming.hidden = invitations.length === 0;
       showNotice(invitations.length);
-      status.textContent = invitations.length === 20 ? "Showing up to 20 pending invitations."
+      status.textContent = invitations.length === pageLimit ? `Showing up to ${pageLimit} pending invitations.`
         : invitations.length ? "" : "No pending invitations.";
     } catch (failure) {
       if (version !== generation || expired(failure)) return;
