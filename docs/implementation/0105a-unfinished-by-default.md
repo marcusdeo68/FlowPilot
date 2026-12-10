@@ -11,7 +11,8 @@ created." but Today lists only tasks due by today (FP-075, found by the
 
 - **Task status** starts on **Unfinished** whenever Work items loads, the
   workspace changes, or a person signs in again. That default lists open,
-  active and blocked tasks **and scheduled events**. Completed and canceled
+  active and blocked tasks **and scheduled events** (and any commitment not
+  yet completed or canceled). Completed and canceled
   tasks and canceled events appear under **Any status**; **Completed** and
   **Canceled** list those tasks.
 - The previous tasks-only filter is still offered as **Unfinished tasks only**.
@@ -76,6 +77,8 @@ they choose **New task**; the due date is already today's date.
   visibility and priority; private work stays hidden from another member; both
   sorted routes match `unfinished`; a cursor from `unfinished` is 422 under
   `unfinished_work`; an unknown value is 422; an outsider gets 403.
+  `test_unfinished_work_keeps_open_commitments` (added after the #109 audit)
+  shows a commitment is listed and a completed task is not.
 - `tests/test_unfinished_default_browser.py` (Chromium):
   - the default lists the open task and scheduled event and sends
     `task_status=unfinished_work`; Any status and Completed show the rest;
@@ -85,7 +88,13 @@ they choose **New task**; the due date is already today's date.
     **Delete permanently…**;
   - Today's **New task** is pre-filled with the local date; an undated or
     future task is explained;
-  - a High priority filter and the Due tasks view explain a hidden new task.
+  - a High priority filter and the Due tasks view explain a hidden new task;
+  - from the #109 audit, both failing on the audited revision 756eec9: a
+    sorted, empty default list says "No tasks yet." in a new workspace and
+    points to **Any status** once only finished tasks exist; and a probe that
+    fails with 503 says only "No unfinished work.", claiming nothing about
+    finished work. A probe refused with 403 or 404 goes through the usual
+    denied-workspace handling.
 - Existing browser tests that relied on **Any status** now select it (or
   **Canceled**) explicitly, with every assertion kept: the deletion helper
   `setup_work`, the reopen helper `seeded(..., any_status=True)`, and
@@ -101,6 +110,11 @@ they choose **New task**; the due date is already today's date.
   status** to `unfinished_work`, not `""`.
 
 ## Limitations
+
+- Under an explicit filter that still matches after a status change (for
+  example **Unfinished tasks only**, then **Start**), the row is updated in
+  place instead of reloading the list. Only an item that leaves the list
+  triggers a reload.
 
 - Past events that are still scheduled stay in the default list. Hiding them
   would need the viewer's time zone in the query.

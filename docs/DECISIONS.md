@@ -16,7 +16,7 @@ page (another click for no security gain). See
 
 The browser's **Task status** filter starts on `unfinished_work`, a new
 `task_status` value that excludes completed and canceled items of every kind
-and keeps scheduled events. The owner chose "default to Unfinished" on
+and keeps scheduled events and unfinished commitments. The owner chose "default to Unfinished" on
 2026-12-09. `unfinished` keeps its documented tasks-only meaning and is offered
 as **Unfinished tasks only**. Rejected: redefining `unfinished` (breaks the API
 contract and its tests); filtering in the browser (breaks keyset pages and

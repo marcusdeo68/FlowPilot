@@ -747,3 +747,25 @@ def test_sorted_route_validation(workspace_client):
     )
     assert impossible.json() == CURSOR_DETAIL
     assert client.get(path + "?sort=due&cursor=" + cursor, headers=read).status_code == 200
+
+
+@pytest.mark.postgres
+def test_unfinished_work_keeps_open_commitments(workspace_client):
+    """Unfinished work means any kind that is not completed or canceled (#109 audit)."""
+    client, ws, _, _, sign = workspace_client
+    read = auth(sign, "observer", "flowpilot:read")
+    commitment = create(client, ws, sign, {"kind": "commitment", "title": "Promise"})
+    done = transition(
+        client,
+        ws,
+        sign,
+        create(client, ws, sign, {"kind": "task", "title": "Done"}),
+        "active",
+        "completed",
+    )
+    listed = client.get(
+        f"/api/v2/workspaces/{ws}/work-page?task_status=unfinished_work", headers=read
+    )
+    assert listed.status_code == 200
+    ids = [i["id"] for i in listed.json()["items"]]
+    assert commitment["id"] in ids and done["id"] not in ids

@@ -190,3 +190,38 @@ def test_filtered_work_views_explain_a_hidden_new_task(login_browser):
     expect(feedback).to_have_text(
         "Task created. It has no due date, so Due tasks doesn't list it. Find it in All work."
     )
+
+
+def test_sorted_empty_default_tells_a_new_workspace_from_finished_work(login_browser):
+    """A sorted, empty Unfinished list probes like the unsorted one (#109 audit)."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, _ = setup_work(page, origin, provider, [], name="Sorted empty", any_status=False)
+    sort = page.get_by_label("Sort by", exact=True)
+    sort.select_option("due")
+    expect(page.locator("#work-status")).to_have_text("No tasks yet.")
+    make(page, workspace, task("Synthetic dropped errand"))
+    sort.select_option("")
+    sort.select_option("priority")
+    expect(page.locator("#work-status")).to_have_text(
+        "No unfinished tasks. Choose Any status in Task status to see finished ones."
+    )
+
+
+def test_failed_empty_list_probe_claims_nothing(login_browser):
+    """A probe that fails for a reason other than access says only what is known."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+
+    def probe(route):
+        url = route.request.url
+        if "limit=1" in url and "task_status" not in url:
+            route.fulfill(status=503, json={"detail": "Synthetic outage"})
+        else:
+            route.continue_()
+
+    page.route("**/work-page?*", probe)
+    setup_work(page, origin, provider, [], name="Probe failure", any_status=False)
+    expect(page.locator("#work-status")).to_have_text("No unfinished work.")

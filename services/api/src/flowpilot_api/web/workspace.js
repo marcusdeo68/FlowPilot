@@ -639,7 +639,7 @@ function openTaskEditor(task, opener = newTask) {
   taskTitle.value = task?.data.title ?? "";
   taskDescription.value = task?.data.description ?? "";
   // A task started from Today is due today, so it appears where it was created (FP-075).
-  taskDueDate.value = task?.data.due_date ?? (workspaceView === "today" ? localDate() : "");
+  taskDueDate.value = task ? task.data.due_date ?? "" : workspaceView === "today" ? localDate() : "";
   selectTaskProject(task ? task.project_id ?? "" : selectedProject());
   taskPriority.value = task ? task.priority ?? "normal" : (selectedPriority() || "normal");
   taskRepeat.value = task?.repeat?.unit ?? "";
@@ -1068,22 +1068,35 @@ function statusShown(status, filter) {
 }
 
 // An empty Unfinished list is either a new workspace or one with only finished
-// work. One row of the unfiltered list tells them apart (0105a).
-async function explainEmptyDefault(path, visibility, version) {
+// work. One row of the same list with any status tells them apart (0105a).
+async function explainEmptyDefault(path, visibility, version, sort) {
   const query = { limit: 1 };
+  if (sort) query.sort = sort;
   if (visibility) query.visibility = visibility;
-  let finished = true;
+  // Unknown when the probe fails for a reason other than access.
+  let finished;
   try {
     finished = (await request(path + "?" + new URLSearchParams(query))).items.length > 0;
   } catch (status) {
-    if (expired(status)) return;
+    if (version !== workVersion || expired(status)) return;
+    if (status === 403 || status === 404) {
+      clearDeniedWork(status);
+      return;
+    }
   }
   if (version !== workVersion || !session || items.childElementCount) return;
   const shared = visibility === "workspace";
+  if (sort) {
+    workStatus.textContent = finished
+      ? "No unfinished tasks. Choose Any status in Task status to see finished ones."
+      : finished === false ? "No tasks yet." : "No unfinished tasks.";
+    return;
+  }
   workStatus.textContent = finished
     ? "No unfinished " + (shared ? "shared " : "") + "work. Choose Any status in Task status to see"
       + " completed and canceled items."
-    : shared ? "No shared work yet." : "No work items yet.";
+    : finished === false ? (shared ? "No shared work yet." : "No work items yet.")
+    : "No unfinished " + (shared ? "shared " : "") + "work.";
 }
 
 // Why a just-saved task is missing from the list on screen, or "" (FP-075).
@@ -1338,8 +1351,11 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
         ? sort === "due" ? "Tasks sorted by due date." : "Tasks sorted by priority, then due date."
         : (taskStatus && taskStatus !== DEFAULT_TASK_STATUS) || projectId || priority || titleQuery
           || visibility ? "No tasks match the current filters."
-        : taskStatus ? "No unfinished tasks. Choose Any status in Task status to see finished ones."
-        : "No tasks yet.";
+        : taskStatus ? "" : "No tasks yet.";
+      if (!items.childElementCount && taskStatus === DEFAULT_TASK_STATUS && !projectId && !priority
+        && !titleQuery && !visibility) {
+        void explainEmptyDefault(path, visibility, version, sort);
+      }
     } else {
       workStatus.textContent = items.childElementCount ? ""
         : (taskStatus && taskStatus !== DEFAULT_TASK_STATUS) || projectId || priority
