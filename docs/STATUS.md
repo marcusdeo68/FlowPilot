@@ -32,12 +32,6 @@ verification for each revision. Update this file when an item's state changes.
 - [0104](implementation/0104-sign-in-recovery-pages.md) turns the two sign-in
   conflicts from raw JSON into readable pages and gives every sign-in problem page
   a fixed same-origin link forward. Status codes are unchanged. Resolves FP-074.
-- [0108](implementation/0108-links-from-other-sites.md) lets a link from
-  webmail or chat open the workspace page (decision 0050). Data routes keep the
-  same-origin rule. Resolves FP-077.
-- [0104](implementation/0104-sign-in-recovery-pages.md) turns the two sign-in
-  conflicts from raw JSON into readable pages and gives every sign-in problem page
-  a fixed same-origin link forward. Status codes are unchanged. Resolves FP-074.
 - [0101](implementation/0101-cross-browser-editor-recovery.md) verifies stale
   task editor keyboard recovery in Firefox and WebKit as well as Chromium.
   FP-009 still tracks physical devices and screen-reader validation.
