@@ -64,7 +64,17 @@ synthetic** comes first alphabetically.
 
 ## Validation evidence
 
-`tests/test_daily_home_browser.py` (Chromium, 10 tests):
+`tests/test_daily_home_browser.py` (Chromium, 11 tests):
+
+- added after the #117 audit (finding F2), failing on the audited revision:
+  if loading the person's profile fails, nothing is read or written, and
+  **Refresh workspaces** then reopens the saved place instead of overwriting
+  it with the first workspace. Picking a workspace before that cancels the
+  pending reopen;
+- `tests/test_login_browser.py::test_workspace_browser_event_lifecycle_in_work_and_today`
+  now asserts that signing in again reopens Today with the Events work view,
+  then chooses **Work items** and **All work** before its existing checks
+  (finding F1: the test had assumed every sign-in starts on Work items);
 
 - a reload reopens the last workspace (not the alphabetically first), Today,
   and the Work items status, priority and sort, and the first list request

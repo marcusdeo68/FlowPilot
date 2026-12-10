@@ -1588,6 +1588,12 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     assert response["status"] == 201
     page.goto(origin + "/api/v2/workspace")
     expect(page.get_by_label("Workspace", exact=True)).to_have_value(workspace)
+    # Signing in again reopens where this browser left off: Today, with the Events
+    # work view (0105b). Task status belongs to Work items' other work views.
+    expect(today).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_label("Work view", exact=True)).to_have_value("events")
+    page.get_by_role("button", name="Work items", exact=True).click()
+    page.get_by_label("Work view", exact=True).select_option("all")
     # The canceled event is listed under Any status, not the default (0105a).
     page.get_by_label("Task status", exact=True).select_option("")
     expect(revised).to_be_visible()

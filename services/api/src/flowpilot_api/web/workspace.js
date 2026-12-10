@@ -207,6 +207,9 @@ const events = createWorkspaceEvents({
 
 const reminders = createWorkspaceReminders({ request, expired, localDate, ownId: () => ownId });
 const place = createWorkspacePlace();
+// A reopen that could not run yet (no profile or workspace list) waits for the next
+// successful load, unless the person picks a workspace first (#117 audit F2).
+let placePending = false;
 const PLACE_VIEWS = ["today", "work", "inbox", "notes"];
 
 const week = createWorkspaceWeek({
@@ -443,6 +446,7 @@ function clearSession() {
   reminders.clear();
   session = undefined;
   ownId = undefined;
+  placePending = false;
   workspaceSelectionBusy = false;
   noWorkspaces = true;
   writeLimitStatus.textContent = "";
@@ -557,7 +561,7 @@ function loadSelectedWorkspaceView(review) {
 // Save where this person is, so the next load opens here (0105b). Workspace access,
 // Your data and a saved-task view keep the last ordinary place instead.
 function rememberPlace() {
-  if (!session || !ownId || !select.value || workspaceSelectionBusy) return;
+  if (!session || !ownId || !select.value || workspaceSelectionBusy || placePending) return;
   const work = workView.value === "saved-task" ? undefined : {
     view: workView.value, status: workTaskStatus.value, priority: workPriority.value, sort: workSort.value,
   };
@@ -1677,6 +1681,8 @@ async function loadScheduleDeadlines(append = false) {
 
 async function loadWorkspaces(created, preferredId, restore = false) {
   if (!session) return;
+  const pending = placePending && !created && !preferredId;
+  restore ||= pending;
   const version = sessionVersion;
   const previous = select.value;
   const preferred = created?.id ?? preferredId ?? previous;
@@ -1710,7 +1716,9 @@ async function loadWorkspaces(created, preferredId, restore = false) {
       }
     }
     // Reopen where this person left off, only among the workspaces just listed (0105b).
-    const saved = restore && !created && !preferredId && !previous ? place.read(ownId) : undefined;
+    const reopening = restore && !created && !preferredId && (!previous || pending);
+    const saved = reopening && ownId ? place.read(ownId) : undefined;
+    placePending = reopening && !ownId;
     const reopen = saved && workspaces.some(({ id }) => id === saved.workspace) ? saved : undefined;
     const listed = workspaces.some(({ id }) => id === preferred);
     let extra = created;
@@ -1760,6 +1768,7 @@ async function loadWorkspaces(created, preferredId, restore = false) {
     return true;
   } catch (status) {
     if (version !== sessionVersion || expired(status)) return;
+    if (restore && !created && !preferredId) placePending = true;
     workspaceStatus.textContent = "Could not load workspaces.";
     // The select is empty now: hide the views. Invitations keep their last state.
     noWorkspaces = true;
@@ -1971,6 +1980,7 @@ cancelTask.addEventListener("click", () => {
   if (opener?.isConnected) opener.focus();
 });
 select.addEventListener("change", () => {
+  placePending = false;
   resetWorkFilters();
   loadSelectedWorkspaceView();
 });

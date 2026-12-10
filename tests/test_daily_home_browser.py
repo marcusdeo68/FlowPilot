@@ -168,3 +168,37 @@ def test_blocked_storage_keeps_flowpilot_working(login_browser):
         "aria-pressed", "true"
     )
     assert errors == []
+
+
+def test_refresh_after_a_failed_profile_load_still_reopens_the_place(login_browser):
+    """A transient /me failure must not replace the saved place (#117 audit F2)."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, zulu = two_workspaces(page, origin, provider)
+    page.get_by_role("button", name="Today", exact=True).click()
+    saved = places(page)
+    failures = []
+
+    def fail_once(route):
+        if not failures:
+            failures.append(route.request.url)
+            route.fulfill(status=500, json={"detail": "Synthetic outage"})
+        else:
+            route.continue_()
+
+    page.route("**/api/v2/me", fail_once)
+    reload(page)
+    assert failures
+    expect(page.get_by_text("Could not load your profile.", exact=False)).to_be_visible()
+    # Without the person's ID nothing is read or written.
+    assert places(page) == saved
+    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
+    workspace = page.get_by_label("Workspace", exact=True)
+    expect(workspace).to_have_value(zulu)
+    expect(page.get_by_role("button", name="Today", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    assert places(page) == saved
+    reload(page)
+    expect(workspace).to_have_value(zulu)
