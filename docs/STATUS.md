@@ -6,13 +6,13 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
-- [0105b](implementation/0105b-remember-where-i-was.md) reopens FlowPilot on the
-  last workspace, view and Work items choices, saved in this browser by user ID
-  (decision 0049). Sign out forgets it. No API or migration change.
 - [0107a](implementation/0107a-help-and-welcome.md) adds a **Help** link that
   opens the friend guide at `/api/v2/help` (static, no script, decision 0051),
   with a bold no-backups warning under **Getting started**, and a welcome
   message for friends in the launch checklist.
+- [0105b](implementation/0105b-remember-where-i-was.md) reopens FlowPilot on the
+  last workspace, view and Work items choices, saved in this browser by user ID
+  (decision 0049). Sign out forgets it. No API or migration change.
 - [0105a](implementation/0105a-unfinished-by-default.md) starts Work items on
   **Unfinished** (open, active and blocked tasks plus scheduled events) through
   a new `task_status=unfinished_work` filter, and explains any finished or
