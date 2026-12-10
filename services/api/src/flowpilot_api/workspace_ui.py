@@ -65,6 +65,15 @@ def workspace_ui(
     def events_script():
         return FileResponse(ASSETS / "workspace-events.js", media_type="text/javascript")
 
+    # The worker fetches nothing, so its own policy allows nothing (0103).
+    @router.get(WORKSPACE_URL + "-sw.js", include_in_schema=False)
+    def workspace_service_worker():
+        return FileResponse(
+            ASSETS / "workspace-sw.js",
+            media_type="text/javascript",
+            headers={"Content-Security-Policy": "default-src 'none'"},
+        )
+
     @router.get(WORKSPACE_URL + "-reminders.js", include_in_schema=False)
     def reminders_script():
         return FileResponse(ASSETS / "workspace-reminders.js", media_type="text/javascript")

@@ -390,9 +390,12 @@ Use **Reminder settings** to choose tasks, events, or both, plus your event
 lead time and future snooze length. See [increment 0027](docs/implementation/0027-reminder-settings.md).
 These choices, and the reminders you snooze or dismiss, are remembered in this
 browser across reloads and tabs until you sign out. Reminders appear only
-while FlowPilot is open and on screen: there are no phone or desktop
-notifications, and nothing arrives while FlowPilot is closed. See
+while FlowPilot is open and on screen, and nothing arrives while FlowPilot is
+closed. See
 [increment 0089](docs/implementation/0089-persistent-reminder-choices.md).
+**Background notifications** (opt-in) add a generic OS notification, "You have
+a reminder", while FlowPilot is open in a background tab. See
+[increment 0103](docs/implementation/0103-background-reminder-notifications.md).
 **Remind about due tasks** can start a task's reminder up to a week before its
 due date; dismissing that heads-up still leaves the due-day reminder. See
 [increment 0090](docs/implementation/0090-advance-task-reminders.md).
