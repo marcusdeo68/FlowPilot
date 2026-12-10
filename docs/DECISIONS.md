@@ -11,6 +11,7 @@ strict rule (every friend clicking an emailed link got a 403); a `Lax` session
 cookie (would send the credential on cross-site navigations); an interstitial
 page (another click for no security gain). See
 [0108](implementation/0108-links-from-other-sites.md).
+
 ## 0047 - Background notifications come from an open tab, with constant text; no push until a scheduler exists
 
 After opt-in, a FlowPilot tab shows one OS notification, "You have a reminder.

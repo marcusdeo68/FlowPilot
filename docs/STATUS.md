@@ -6,12 +6,6 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
-- [0104](implementation/0104-sign-in-recovery-pages.md) turns the two sign-in
-  conflicts from raw JSON into readable pages and gives every sign-in problem page
-  a fixed same-origin link forward. Status codes are unchanged. Resolves FP-074.
-- [0108](implementation/0108-links-from-other-sites.md) lets a link from
-  webmail or chat open the workspace page (decision 0050). Data routes keep the
-  same-origin rule. Resolves FP-077.
 - [0103](implementation/0103-background-reminder-notifications.md) adds opt-in
   **Background notifications**: while a FlowPilot tab is open, a reminder that
   appears while the page is unfocused or hidden shows one OS notification with
@@ -27,7 +21,12 @@ verification for each revision. Update this file when an item's state changes.
   Planned, not a defect: closed-app delivery needs Web Push and a scheduler,
   which Railway's Free plan cannot run (owner decision). Gaps: the real
   permission prompt, Firefox and WebKit, and devices (FP-009).
-
+- [0108](implementation/0108-links-from-other-sites.md) lets a link from
+  webmail or chat open the workspace page (decision 0050). Data routes keep the
+  same-origin rule. Resolves FP-077.
+- [0104](implementation/0104-sign-in-recovery-pages.md) turns the two sign-in
+  conflicts from raw JSON into readable pages and gives every sign-in problem page
+  a fixed same-origin link forward. Status codes are unchanged. Resolves FP-074.
 - [0101](implementation/0101-cross-browser-editor-recovery.md) verifies stale
   task editor keyboard recovery in Firefox and WebKit as well as Chromium.
   FP-009 still tracks physical devices and screen-reader validation.

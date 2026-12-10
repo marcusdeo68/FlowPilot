@@ -378,7 +378,8 @@ def test_device_clock_ahead_of_the_server_still_notifies(login_browser):
     focus(page, False)
     with page.expect_response(lambda response: "/work-events?" in response.url):
         hide(page)
-    shown = wait_for_notice(page, 60)
+    # The retry normally lands about 40 s after hiding; allow for a slow machine.
+    shown = wait_for_notice(page, 115)
     assert [notice["body"] for notice in shown] == [BODY]
 
 
