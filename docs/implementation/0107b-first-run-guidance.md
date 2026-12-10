@@ -76,7 +76,8 @@ Invitations heading, and chooses **Accept invitation**. The notice disappears.
 - `tests/test_unfinished_default_browser.py::test_denied_empty_list_probe_says_unavailable[403, 404]`.
 - `tests/test_login_browser.py::test_first_run_creates_private_workspace_in_one_step`
   also checks the Help sentence.
-- All 10 new cases fail with main's web files (7442997). Making the notice
+- The 8 notice cases, the 2 denied-probe cases and the Help assertion
+  (11 in all) fail with main's web files (7442997). Making the notice
   `role="status"` fails the first test's two cases.
 - No existing assertion changed.
 
@@ -97,6 +98,10 @@ ordering with an immediate 422. It failed on `5fa0a65`.
   verifies that the notice reports this lower bound.
 - A read-only session sees the notice, but the panel offers no **Accept
   invitation** there (pilot sign-ins can write).
+- If the notice hides while its own button has focus and the Invitations
+  panel is inert (a workspace reload is in progress), the heading cannot take
+  focus and focus falls to the page. Reaching this needs focus on a button
+  that is already disabled in that state.
 - Screen-reader and device checks remain under FP-009.
 
 ## Next increment
