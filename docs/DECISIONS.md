@@ -11,6 +11,7 @@ strict rule (every friend clicking an emailed link got a 403); a `Lax` session
 cookie (would send the credential on cross-site navigations); an interstitial
 page (another click for no security gain). See
 [0108](implementation/0108-links-from-other-sites.md).
+
 ## 0049 - Remember the last workspace, view and Work choices in browser storage
 
 FlowPilot reopens where a person left off using one `localStorage` entry keyed
