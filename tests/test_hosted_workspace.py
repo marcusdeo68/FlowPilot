@@ -266,3 +266,44 @@ def test_hosted_callback_and_session_use_configured_origin(pg, token_tools, monk
             client.post("/api/v2/workspaces", json={"name": "Staging"}, headers=headers).status_code
             == 201
         )
+
+
+NAVIGATE = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_shell_opens_from_a_link_on_another_site(pg, token_tools, site):
+    """Following the app link from webmail or chat loads the empty shell (FP-077)."""
+    _, verifier, _ = token_tools
+    app = create_workspace_app(engine=pg[0], verifier=verifier, hosted=True, browser_origin=ORIGIN)
+    with TestClient(app, base_url=ORIGIN) as client:
+        opened = client.get("/api/v2/workspace", headers={"Sec-Fetch-Site": site, **NAVIGATE})
+        assert opened.status_code == 200
+        assert opened.headers["content-security-policy"].startswith("default-src 'none'")
+        assert opened.headers["cache-control"] == "no-store"
+        assert "set-cookie" not in opened.headers
+        # Only a top-level document navigation is let through; the API stays same-origin.
+        for headers in (
+            {"Sec-Fetch-Site": site},
+            {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "document"},
+            {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"},
+            {"Sec-Fetch-Site": site, **NAVIGATE, "Origin": "https://evil.example"},
+            [("Sec-Fetch-Site", site), ("Sec-Fetch-Site", site)]
+            + [("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")],
+            [("Sec-Fetch-Site", site), ("Sec-Fetch-Mode", "navigate")]
+            + [("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")],
+        ):
+            assert client.get("/api/v2/workspace", headers=headers).status_code == 403
+        # The data routes never open up. Without a session they are 401; with one, a
+        # cross-site request is 403 (test_cookie_origin_ambiguity_and_stale_recovery).
+        for path in ("/api/v2/me", "/api/v2/session", "/api/v2/workspaces"):
+            refused = client.get(path, headers={"Sec-Fetch-Site": site, **NAVIGATE})
+            assert refused.status_code in (401, 403)
+        assert (
+            client.get(
+                "https://evil.example/api/v2/workspace",
+                headers={"Sec-Fetch-Site": site, **NAVIGATE},
+            ).status_code
+            == 400
+        )

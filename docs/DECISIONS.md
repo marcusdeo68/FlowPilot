@@ -1,5 +1,17 @@
 # Architecture decisions
 
+## 0050 - The workspace page accepts top-level navigations from other sites
+
+`/api/v2/workspace` accepts a `GET` marked `Sec-Fetch-Site: cross-site` or
+`same-site` only when it is a single `navigate`-mode `document` request to the
+configured host with no foreign `Origin`. The page is static and the session
+cookie is `SameSite=Strict`, so the browser sends no cookie with such a
+navigation; every data route keeps the same-origin rule. Rejected: keeping the
+strict rule (every friend clicking an emailed link got a 403); a `Lax` session
+cookie (would send the credential on cross-site navigations); an interstitial
+page (another click for no security gain). See
+[0108](implementation/0108-links-from-other-sites.md).
+
 ## 0046 - Delete only an unused source, with its suggestion, under a per-source erasure grant
 
 `POST /sources/{id}/delete` deletes the owner's source, its task suggestion,

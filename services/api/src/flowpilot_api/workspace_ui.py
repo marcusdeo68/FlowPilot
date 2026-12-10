@@ -34,7 +34,7 @@ def workspace_ui(
 
     @router.get(WORKSPACE_URL, include_in_schema=False)
     def workspace(request: Request):
-        browser.check_origin(request, required=False)
+        browser.check_navigation(request)
         return HTMLResponse(
             shell,
             headers={
