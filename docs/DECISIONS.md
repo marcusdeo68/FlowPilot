@@ -11,6 +11,7 @@ strict rule (every friend clicking an emailed link got a 403); a `Lax` session
 cookie (would send the credential on cross-site navigations); an interstitial
 page (another click for no security gain). See
 [0108](implementation/0108-links-from-other-sites.md).
+
 ## 0048 - Work items defaults to unfinished work through a new server filter value
 
 The browser's **Task status** filter starts on `unfinished_work`, a new
