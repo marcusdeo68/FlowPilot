@@ -131,6 +131,28 @@ secrets or personal details here.
   in-app **Feedback** button; read it with `list_feedback` (see the
   [pilot guide](PILOT_GUIDE.md#read-feedback)), because nothing alerts you.
 - [ ] Ask them to use sample or low-stakes content only.
+- [ ] Send the welcome message below with the privacy notice.
+
+## Welcome message (send to each friend)
+
+> Hi! You're invited to try FlowPilot, a small planner I'm building. It keeps
+> tasks, events and notes in one place, and works on your phone and computer.
+>
+> **FlowPilot keeps no backups.** If something goes wrong with the database,
+> your data can be lost. Use sample or low-stakes content, and download
+> anything you want to keep: under **Your data**, choose **Download my data**.
+>
+> 1. Open https://flowpilot-production-c03bef64.up.railway.app and choose
+>    **Sign in**. The first load can take a few seconds while the app wakes up.
+> 2. I've added your email address to Auth0, the sign-in service. On its
+>    sign-in page, choose **Forgot password?** and enter that address to set
+>    your own password, then sign in with it.
+> 3. Create your workspace, then choose **Help** at the top of the page for a
+>    short guide.
+>
+> Use **Feedback** at the top of the page to tell me what works and what
+> doesn't. Only I read it. Please read the privacy notice below before you
+> start.
 
 ## Privacy notice (send to each friend)
 

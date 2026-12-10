@@ -11,6 +11,7 @@ from flowpilot_api.session_routes import BrowserAuth
 from flowpilot_api.work import TASK_TRANSITIONS
 
 WORKSPACE_URL = "/api/v2/workspace"
+HELP_URL = "/api/v2/help"
 ASSETS = Path(__file__).with_name("web")
 
 
@@ -19,6 +20,7 @@ def workspace_ui(
 ) -> APIRouter:
     router = APIRouter()
     shell = (ASSETS / "workspace.html").read_text(encoding="utf-8")
+    help_page = (ASSETS / "help.html").read_text(encoding="utf-8")
     transitions = escape(json.dumps(TASK_TRANSITIONS), quote=True)
     logout = (
         ""
@@ -41,6 +43,20 @@ def workspace_ui(
                 "Content-Security-Policy": (
                     "default-src 'none'; script-src 'self'; style-src 'self'; "
                     "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+                )
+            },
+        )
+
+    # The friend guide as a static page: no script, no data, the same for everyone (0107a).
+    @router.get(HELP_URL, include_in_schema=False)
+    def help_page_route(request: Request):
+        browser.check_navigation(request)
+        return HTMLResponse(
+            help_page,
+            headers={
+                "Content-Security-Policy": (
+                    "default-src 'none'; style-src 'self'; base-uri 'none'; "
+                    "frame-ancestors 'none'; form-action 'none'"
                 )
             },
         )
