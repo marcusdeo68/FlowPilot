@@ -12,7 +12,9 @@ invited friend following a link would have. This fixes FP-077, found by the
 ## Changed behavior
 
 - A top-level page load of `/api/v2/workspace` from another site now shows
-  FlowPilot. The page then checks the session as usual and offers **Sign in**.
+  FlowPilot. The page then checks the session with its own same-origin
+  requests: a signed-out visitor sees **Sign in**, and a signed-in one sees
+  their workspace.
 - Everything else is unchanged. The data and session routes (`/api/v2/me`,
   `/api/v2/session`, `/api/v2/workspaces/...`) still refuse cross-site
   requests. The shell still refuses a cross-site request that is not a document
@@ -69,6 +71,15 @@ FlowPilot loads, sees no usable session, and shows **Sign in**.
 
 ## Limitations
 
+- The regression test forges Fetch Metadata through the test client. The
+  #111 audit confirmed in real Chromium that a link click from another origin
+  sends `cross-site`/`navigate`/`document` and loads the shell, and that
+  frames, objects and images from that origin get 403. A Chromium regression
+  test for it is a follow-up.
+- The shell sends no `Cross-Origin-Opener-Policy`, so a window another site
+  opens to FlowPilot keeps its opener reference (the site cannot read the
+  page, but could navigate that window later). Adding
+  `Cross-Origin-Opener-Policy: same-origin` is a follow-up hardening step.
 - The sign-in page already accepted navigations from other sites; this only
   aligns the workspace page with it.
 - Fetch Metadata is sent by current Chromium, Firefox and Safari. A browser that
