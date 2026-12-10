@@ -9,6 +9,21 @@ password.
 
 ## For friends
 
+The same guide is in FlowPilot: choose **Help** at the top of the page. A test
+keeps its headings and labels in step with this section
+([0107a](implementation/0107a-help-and-welcome.md)).
+
+### Getting started
+
+FlowPilot keeps your tasks, events and notes in one place. **Today** shows what
+is due. Add work with **New task** or **New event**, and keep loose text in
+**Notes** or **Private inbox**. FlowPilot reopens where you left off.
+
+**FlowPilot keeps no backups.** Anything can be lost if the database fails.
+Under **Your data**, choose **Download my data** for anything you want to keep.
+
+Choose **Help** at the top of FlowPilot to open this page again.
+
 ### First sign-in
 
 1. Set your password. Use the email the owner arranged, or choose **Forgot

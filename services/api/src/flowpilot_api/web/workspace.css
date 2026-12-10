@@ -60,6 +60,7 @@ input, select, textarea { max-width: 100%; }
 button { background: var(--fp-button-bg); color: var(--fp-button-text); cursor: pointer; }
 button:disabled { opacity: .67; cursor: default; }
 header button { border-color: var(--fp-header-border); }
+header a { color: var(--fp-header-text); display: inline-block; padding: .6rem .25rem; }
 .account { display: flex; gap: .75rem; align-items: center; min-width: 0; }
 #account-subject { overflow-wrap: anywhere; }
 #invitation-user-id { user-select: all; overflow-wrap: anywhere; }

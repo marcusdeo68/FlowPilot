@@ -1,5 +1,16 @@
 # Architecture decisions
 
+## 0051 - In-app Help is a static copy of the friend guide, kept in step by a test
+
+`/api/v2/help` serves `web/help.html`, the friend half of `PILOT_GUIDE.md`, as a
+public static page with no script and a policy allowing only same-origin
+styles. A test compares its headings and bold labels with the guide's in both
+directions. Rejected: rendering the Markdown at runtime (the docs are not
+packaged, and a parser adds an escaping risk); linking to the GitHub copy
+(leaves the app, and shows owner material); an in-app panel (more script for a
+page that should work signed out). See
+[0107a](implementation/0107a-help-and-welcome.md).
+
 ## 0050 - The workspace page accepts top-level navigations from other sites
 
 `/api/v2/workspace` accepts a `GET` marked `Sec-Fetch-Site: cross-site` or

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Help · FlowPilot</title>
+  <link rel="stylesheet" href="/api/v2/workspace.css">
+</head>
+<body>
+  <header>
+    <span class="brand">FlowPilot</span>
+    <div class="account">
+      <a id="back-to-flowpilot" href="/api/v2/workspace">Open FlowPilot</a>
+    </div>
+  </header>
+  <main id="help">
+    <h1>FlowPilot help</h1>
+    <p>FlowPilot is a small, invite-only pilot. Use sample or low-stakes content only.
+      Nothing sensitive. The owner operates the database. Sign-in is handled by Auth0,
+      which holds your email address and password. FlowPilot never sees your password.</p>
+
+    <section aria-labelledby="getting-started">
+      <h2 id="getting-started">Getting started</h2>
+      <p>FlowPilot keeps your tasks, events and notes in one place. <strong>Today</strong>
+        shows what is due. Add work with <strong>New task</strong> or <strong>New
+        event</strong>, and keep loose text in <strong>Notes</strong> or <strong>Private
+        inbox</strong>. FlowPilot reopens where you left off.</p>
+      <p><strong>FlowPilot keeps no backups.</strong> Anything can be lost if the database
+        fails. Under <strong>Your data</strong>, choose <strong>Download my data</strong>
+        for anything you want to keep.</p>
+      <p>Choose <strong>Help</strong> at the top of FlowPilot to open this page again.</p>
+    </section>
+
+    <section aria-labelledby="first-sign-in">
+      <h2 id="first-sign-in">First sign-in</h2>
+      <ol>
+        <li>Set your password. Use the email the owner arranged, or choose <strong>Forgot
+          password?</strong> on the sign-in page.</li>
+        <li>Open FlowPilot and choose <strong>Sign in</strong>.</li>
+        <li>Enter your email and password on the Auth0 page, then choose <strong>Continue
+          sign-in</strong> (or press Enter). You land in your workspace.</li>
+        <li>If the first load is slow, the app was asleep. Wait a few seconds.</li>
+        <li>If a page says a sign-in is already in progress, finish it in the other tab or
+          wait up to 5 minutes, then choose <strong>Sign in again</strong>.</li>
+      </ol>
+      <p>A sign-in lasts up to 12 hours. FlowPilot works on phones as well as computers.</p>
+    </section>
+
+    <section aria-labelledby="private-workspace">
+      <h2 id="private-workspace">Your private workspace</h2>
+      <p>On your first visit, FlowPilot suggests a workspace called <strong>My
+        workspace</strong>. Rename it if you like, then choose <strong>Create
+        workspace</strong>. Only you can see it unless you invite someone.</p>
+      <p>To repeat a task, give it a due date and choose <strong>Repeat</strong>. Completing
+        it creates the next one, due one step later, with its checklist unchecked.</p>
+      <p>Completed something by mistake? Choose <strong>Undo completion</strong>, or filter
+        Work items by Completed and choose <strong>Reopen task</strong>.</p>
+      <p>Work items starts on <strong>Unfinished</strong> in <strong>Task status</strong>:
+        open, active and blocked tasks and upcoming events. Finished work moves out of the
+        list; choose <strong>Any status</strong> or <strong>Completed</strong> to see it
+        again. <strong>New task</strong> on Today is due today. To put tasks in order, choose
+        <strong>Due date</strong> or <strong>Priority</strong> in <strong>Sort by</strong>;
+        tasks without a due date come last, and events are listed only under <strong>Newest
+        first</strong>.</p>
+      <p>To get rid of a note, archive it first, then open <strong>Archived notes</strong>
+        and choose <strong>Delete permanently…</strong>. This cannot be undone. Copies you
+        already sent to <strong>Private inbox</strong> with <strong>Review as task</strong>
+        stay there.</p>
+      <p>To get rid of a private task or event made by mistake, cancel it first, choose
+        <strong>Any status</strong> or <strong>Canceled</strong> in <strong>Task
+        status</strong>, then choose <strong>Delete permanently…</strong> on it in
+        <strong>Work items</strong>. This also deletes its checklist and history, and cannot
+        be undone. Sources stay in <strong>Private inbox</strong>. Shared items cannot be
+        deleted.</p>
+      <p>To get rid of something pasted into <strong>Private inbox</strong> by mistake, open
+        it and choose <strong>Delete permanently…</strong>. Its task suggestion goes too, and
+        this cannot be undone. A source that a task uses as evidence cannot be deleted until
+        that task is canceled and deleted. Each AI suggestion keeps its own copy of the
+        pasted text, so delete each one you want gone.</p>
+      <p>To see your week at a glance, choose <strong>Schedule</strong> in <strong>Work
+        view</strong>, then <strong>Week</strong>. Each day lists its events (in your time
+        zone) and the unfinished tasks due that day; use <strong>Previous week</strong> and
+        <strong>Next week</strong> to move, and choose a title to open it.</p>
+    </section>
+
+    <section aria-labelledby="join-shared">
+      <h2 id="join-shared">Join a shared workspace</h2>
+      <ol>
+        <li>Under <strong>Invitations</strong>, at the bottom of the page, choose
+          <strong>Copy user ID</strong> and send the ID to the workspace owner. It is not a
+          password. It only lets them offer you an invitation.</li>
+        <li>When they say it is sent, choose <strong>Refresh invitations</strong>, then
+          <strong>Accept invitation</strong>.</li>
+        <li>Switch between workspaces with the <strong>Workspace</strong> selector.</li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="your-data">
+      <h2 id="your-data">Your data</h2>
+      <p>Under <strong>Your data</strong>, choose <strong>Download my data</strong> for a
+        copy of what you can see in the selected workspace. <strong>Leave
+        workspace…</strong> is permanent: your private notes, items, and sources there are
+        deleted, and shared items you added stay with the workspace. You cannot rejoin. The
+        only owner of a workspace cannot leave it. If you are the only member left, you can
+        instead delete the workspace by typing its name. This cannot be undone.</p>
+      <p>The owner runs the database and can technically read it. The pilot keeps no
+        database backups, so deleted data is gone at once, but data can also be lost if the
+        database fails: download anything you want to keep.</p>
+    </section>
+
+    <section aria-labelledby="reminders">
+      <h2 id="reminders">Reminders</h2>
+      <p>Choose <strong>In-app reminders</strong> to see tasks due today and events starting
+        soon. Under <strong>Reminder settings</strong>, choose tasks, events or both, a
+        priority, how long before an event to remind you, and how long
+        <strong>Snooze</strong> lasts. <strong>Remind about due tasks</strong> can start a
+        task's reminder the day before, 2 days before or a week before it is due. Dismissing
+        that early heads-up still leaves the reminder on the due date. FlowPilot remembers
+        these choices, and the reminders you snooze or dismiss, for each workspace in this
+        browser, across reloads and tabs.</p>
+      <p>Reminders appear only while FlowPilot is open and on screen. FlowPilot checks every
+        30 seconds and as soon as you come back to the tab. To be told about a reminder
+        while FlowPilot is in a background tab or window, open <strong>Reminder
+        settings</strong> and choose <strong>Background notifications</strong>, then allow
+        notifications when your browser asks. The notification says only "You have a
+        reminder"; click it to return to FlowPilot. It works only while FlowPilot is open in
+        a tab: nothing arrives while FlowPilot is closed, and most phones pause background
+        tabs. <strong>Sign out</strong> removes the saved reminder choices from this browser
+        and turns notifications off.</p>
+    </section>
+
+    <section aria-labelledby="shared-computer">
+      <h2 id="shared-computer">On a shared computer</h2>
+      <p>Choose <strong>Sign out</strong>. It also signs you out of Auth0. Then close the
+        browser.</p>
+    </section>
+
+    <section aria-labelledby="feedback">
+      <h2 id="feedback">Feedback</h2>
+      <p>Choose <strong>Feedback</strong> at the top of the page, pick a type, write your
+        message, and choose <strong>Send feedback</strong>. Only the owner reads it;
+        workspace members never see it. Tick <strong>Include the screen I'm on</strong> if it
+        helps explain the problem. Your messages are listed under <strong>Your
+        feedback</strong>, where you can delete them. You can send 10 messages a day and keep
+        up to 50. A draft is cleared when you sign out or your sign-in ends, so send it
+        first. Don't include anything sensitive.</p>
+    </section>
+
+    <section aria-labelledby="suggest-tasks">
+      <h2 id="suggest-tasks">Suggest tasks from text (if the owner turned it on)</h2>
+      <ol>
+        <li>Open <strong>Private inbox</strong> and read the note under <strong>Suggest tasks
+          from text</strong>.</li>
+        <li>Choose <strong>Turn on AI suggestions</strong> once.</li>
+        <li>Paste text, such as meeting notes, and choose <strong>Suggest tasks</strong>. Only
+          then is that text sent to Anthropic.</li>
+        <li>Each suggestion appears in the inbox list. Open it, fix the title or date, then
+          <strong>Accept and create task</strong> or <strong>Dismiss suggestion</strong>.
+          Suggestions can be wrong, and nothing becomes a task until you accept it.</li>
+      </ol>
+      <p>You can make 20 requests a day. If a request seems lost, choose <strong>Suggest
+        tasks</strong> again with the same text; FlowPilot will not add the suggestions
+        twice. Choose <strong>Turn off AI suggestions</strong> to stop sending anything.</p>
+    </section>
+  </main>
+</body>
+</html>

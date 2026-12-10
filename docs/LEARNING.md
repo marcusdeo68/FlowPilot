@@ -735,3 +735,12 @@ a `<select>` to a value it does not offer. Then explain why the page checks the
 workspace against the list it just fetched instead of asking the server for
 the stored ID, and why a `storage` event from another tab's sign-out stops this
 page from writing the entry back.
+## Two copies kept honest by a test
+
+Read [0107a](implementation/0107a-help-and-welcome.md). The friend guide exists
+twice: Markdown in `docs/` and HTML in the app. Rename **Download my data** to
+**Export my data** in the HTML only, and say which assertion in
+`tests/test_help_page.py` fails and why. Then explain why the test compares the
+labels in both directions, and what a one-direction check would miss. Finally,
+open Help from FlowPilot and run `window.opener` in the new tab's console:
+explain what `rel="noopener"` prevents.
