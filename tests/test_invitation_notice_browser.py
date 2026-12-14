@@ -158,3 +158,25 @@ def test_notice_fits_mobile(login_browser, pg, login_browser_context):
     lb.open_workspace(page, origin, provider)
     expect(notice(page)).to_be_visible()
     mobile.check(page, "invitation notice", login_browser_context["viewport"]["width"])
+
+
+def test_leaving_an_accepted_workspace_clears_the_accepted_message(login_browser, pg):
+    """Found in the 2026-12-14 live pilot check: the message outlived the workspace."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, _, made = invite(pg, provider, ["Synthetic book club"])
+    lb.open_workspace(page, origin, provider)
+    lb.create_workspace_in_browser(page, origin, "My synthetic workspace")
+    page.locator("#incoming-invitations").get_by_role("button", name="Accept invitation").click()
+    feedback = page.locator("#invitation-feedback")
+    expect(feedback).to_have_text("Invitation accepted.")
+    expect(page.get_by_label("Workspace", exact=True)).to_have_value(str(made[0][0]))
+    # Accepting reloads workspaces, then invitations; wait for both to settle.
+    expect(page.locator("#invitation-status")).to_have_text("No pending invitations.")
+    expect(feedback).to_have_text("Invitation accepted.")
+    page.get_by_role("button", name="Your data", exact=True).click()
+    page.get_by_role("button", name="Leave workspace…", exact=True).click()
+    page.get_by_role("button", name="Confirm leaving", exact=True).click()
+    expect(page.locator("#workspace-status")).to_contain_text("You left the workspace")
+    expect(feedback).to_have_text("")

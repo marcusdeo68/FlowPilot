@@ -97,3 +97,18 @@ def test_help_page_is_static_and_opens_from_links(pg, token_tools, site):
         assert client.post("/api/v2/help").status_code == 405
         shell = client.get("/api/v2/workspace").text
         assert '<a id="open-help" href="/api/v2/help" target="_blank" rel="noopener"' in shell
+
+
+def test_guides_name_auth0s_reset_password_link():
+    """Auth0's live sign-in page says Reset password (2026-12-14 live check)."""
+    import re
+
+    root = Path(__file__).resolve().parents[1]
+    for path in (
+        root / "docs" / "PILOT_GUIDE.md",
+        root / "docs" / "PILOT_CHECKLIST.md",
+        root / "services" / "api" / "src" / "flowpilot_api" / "web" / "help.html",
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"Forgot\s+password", text), path.name
+        assert re.search(r"Reset\s+(?:</?strong>\s*)?password", text), path.name

@@ -77,7 +77,7 @@ secrets or personal details here.
 
 ## 2. Identity (Auth0)
 
-- [x] The sign-in page shows **Forgot password?**, and the reset email
+- [x] The sign-in page shows **Reset password** (seen 2026-12-14), and the reset email
   reached the owner's test address (2026-11-30). Auth0's built-in email is rate-limited, which
   is fine for 10 or fewer friends.
 - [x] In **Security → Attack Protection**, brute-force protection (block
@@ -145,7 +145,7 @@ secrets or personal details here.
 > 1. Open https://flowpilot-production-c03bef64.up.railway.app and choose
 >    **Sign in**. The first load can take a few seconds while the app wakes up.
 > 2. I've added your email address to Auth0, the sign-in service. On its
->    sign-in page, choose **Forgot password?** and enter that address to set
+>    sign-in page, choose **Reset password** and enter that address to set
 >    your own password, then sign in with it.
 > 3. Create your workspace, then choose **Help** at the top of the page for a
 >    short guide.

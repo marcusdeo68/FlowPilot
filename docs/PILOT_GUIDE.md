@@ -26,8 +26,8 @@ Choose **Help** at the top of FlowPilot to open this page again.
 
 ### First sign-in
 
-1. Set your password. Use the email the owner arranged, or choose **Forgot
-   password?** on the sign-in page.
+1. Set your password. Use the email the owner arranged, or choose **Reset
+   password** on the sign-in page.
 2. Open `https://flowpilot-production-c03bef64.up.railway.app` and choose
    **Sign in**.
 3. Enter your email and password on the Auth0 page, then choose **Continue
@@ -162,7 +162,7 @@ Choose **Turn off AI suggestions** to stop sending anything.
    **Create User**.
 2. Choose the `Username-Password-Authentication` connection. Enter the friend's
    email and a long random password that you never share.
-3. Ask the friend to use **Forgot password?** on the sign-in page to set their
+3. Ask the friend to use **Reset password** on the sign-in page to set their
    own password.
 
 ### Invite a friend to a shared workspace
