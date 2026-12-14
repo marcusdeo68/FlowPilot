@@ -47,6 +47,7 @@ function createWorkspaceGmail({ request, expired }) {
 
   connect.addEventListener("click", async () => {
     if (busy || !current) return;
+    const version = generation;
     busy = true;
     render();
     state.textContent = "Opening Google…";
@@ -56,8 +57,11 @@ function createWorkspaceGmail({ request, expired }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ disclosure_version: current.disclosure_version }),
       });
+      // Signed out or switched while waiting: do not leave for Google.
+      if (version !== generation) return;
       window.location.assign(result.authorization_url);
     } catch (status) {
+      if (version !== generation) return;
       busy = false;
       if (expired(status)) return;
       render();
@@ -69,11 +73,13 @@ function createWorkspaceGmail({ request, expired }) {
 
   disconnect.addEventListener("click", async () => {
     if (busy) return;
+    const version = generation;
     busy = true;
     render();
     state.textContent = "Disconnecting…";
     try {
       const result = await request("connections/gmail/disconnect", { method: "POST" });
+      if (version !== generation) return;
       busy = false;
       current = { ...current, connected: false };
       render();
@@ -81,6 +87,7 @@ function createWorkspaceGmail({ request, expired }) {
         ? "Gmail disconnected. Google no longer gives FlowPilot access."
         : "Gmail disconnected. To be sure Google removed access, check your Google Account's third-party connections.";
     } catch (status) {
+      if (version !== generation) return;
       busy = false;
       if (expired(status)) return;
       render();

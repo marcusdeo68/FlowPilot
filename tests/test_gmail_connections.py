@@ -399,16 +399,23 @@ def test_reconnect_replaces_the_token_without_revoking_the_new_grant(env):
     client, headers = browser(env)
     assert connect(client, headers).status_code == 303
     (first,) = rows(env, "SELECT * FROM provider_connections")
-    env.fake.email = "renamed@example.com"
+    # The same Google account again (address case may differ): never revoke.
+    env.fake.email = "GMAIL-TEST@example.com"
     assert connect(client, headers).status_code == 303
     (second,) = rows(env, "SELECT * FROM provider_connections")
     assert second["id"] == first["id"] and second["version"] == 2
-    assert second["account_email"] == "renamed@example.com"
     assert bytes(second["token_ciphertext"]) != bytes(first["token_ciphertext"])
     assert env.fake.revoked == []
     assert events(env) == ["connected", "reconnected"]
-    client.post(BASE + "/disconnect", headers=headers)
+    # A different Google account: its new grant is kept; the replaced one is revoked.
+    env.fake.email = "other@example.com"
+    assert connect(client, headers).status_code == 303
+    (third,) = rows(env, "SELECT * FROM provider_connections")
+    assert third["account_email"] == "other@example.com" and third["version"] == 3
     assert env.fake.revoked == [env.fake.refresh_token + "-2"]
+    assert events(env) == ["connected", "reconnected", "reconnected", "revoked"]
+    client.post(BASE + "/disconnect", headers=headers)
+    assert env.fake.revoked[-1] == env.fake.refresh_token + "-3"
 
 
 def test_failed_revocation_still_disconnects_and_says_so(env):

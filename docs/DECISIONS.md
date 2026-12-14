@@ -23,8 +23,9 @@ not justify. Rotation re-sealing arrives with 0115.
 only as hashes for ten minutes. Google's redirect shows a static page with a
 **Finish connecting Gmail** button; only that same-origin POST exchanges the
 code. A grant with any other scope, no refresh token or a non-bearer type is
-discarded without being stored or revoked. Reconnecting replaces the stored
-token and never revokes it; disconnecting deletes the row first and then
+discarded without being stored or revoked. Reconnecting the same Google account
+replaces the stored token and never revokes it; reconnecting a different account
+revokes the replaced account's token after the new one is stored; disconnecting deletes the row first and then
 revokes at Google as a best effort.
 
 **Why:** The confirmation step follows the sign-in callback's model (0019): a

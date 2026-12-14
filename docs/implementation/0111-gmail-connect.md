@@ -61,8 +61,12 @@ access.**
    revokes nothing. Finally it reads the profile address, locks the user row,
    seals the refresh token with AES-256-GCM under associated data naming the
    connection, user and provider, and inserts or updates the one
-   `provider_connections` row with a `connected` or `reconnected` event. The
-   pending cookie is cleared on every outcome.
+   `provider_connections` row with a `connected` or `reconnected` event. If the
+   reconnect changed the Google account, the replaced account's token is then
+   revoked as a best effort, with a `revoked` or `revoke_failed` event. Every
+   `complete` response that passes the `Origin` check clears the pending cookie;
+   on other failures it expires within ten minutes and is useless without the
+   matching state, session and account.
 5. **Disconnect.** `POST …/disconnect` deletes the row and records
    `disconnected` in one transaction, then unseals the token and calls Google's
    revoke endpoint outside the transaction, and records `revoked` or
@@ -86,8 +90,11 @@ access.**
   two cookies. Requiring the Strict session cookie at `complete`, with the
   session digest stored at `start`, means a leaked verifier is useless in
   another browser.
-- **Never revoke on reconnect or on a refused grant.** Google keeps one grant per
-  account and project; revoking any token from it revokes the newest one too.
+- **Never revoke on a same-account reconnect or on a refused grant.** Google keeps
+  one grant per account and project; revoking any token from it revokes the
+  newest one too. Switching to a different Google account is the exception:
+  the old account's grant is separate, so FlowPilot revokes it rather than
+  leaving access behind that it can no longer use or remove.
 - **Delete first, then revoke.** If revocation fails or times out, the token is
   already gone from FlowPilot, and the person is told to check their Google
   Account.
