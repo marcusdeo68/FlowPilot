@@ -63,6 +63,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = decision === "accept" ? "Accept invitation" : "Decline invitation";
+        if (decision !== "accept") button.className = "btn-secondary";
         button.addEventListener("click", () => void decide(invitation, decision));
         actions.append(button);
       }

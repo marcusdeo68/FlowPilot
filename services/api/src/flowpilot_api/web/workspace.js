@@ -824,6 +824,7 @@ function addTaskEvidence(row, workId) {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "View source evidence";
+  button.className = "btn-secondary";
   button.setAttribute("aria-expanded", "false");
   const panel = document.createElement("div");
   panel.id = "task-evidence-" + workId;
@@ -883,23 +884,50 @@ function addTaskEvidence(row, workId) {
 function renderItem(item, today) {
   const row = document.createElement("li");
   row.dataset.workId = item.id;
+  // 0109b: data attributes drive the card's accent edge; the CSP allows no inline styles.
+  row.dataset.kind = item.data.kind;
+  if (item.priority) row.dataset.priority = item.priority;
   const title = document.createElement("strong");
   const detail = document.createElement("span");
+  detail.className = "chips";
   title.textContent = item.data.title;
+  const statusTones = { active: "active", blocked: "warn", completed: "done", scheduled: "info" };
   const describe = () => {
-    const metadata = [item.data.kind, item.data.status];
-    if (item.priority === "high") metadata.push("High priority");
-    if (item.priority === "low") metadata.push("Low priority");
+    // Each fact is a chip. The " · " separators stay as visually hidden text, so the
+    // row reads exactly as before (0109b).
+    const metadata = [[item.data.kind, item.data.kind === "event" ? "info" : ""],
+      [item.data.status, statusTones[item.data.status] ?? ""]];
+    if (item.priority === "high") metadata.push(["High priority", "alert"]);
+    if (item.priority === "low") metadata.push(["Low priority", ""]);
     const project = projects.find(({ id }) => id === item.project_id);
-    if (project) metadata.push(project.name);
+    if (project) metadata.push([project.name, ""]);
     if (item.data.kind === "task" && item.data.due_date) {
-      if (today) metadata.push(item.data.due_date < today ? "Overdue" : "Due today");
-      metadata.push("Due " + item.data.due_date);
+      if (today) metadata.push(item.data.due_date < today ? ["Overdue", "alert"] : ["Due today", "warn"]);
+      metadata.push(["Due " + item.data.due_date, ""]);
     }
-    if (item.repeat) metadata.push("Repeats " + repeatPhrase(item.repeat));
-    if (item.checklist_total) metadata.push(checklist.progress(item));
-    metadata.push(item.visibility === "private" ? "Private" : "Shared with workspace");
-    detail.textContent = metadata.join(" · ");
+    if (item.repeat) metadata.push(["Repeats " + repeatPhrase(item.repeat), ""]);
+    if (item.checklist_total) metadata.push([checklist.progress(item), "", "checklist"]);
+    metadata.push(item.visibility === "private" ? ["Private", ""] : ["Shared with workspace", "info"]);
+    detail.replaceChildren();
+    metadata.forEach(([text, tone, kind], index) => {
+      if (index) {
+        const separator = document.createElement("span");
+        separator.className = "visually-hidden";
+        separator.textContent = " · ";
+        detail.append(separator);
+      }
+      const chip = document.createElement("span");
+      chip.className = tone ? "chip chip-" + tone : "chip";
+      chip.textContent = text;
+      if (kind === "checklist") {
+        const bar = document.createElement("progress");
+        bar.max = item.checklist_total;
+        bar.value = item.checklist_done ?? 0;
+        bar.setAttribute("aria-hidden", "true");
+        chip.append(bar);
+      }
+      detail.append(chip);
+    });
   };
   describe();
   row.append(title, detail);
@@ -919,9 +947,14 @@ function renderItem(item, today) {
       const edit = document.createElement("button");
       edit.type = "button";
       edit.textContent = "Edit task";
+      edit.className = "btn-secondary";
       edit.addEventListener("click", () => openTaskEditor(item, edit));
       actions.append(edit);
     }
+    // Status changes sit in their own tray after Edit, so DOM and focus order are unchanged.
+    const statusActions = document.createElement("div");
+    statusActions.className = "actions task-actions status-actions";
+    const roles = { canceled: "btn-danger", blocked: "btn-secondary" };
     const labels = {
       active: item.data.status === "blocked" ? "Resume task" : "Start task",
       blocked: "Block task",
@@ -933,10 +966,12 @@ function renderItem(item, today) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = labels[target];
+      if (roles[target]) button.className = roles[target];
       button.addEventListener("click", () => changeTaskStatus(item, target, row));
-      actions.append(button);
+      statusActions.append(button);
     }
     if (actions.childElementCount) row.append(actions);
+    if (statusActions.childElementCount) row.append(statusActions);
   }
   if (workspaceView === "work" && canWriteWork() && item.creator_id === ownId
     && item.visibility === "private"
@@ -946,6 +981,7 @@ function renderItem(item, today) {
     const share = document.createElement("button");
     share.type = "button";
     share.textContent = "Share with workspace";
+    share.className = "btn-secondary";
     share.addEventListener("click", () => {
       if (row.isConnected) void sharing.open(item.id, share);
     });
@@ -961,6 +997,7 @@ function renderItem(item, today) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Delete permanently…";
+    remove.className = "btn-danger";
     remove.addEventListener("click", () => confirmWorkDelete(row, actions, item, remove));
     actions.append(remove);
     row.append(actions);
@@ -1001,11 +1038,13 @@ function confirmWorkDelete(row, actions, item, opener) {
   const confirm = document.createElement("button");
   confirm.type = "button";
   confirm.textContent = "Delete " + noun;
+  confirm.className = "btn-danger-solid";
   confirm.setAttribute("aria-describedby", prompt.id);
   confirm.addEventListener("click", () => void deleteWork(item, row, noun));
   const keep = document.createElement("button");
   keep.type = "button";
   keep.textContent = "Keep " + noun;
+  keep.className = "btn-secondary";
   keep.addEventListener("click", () => closeWorkDelete(true));
   group.addEventListener("keydown", event => {
     if (event.key === "Escape" && taskUpdate !== "pending") closeWorkDelete(true);

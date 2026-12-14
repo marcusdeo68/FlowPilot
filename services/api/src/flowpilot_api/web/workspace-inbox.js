@@ -166,11 +166,13 @@ function createWorkspaceInbox({
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.textContent = "Delete source";
+    confirm.className = "btn-danger-solid";
     confirm.setAttribute("aria-describedby", prompt.id);
     confirm.addEventListener("click", () => void removeSource(selection, confirm));
     const keep = document.createElement("button");
     keep.type = "button";
     keep.textContent = "Keep source";
+    keep.className = "btn-secondary";
     keep.addEventListener("click", () => closeConfirm(true));
     group.addEventListener("keydown", event => {
       if (event.key === "Escape" && !saving) closeConfirm(true);
@@ -280,6 +282,8 @@ function createWorkspaceInbox({
     date.dateTime = entry.created_at;
     date.textContent = new Date(entry.created_at).toLocaleDateString();
     badge.textContent = statusLabels[source.entry.review?.state ?? entry.review?.state] ?? "No suggestion";
+    badge.className = "chip";
+    badge.dataset.state = source.entry.review?.state ?? entry.review?.state ?? "none";
     button.addEventListener("click", () => openSource(source));
     row.append(button, badge, date);
     return row;
@@ -348,7 +352,10 @@ function createWorkspaceInbox({
       : statusLabels[proposal?.state] ?? "No suggestion yet.";
     if (proposal) {
       selection.source.entry.review = { id: proposal.id, state: proposal.state };
-      if (selection.source.badge) selection.source.badge.textContent = state.textContent;
+      if (selection.source.badge) {
+        selection.source.badge.textContent = state.textContent;
+        selection.source.badge.dataset.state = proposal.state;
+      }
       title.value = proposal.title;
       selection.displayTitle = title.value;
       dueDate.value = proposal.due_date ?? "";
