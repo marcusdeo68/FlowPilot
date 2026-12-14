@@ -754,3 +754,12 @@ workspace, accepting an invitation). Explain what a screen-reader user would
 hear on each if `#invitation-notice` had `role="status"`, and why
 `#invitation-status`, which reports loading and errors after an action the
 person took, still is one.
+
+## Design tokens and the cascade
+
+Read [0109a](implementation/0109a-design-foundation.md) and
+`web/workspace.css`. Change `--fp-button-bg` in the dark block only and
+predict which buttons change in each color scheme. Then explain why
+`#workspace-views [aria-pressed="true"] .icon` needs the ID in its selector
+(compare its specificity with `#show-work .icon`), and what a browser without
+`:has()` shows at 1280 px.
