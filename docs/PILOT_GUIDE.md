@@ -162,7 +162,7 @@ Choose **Turn off AI suggestions** to stop sending anything.
    **Create User**.
 2. Choose the `Username-Password-Authentication` connection. Enter the friend's
    email and a long random password that you never share.
-3. Ask the friend to use **Forgot password?** on the sign-in page to set their
+3. Ask the friend to use **Reset password** on the sign-in page to set their
    own password.
 
 ### Invite a friend to a shared workspace

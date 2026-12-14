@@ -315,6 +315,8 @@ const data = createWorkspaceData({
   },
   async workspaceRemoved(id, message) {
     const version = sessionVersion;
+    // An earlier "Invitation accepted." would sit next to the removal (2026-12-14 live check).
+    invitations.showFeedback("");
     for (const option of select.options) if (option.value === id) option.remove();
     workspaceView = "work";
     syncWorkspaceNavigation();
