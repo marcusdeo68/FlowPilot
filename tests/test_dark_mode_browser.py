@@ -12,20 +12,22 @@ login_browser_provider_logout = lb.login_browser_provider_logout
 login_browser_context = lb.login_browser_context
 
 DARK = {
-    "bg": "rgb(17, 26, 23)",
-    "surface": "rgb(26, 38, 34)",
-    "text": "rgb(228, 237, 233)",
-    "header": "rgb(13, 34, 28)",
-    "note": "rgb(53, 47, 23)",
-    "popup": "rgb(31, 51, 41)",
+    "bg": "rgb(18, 17, 28)",
+    "surface": "rgb(28, 26, 43)",
+    "sidebar": "rgb(37, 35, 56)",
+    "text": "rgb(236, 233, 248)",
+    "header": "rgb(27, 21, 64)",
+    "note": "rgb(58, 49, 21)",
+    "popup": "rgb(38, 33, 67)",
 }
 LIGHT = {
-    "bg": "rgb(243, 246, 244)",
+    "bg": "rgb(246, 245, 251)",
     "surface": "rgb(255, 255, 255)",
-    "text": "rgb(21, 41, 36)",
-    "header": "rgb(25, 58, 49)",
-    "note": "rgb(255, 248, 216)",
-    "popup": "rgb(234, 244, 239)",
+    "sidebar": "rgb(240, 238, 250)",
+    "text": "rgb(29, 26, 51)",
+    "header": "rgb(35, 26, 79)",
+    "note": "rgb(255, 244, 199)",
+    "popup": "rgb(239, 234, 254)",
 }
 
 
@@ -39,7 +41,9 @@ def colors(page):
                 bg: css(":root", "backgroundColor"),
                 text: css(":root", "color"),
                 header: css("header", "backgroundColor"),
-                surface: css("section:not([hidden])", "backgroundColor"),
+                // 0109a: panels use the surface; the sidebar switcher card uses surface-2.
+                surface: css("#notes-panel", "backgroundColor"),
+                sidebar: css(".app-sidebar > section", "backgroundColor"),
                 note: css("#notes-items li", "backgroundColor"),
                 popup: css("#reminder-popup", "backgroundColor"),
             };

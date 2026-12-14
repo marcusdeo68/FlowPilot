@@ -31,6 +31,11 @@ TEXT_PAIRS = [
     ("text", "note-bg"),
     ("text", "popup-bg"),
     ("header-text", "header-bg"),
+    ("text", "surface-alt"),
+    ("muted", "surface-alt"),
+    ("accent", "surface-alt"),
+    ("accent", "popup-bg"),
+    ("button-text", "danger"),
 ]
 NON_TEXT_PAIRS = [
     ("focus", "bg"),
@@ -42,6 +47,8 @@ NON_TEXT_PAIRS = [
     ("control-border", "popup-bg"),
     ("header-focus", "header-bg"),
     ("header-border", "header-bg"),
+    ("focus", "surface-alt"),
+    ("control-border", "surface-alt"),
 ]
 
 
@@ -122,28 +129,38 @@ def test_contrast_helper_rejects_a_known_low_contrast_pair():
         assert_contrast({"muted": "#777777", "bg": "#888888"}, [("muted", "bg")], 4.5, "bad")
 
 
-def test_light_tokens_keep_the_existing_palette():
+def test_light_tokens_keep_the_design_palette():
+    """0109a replaced the 0072 green palette with the Flight Deck palette on purpose."""
     light, _, _ = token_blocks()
     assert tokens(light) == {
-        "text": "#152924",
-        "bg": "#f3f6f4",
-        "header-bg": "#193a31",
+        "text": "#1d1a33",
+        "bg": "#f6f5fb",
+        "header-bg": "#231a4f",
         "header-text": "#fff",
-        "header-border": "#bcd3c8",
+        "header-border": "#c9c2f0",
         "header-focus": "#fff",
         "surface": "#fff",
-        "section-border": "#cddbd4",
-        "divider": "#d8e2dd",
-        "muted": "#456359",
-        "control-border": "#60796d",
-        "button-bg": "#275745",
+        "surface-alt": "#f0eefa",
+        "section-border": "#e2def2",
+        "divider": "#e9e6f3",
+        "muted": "#57536e",
+        "control-border": "#7a7594",
+        "button-bg": "#5b3fd9",
         "button-text": "#fff",
-        "accent": "#275745",
-        "link": "#1c5840",
-        "focus": "#007b60",
-        "note-bg": "#fff8d8",
-        "note-border": "#d8c886",
-        "popup-bg": "#eaf4ef",
+        "accent": "#5b3fd9",
+        "link": "#4b32c8",
+        "focus": "#6c4cf0",
+        "danger": "#c0263a",
+        "shadow": "#d9d5ea",
+        "note-bg": "#fff4c7",
+        "note-border": "#e8cf6a",
+        "popup-bg": "#efeafe",
+        "view-today": "#e8622e",
+        "view-work": "#5b3fd9",
+        "view-inbox": "#d63a75",
+        "view-notes": "#d99a00",
+        "view-access": "#2f6fde",
+        "view-data": "#5f6b7d",
     }
 
 
@@ -209,3 +226,18 @@ def test_color_scheme_is_declared_in_css_and_html():
     meta = '<meta name="color-scheme" content="light dark">'
     assert meta in HTML
     assert HTML.index(meta) < HTML.index('<link rel="stylesheet" href="/api/v2/workspace.css">')
+
+
+def test_motion_policy_and_no_external_assets():
+    """0109a: only box-shadow and opacity animate, reduced motion stops them, nothing is fetched."""
+    stripped = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    assert "@media (prefers-reduced-motion: reduce)" in stripped
+    for value in re.findall(r"transition\s*:\s*([^;]+);", stripped):
+        if "none" in value:
+            continue
+        properties = {part.split()[0] for part in value.split(",")}
+        assert properties <= {"box-shadow", "opacity"}, value
+    assert "url(" not in stripped and "@import" not in stripped
+    # Non-color design tokens use --ds-, so --fp- stays the color namespace.
+    values = re.findall(r"--fp-[a-z-]+\s*:\s*([^;]+);", stripped)
+    assert values and all(value.strip().startswith("#") for value in values)
