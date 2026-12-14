@@ -1,5 +1,43 @@
 # Architecture decisions
 
+## 0054 - Seal provider refresh tokens with AES-256-GCM bound to their row; keys live in a deployment variable
+
+**Decision:** Store a provider refresh token only as AES-256-GCM ciphertext. The
+associated data names the connection row, the user and the provider, so a
+ciphertext copied to another row does not open. Keys come from
+`FLOWPILOT_TOKEN_KEYS` (`id:key` pairs, the first seals, all open) and never
+enter the database, logs, errors or exports.
+
+**Why:** A database leak or backup alone must not hand over mailbox access.
+Row binding stops a database writer from swapping one person's token into
+another's connection. The key list allows rotation without a migration.
+
+**Trade-off:** Anyone who can read both the Railway variables and the database
+can open the tokens; an HSM or KMS would separate those, at a cost the pilot does
+not justify. Rotation re-sealing arrives with 0115.
+
+## 0053 - Gmail connects read-only through a confirmed, session-bound OAuth return
+
+**Decision:** Request only `gmail.readonly` with PKCE, `access_type=offline` and
+`prompt=consent`. The start is bound to the browser session's digest and stored
+only as hashes for ten minutes. Google's redirect shows a static page with a
+**Finish connecting Gmail** button; only that same-origin POST exchanges the
+code. A grant with any other scope, no refresh token or a non-bearer type is
+discarded without being stored or revoked. Reconnecting replaces the stored
+token and never revokes it; disconnecting deletes the row first and then
+revokes at Google as a best effort.
+
+**Why:** The confirmation step follows the sign-in callback's model (0019): a
+cross-site page cannot make someone attach an attacker's mailbox, because the
+GET changes nothing and the POST needs FlowPilot's origin and the Strict session
+cookie. Google keeps one grant per account and project, so revoking an old or
+refused token would also revoke the new one.
+
+**Trade-off:** While the Google project is in Testing, refresh tokens expire
+after seven days and people must reconnect. `gmail.readonly` exposes the whole
+mailbox to Google's grant even though FlowPilot only imports labelled email
+(0113), and a public launch would need Google's restricted-scope verification.
+
 ## 0051 - In-app Help is a static copy of the friend guide, kept in step by a test
 
 `/api/v2/help` serves `web/help.html`, the friend half of `PILOT_GUIDE.md`, as a

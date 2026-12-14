@@ -754,3 +754,15 @@ workspace, accepting an invitation). Explain what a screen-reader user would
 hear on each if `#invitation-notice` had `role="status"`, and why
 `#invitation-status`, which reports loading and errors after an action the
 person took, still is one.
+
+## Why OAuth returns land on a button
+
+Read [0111](implementation/0111-gmail-connect.md). Suppose `GET
+/api/v2/connections/gmail/callback` exchanged the code itself. Describe how an
+attacker who starts their own Gmail consent flow could make your FlowPilot
+account hold their mailbox, and what they would learn when you later import
+"your" email. Then explain which of these stops the attack in the real design:
+the static page, the `Origin` check, the Strict session cookie, or the session
+digest stored at start, and what each one adds alone. Finally, change the
+page's `Referrer-Policy` to `no-referrer` and say what Chromium sends as
+`Origin` on the form post, and why `strict-origin` still keeps the code private.

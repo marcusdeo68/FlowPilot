@@ -32,6 +32,8 @@ from flowpilot_api.checklist_routes import checklist_routes
 from flowpilot_api.checklists import ChecklistFull, ChecklistService, ChecklistStepNotFound
 from flowpilot_api.feedback import FeedbackService
 from flowpilot_api.feedback_routes import feedback_routes
+from flowpilot_api.gmail_connections import GmailConnectionService
+from flowpilot_api.gmail_routes import gmail_routes
 from flowpilot_api.identity import (
     AccessIdentity,
     AccessTokenVerifier,
@@ -248,6 +250,7 @@ def create_workspace_app(
     login_exchange: Exchange | None = None,
     session_hours: int | None = None,
     ai: Callable[[Engine], AiSuggestionService] | None = None,
+    gmail: Callable[[Engine], GmailConnectionService] | None = None,
     write_limits: WriteLimits | None = None,
     write_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
@@ -287,6 +290,15 @@ def create_workspace_app(
     engine = engine if engine is not None else create_database_engine()
     # Off by default; an enabled environment without its key, prices or budget fails here.
     ai_service = (ai or AiSuggestionService.from_environment)(engine)
+    # Off by default; an enabled environment without its client or token keys fails here.
+    gmail_service = (
+        gmail
+        or (
+            lambda e: GmailConnectionService.from_environment(
+                e, None if browser_config is None else browser_config.origin
+            )
+        )
+    )(engine)
     # Invalid limit settings fail here, at startup.
     limiter = WriteLimiter(engine, write_limits or WriteLimits.from_environment(), write_clock)
     service = WorkService(engine)
@@ -1074,6 +1086,16 @@ def create_workspace_app(
         )
         if flow is not None:
             app.include_router(flow.routes())
+        # Connecting needs a signed-in browser tab, so the routes exist only with one.
+        app.include_router(
+            gmail_routes(
+                gmail_service,
+                browser,
+                read_identity,
+                write_identity,
+                lambda user: limiter.admit(user.principal),
+            )
+        )
     if proxy is not None:
         app.add_middleware(AuthenticatedIngress, config=proxy)
     if railway_edge and browser_config is not None:

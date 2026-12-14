@@ -354,6 +354,7 @@ const invitations = createWorkspaceInvitations({
   },
 });
 
+const gmail = createWorkspaceGmail({ request, expired });
 const pilotFeedback = createWorkspaceFeedback({
   request,
   expired,
@@ -460,6 +461,7 @@ function clearSession() {
   data.clear();
   invitations.clear();
   pilotFeedback.clear();
+  gmail.clear();
   clearTodayLists();
   clearScheduleDeadlines();
   week.clear();
@@ -1808,6 +1810,7 @@ async function start() {
     signedInAccount.hidden = false;
     workspace.hidden = signOut.hidden = false;
     pilotFeedback.show(current);
+    gmail.show();
     place.resume();
     await loadWorkspaces(undefined, undefined, true);
   } catch (status) {

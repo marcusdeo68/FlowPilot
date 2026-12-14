@@ -19,6 +19,7 @@
   <script src="/api/v2/workspace-checklist.js" defer></script>
   <script src="/api/v2/workspace-feedback.js" defer></script>
   <script src="/api/v2/workspace-week.js" defer></script>
+  <script src="/api/v2/workspace-gmail.js" defer></script>
   <script src="/api/v2/workspace.js" defer></script>
 </head>
 <body>
@@ -475,6 +476,15 @@
       </section>
       <section id="inbox-panel" aria-labelledby="inbox-heading" hidden>
         <h2 id="inbox-heading">Private inbox</h2>
+        <section id="gmail-panel" aria-labelledby="gmail-heading" hidden>
+          <h3 id="gmail-heading">Gmail</h3>
+          <p id="gmail-disclosure"></p>
+          <p id="gmail-state" role="status"></p>
+          <div class="actions">
+            <button id="gmail-connect" type="button" hidden>Connect Gmail</button>
+            <button id="gmail-disconnect" type="button" hidden>Disconnect Gmail</button>
+          </div>
+        </section>
         <div class="actions">
           <button id="add-source" type="button" hidden>Add source</button>
           <button id="refresh-inbox" type="button">Refresh inbox</button>

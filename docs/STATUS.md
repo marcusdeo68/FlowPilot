@@ -1,11 +1,23 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-10 UTC. This file records implementation evidence, known issues, and
+Updated: 2026-12-14 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0111](implementation/0111-gmail-connect.md) connects one Gmail account per
+  person, read-only, behind `FLOWPILOT_GMAIL` (off by default). It covers
+  connect through a confirmed, session-bound OAuth return; reconnect;
+  disconnect with best-effort revocation; export; `delete_gmail_data`; and
+  retention. Refresh tokens are sealed with AES-256-GCM bound to their row
+  (decisions 0053 and 0054, migration 0026). No email is read yet (0113). The
+  owner's Google Cloud setup is still needed before it can be turned on.
+- AI task suggestions ([0068](implementation/0068-ai-task-suggestions.md)) are
+  **on in the Railway pilot** since 2026-12-14: Claude Haiku 5.5, priced at
+  $0.10/$0.50 per million tokens, with a $2 monthly budget and 20 requests per
+  person per day. A smoke call from inside the container returned two
+  candidates.
 - Live pilot check on 2026-12-14 (two test accounts on Railway and Auth0, PILOT_CHECKLIST §3):
   sign-in, a 20-minute idle session, Sign out then a password prompt, privacy
   between accounts (a direct export request for the other account's workspace
