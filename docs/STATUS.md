@@ -16,6 +16,12 @@ verification for each revision. Update this file when an item's state changes.
   **Sign out** stays visible when signed out, because it also ends the Auth0
   session (0058), and Auth0's logout confirmation remains because FlowPilot
   requests no ID token ([0058](implementation/0058-provider-sign-out-and-account.md)).
+- [0109a](implementation/0109a-design-foundation.md) starts the redesign:
+  a violet and indigo "Flight Deck" palette in light and dark, one accent
+  per view with a route stripe under the header, pill buttons with
+  secondary and danger roles, and a sidebar for the workspace switcher and
+  views on wide screens (one column on phones). Markup changes are wrappers
+  and hidden icons; every ID, role and accessible name is unchanged.
 - [0107b](implementation/0107b-first-run-guidance.md) shows a notice under
   **Choose a workspace** when an invitation is waiting, with **Go to
   invitations**; the first-run welcome points to **Help**; and a refused

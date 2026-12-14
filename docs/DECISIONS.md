@@ -1,5 +1,18 @@
 # Architecture decisions
 
+## 0052 - The workspace page uses a plain-CSS design system with custom properties
+
+FlowPilot's look comes from one stylesheet of `--fp-` color tokens (light and
+dark) and `--ds-` size and font tokens, applied to the existing markup. Panels
+stay flat; one accent per view marks the active view, and a stripe of those
+accents runs under the header. The two-column shell uses `:has()` and falls
+back to one column. Only `box-shadow` and `opacity` animate, and
+`prefers-reduced-motion` turns them off. Rejected: a CSS framework or
+component library (a build step and a larger CSP surface for a small app); a
+web font now (needs `font-src` and a hosted file; system fonts look native);
+color transitions (tests read computed colors right after a state change). See
+[0109a](implementation/0109a-design-foundation.md).
+
 ## 0051 - In-app Help is a static copy of the friend guide, kept in step by a test
 
 `/api/v2/help` serves `web/help.html`, the friend half of `PILOT_GUIDE.md`, as a
