@@ -632,4 +632,4 @@ def test_source_deletion_migration_roundtrip(pg):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
             SCHEMA_REVISION
         )
-    assert SCHEMA_REVISION == "0025_source_deletion"
+    assert SCHEMA_REVISION == "0026_gmail_connections"

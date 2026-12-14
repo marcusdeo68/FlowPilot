@@ -397,6 +397,47 @@ removed by Sign out and Reset session. It grants no access.
 - Microsoft Graph has delegated and application Teams message permissions with materially different reach; broad application permissions may require administrator consent ([permissions reference](https://learn.microsoft.com/graph/permissions-reference?view=graph-rest-1.0)).
 - Future note imports require their own review of account support, authorization scopes, and retention before a connector is added.
 
+### Google Gmail API (read-only connection, 0111)
+
+- **API support.** OAuth 2.0 for web server apps with PKCE
+  ([guide](https://developers.google.com/identity/protocols/oauth2/web-server)),
+  the token and revoke endpoints at `oauth2.googleapis.com`, and the Gmail API
+  `users.getProfile` call. 0113 adds `users.messages.list` and `get` for
+  labelled messages. Calls use `httpx2` directly (no Google SDK), with no
+  redirects, no proxy settings from the environment, a 10-second timeout and
+  response size caps.
+- **New dependencies.** `cryptography` 50.x (Apache-2.0 OR BSD-3-Clause) and
+  `httpx2` 2.16.x (BSD-3-Clause) were already locked as transitive
+  dependencies; they are now declared directly because FlowPilot calls them.
+- **Minimum scope.** `https://www.googleapis.com/auth/gmail.readonly` only.
+  `gmail.metadata` is also restricted and cannot read message bodies, so it
+  would not reduce review obligations. Google classifies `gmail.readonly` as
+  restricted ([scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)):
+  the pilot keeps its Google project in **Testing** with at most 100 named test
+  users, where refresh tokens expire after seven days. A public launch would
+  need Google's verification and a restricted-scope security assessment.
+- **Data stored.** The Gmail address, granted scope, status, timestamps and an
+  AES-256-GCM sealed refresh token (decision 0054). The access token, the
+  authorization code and the PKCE verifier are never stored; pending starts keep
+  only SHA-256 digests and expire after ten minutes.
+- **Threats and mitigations.** Login CSRF that attaches an attacker's mailbox
+  (a GET that changes nothing, then a same-origin POST under the Strict session
+  cookie, decision 0053); a stolen pending cookie (bound to the browser session
+  digest and the account); replayed or swapped `state` (single use, hashed,
+  newer starts invalidate older ones); scope creep or a grant without a refresh
+  token (discarded); a leaked database (sealed tokens, keys only in Railway); a
+  ciphertext moved between rows (row-bound associated data); Google outages
+  (fixed error pages, no retry loop); tokens or codes in logs (production runs
+  without access logs; FlowPilot logs none of them, which a test checks).
+- **Revocation.** Disconnecting deletes the stored token, then revokes it at
+  Google. If Google cannot be reached, FlowPilot says so and the person can
+  remove access in their Google Account.
+- **Owner setup (not done yet).** A Google Cloud project with the Gmail API, an
+  External app in Testing with the friends as test users, a Web client whose only
+  redirect is `<origin>/api/v2/connections/gmail/callback`, and the Railway
+  variables `FLOWPILOT_GMAIL=1`, `FLOWPILOT_GOOGLE_CLIENT_ID`,
+  `FLOWPILOT_GOOGLE_CLIENT_SECRET` and `FLOWPILOT_TOKEN_KEYS`.
+
 ### Anthropic (model provider for AI task suggestions, 0068)
 
 - **API support.** The [Messages API](https://platform.claude.com/docs/en/api/messages)

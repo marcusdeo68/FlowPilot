@@ -17,6 +17,8 @@ dependencies = [
     "psycopg[binary]>=3.2,<4",
     "PyJWT[crypto]>=2.15,<3",
     "anthropic>=2.15,<2.16",
+    "cryptography>=50,<51",
+    "httpx2>=2.16,<3",
 ]
 
 [project.optional-dependencies]

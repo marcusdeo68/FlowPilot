@@ -226,6 +226,14 @@ To delete a person's account data:
    python -m flowpilot_api.delete_ai_data --subject 'auth0|<user id from Auth0>'
    ```
    Expect `Deleted N AI consent(s) and M AI usage record(s).`
+6. Delete their Gmail connection in the same shell (needed even if Gmail is now
+   off). When Gmail is configured, this also asks Google to remove FlowPilot's
+   access:
+   ```
+   python -m flowpilot_api.delete_gmail_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N Gmail connection(s), M pending connection(s) and K
+   connection event(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 
