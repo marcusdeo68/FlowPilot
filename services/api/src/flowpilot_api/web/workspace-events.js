@@ -220,15 +220,16 @@ function createWorkspaceEvents({
     if (record.data.status !== "scheduled") return;
     const actions = document.createElement("div");
     actions.className = "actions event-actions";
-    const button = (label, handler) => {
+    const button = (label, role, handler) => {
       const control = document.createElement("button");
       control.type = "button";
       control.textContent = label;
+      control.className = role;
       control.addEventListener("click", handler);
       actions.append(control);
     };
-    if (own) button("Edit event", event => void openExisting(record, event.currentTarget));
-    button("Cancel event", () => {
+    if (own) button("Edit event", "btn-secondary", event => void openExisting(record, event.currentTarget));
+    button("Cancel event", "btn-danger", () => {
       if (pending || paused || !editor.hidden || !row.isConnected) return;
       if (!window.confirm("Cancel this event? It cannot be reopened.")) return;
       void mutate("/work/" + encodeURIComponent(record.id) + "/transitions", "POST", {

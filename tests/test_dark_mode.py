@@ -36,6 +36,13 @@ TEXT_PAIRS = [
     ("accent", "surface-alt"),
     ("accent", "popup-bg"),
     ("button-text", "danger"),
+    ("tone-info-text", "tone-info-bg"),
+    ("tone-active-text", "tone-active-bg"),
+    ("tone-warn-text", "tone-warn-bg"),
+    ("tone-alert-text", "tone-alert-bg"),
+    ("tone-done-text", "tone-done-bg"),
+    ("tone-alert-text", "surface"),
+    ("muted", "surface-alt"),
 ]
 NON_TEXT_PAIRS = [
     ("focus", "bg"),
@@ -49,6 +56,9 @@ NON_TEXT_PAIRS = [
     ("header-border", "header-bg"),
     ("focus", "surface-alt"),
     ("control-border", "surface-alt"),
+    ("tone-alert-text", "surface"),
+    ("tone-info-text", "surface"),
+    ("view-data", "surface"),
 ]
 
 
@@ -161,6 +171,16 @@ def test_light_tokens_keep_the_design_palette():
         "view-notes": "#d99a00",
         "view-access": "#2f6fde",
         "view-data": "#5f6b7d",
+        "tone-info-text": "#1c4fa6",
+        "tone-info-bg": "#e3edff",
+        "tone-active-text": "#4a2fc0",
+        "tone-active-bg": "#ebe5ff",
+        "tone-warn-text": "#8a4600",
+        "tone-warn-bg": "#fff0d6",
+        "tone-alert-text": "#a3182c",
+        "tone-alert-bg": "#ffe3e6",
+        "tone-done-text": "#166437",
+        "tone-done-bg": "#dcf5e6",
     }
 
 

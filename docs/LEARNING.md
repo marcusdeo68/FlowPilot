@@ -763,3 +763,11 @@ predict which buttons change in each color scheme. Then explain why
 `#workspace-views [aria-pressed="true"] .icon` needs the ID in its selector
 (compare its specificity with `#show-work .icon`), and what a browser without
 `:has()` shows at 1280 px.
+
+## Visually hidden is not aria-hidden
+
+Read [0109b](implementation/0109b-work-cards.md). In DevTools, compare a work
+card's `.chips` `textContent` and `innerText`. Then set one `.visually-hidden`
+separator to `display: none` and inspect the accessible text again. Explain why
+the separators are clipped instead of hidden, and why the checklist
+`<progress>` gets `aria-hidden="true"`.

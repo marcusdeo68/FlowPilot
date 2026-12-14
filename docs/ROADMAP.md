@@ -122,8 +122,10 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 - [x] Design tokens and app shell: a "Flight Deck" palette in light and dark,
   a sidebar for the workspace switcher and views, and button roles
   ([0109a](implementation/0109a-design-foundation.md)).
-- Planned redesign: R2 components (status and priority chips, task cards), R3
-  a Today dashboard with empty states, R4 polish and screenshots.
+- [x] Work cards, status and priority chips, and button roles
+  ([0109b](implementation/0109b-work-cards.md)).
+- Planned redesign: R3 a Today dashboard with empty states, R4 polish and
+  screenshots.
 
 ## Stage 3 — AI proposal pipeline and evaluation
 

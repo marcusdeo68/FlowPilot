@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0109b](implementation/0109b-work-cards.md) turns work rows into cards:
+  a priority or event edge, colored chips for status, priority, due and
+  visibility (the row's text is unchanged; separators are visually hidden),
+  a hidden checklist progress bar, and button roles (one filled status
+  action per card, outlined secondary, red danger) across all views.
 - [0109a](implementation/0109a-design-foundation.md) starts the redesign:
   a violet and indigo "Flight Deck" palette in light and dark, one accent
   per view with a route stripe under the header, pill buttons with
