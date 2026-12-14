@@ -23,16 +23,17 @@ not justify. Rotation re-sealing arrives with 0115.
 only as hashes for ten minutes. Google's redirect shows a static page with a
 **Finish connecting Gmail** button; only that same-origin POST exchanges the
 code. A grant with any other scope, no refresh token or a non-bearer type is
-discarded without being stored or revoked. Reconnecting the same Google account
-replaces the stored token and never revokes it; reconnecting a different account
-revokes the replaced account's token after the new one is stored; disconnecting deletes the row first and then
+discarded without being stored or revoked. Reconnecting replaces the stored token and
+never revokes the old one, even when the Gmail address changed; disconnecting deletes the row first and then
 revokes at Google as a best effort.
 
 **Why:** The confirmation step follows the sign-in callback's model (0019): a
 cross-site page cannot make someone attach an attacker's mailbox, because the
 GET changes nothing and the POST needs FlowPilot's origin and the Strict session
 cookie. Google keeps one grant per account and project, so revoking an old or
-refused token would also revoke the new one.
+refused token would also revoke the new one, and an address is not a stable
+account identity (Google accounts can be renamed), so FlowPilot cannot safely
+tell a switched account from a renamed one.
 
 **Trade-off:** While the Google project is in Testing, refresh tokens expire
 after seven days and people must reconnect. `gmail.readonly` exposes the whole

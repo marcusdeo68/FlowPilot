@@ -25,6 +25,7 @@ from flowpilot_api.google_client import (
 )
 from flowpilot_api.token_crypto import TokenKeys
 from flowpilot_api.workspace_api import create_workspace_app
+from flowpilot_api.write_limits import WriteLimiter, WriteLimitUnavailable, WriteRateLimited
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
@@ -399,23 +400,40 @@ def test_reconnect_replaces_the_token_without_revoking_the_new_grant(env):
     client, headers = browser(env)
     assert connect(client, headers).status_code == 303
     (first,) = rows(env, "SELECT * FROM provider_connections")
-    # The same Google account again (address case may differ): never revoke.
-    env.fake.email = "GMAIL-TEST@example.com"
-    assert connect(client, headers).status_code == 303
-    (second,) = rows(env, "SELECT * FROM provider_connections")
-    assert second["id"] == first["id"] and second["version"] == 2
-    assert bytes(second["token_ciphertext"]) != bytes(first["token_ciphertext"])
+    # Google can rename an account, so a new address may still be the same grant:
+    # FlowPilot never revokes on reconnect, whatever the address.
+    for version, email in ((2, "renamed@example.com"), (3, "other@example.com")):
+        env.fake.email = email
+        assert connect(client, headers).status_code == 303
+        (current,) = rows(env, "SELECT * FROM provider_connections")
+        assert current["id"] == first["id"] and current["version"] == version
+        assert current["account_email"] == email
+        assert bytes(current["token_ciphertext"]) != bytes(first["token_ciphertext"])
     assert env.fake.revoked == []
-    assert events(env) == ["connected", "reconnected"]
-    # A different Google account: its new grant is kept; the replaced one is revoked.
-    env.fake.email = "other@example.com"
-    assert connect(client, headers).status_code == 303
-    (third,) = rows(env, "SELECT * FROM provider_connections")
-    assert third["account_email"] == "other@example.com" and third["version"] == 3
-    assert env.fake.revoked == [env.fake.refresh_token + "-2"]
-    assert events(env) == ["connected", "reconnected", "reconnected", "revoked"]
+    assert events(env) == ["connected", "reconnected", "reconnected"]
     client.post(BASE + "/disconnect", headers=headers)
-    assert env.fake.revoked[-1] == env.fake.refresh_token + "-3"
+    assert env.fake.revoked == [env.fake.refresh_token + "-3"]
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(WriteRateLimited(30), 429), (WriteLimitUnavailable(), 503)],
+)
+def test_a_refused_write_finishes_as_a_page_and_clears_the_cookie(env, monkeypatch, error, status):
+    client, headers = browser(env)
+    params, _ = start(client, headers)
+    fields = hidden(callback(client, params["state"]))
+
+    def refuse(self, principal):
+        raise error
+
+    monkeypatch.setattr(WriteLimiter, "admit", refuse)
+    refused = complete(client, fields)
+    assert refused.status_code == status
+    assert refused.headers["content-type"].startswith("text/html")
+    assert 'flowpilot_gmail=""' in refused.headers["set-cookie"]
+    assert env.fake.exchanges == []
+    assert rows(env, "SELECT * FROM provider_connections") == []
 
 
 def test_failed_revocation_still_disconnects_and_says_so(env):

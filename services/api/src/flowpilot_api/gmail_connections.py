@@ -303,17 +303,11 @@ class GmailConnectionService:
         try:
             with self.engine.begin() as c:
                 user_id = self._user_id(c, principal, lock=True)
-                previous = (
-                    c.execute(
-                        text("""SELECT id, account_email, key_id, token_nonce, token_ciphertext
-                        FROM provider_connections
-                        WHERE user_id=:user AND provider='gmail' FOR UPDATE"""),
-                        {"user": user_id},
-                    )
-                    .mappings()
-                    .first()
-                )
-                existing = previous["id"] if previous is not None else None
+                existing = c.execute(
+                    text("""SELECT id FROM provider_connections
+                    WHERE user_id=:user AND provider='gmail' FOR UPDATE"""),
+                    {"user": user_id},
+                ).scalar_one_or_none()
                 connection_id = existing or uuid4()
                 sealed = keys.seal(grant.refresh_token, token_aad(connection_id, user_id, PROVIDER))
                 values = {
@@ -335,10 +329,9 @@ class GmailConnectionService:
                         values,
                     )
                 else:
-                    # Google keeps one grant per account and project: for the same
-                    # Google account the older refresh token is replaced, never
-                    # revoked, because revoking it would also revoke the new grant.
-                    # A different account's old grant is revoked after commit.
+                    # Google keeps one grant per account and project, so the older
+                    # refresh token is replaced here, never revoked: revoking it would
+                    # also revoke the grant just made.
                     c.execute(
                         text("""UPDATE provider_connections SET account_email=:email,
                         status='active', key_id=:key, token_nonce=:nonce,
@@ -351,31 +344,7 @@ class GmailConnectionService:
                 )
         except SQLAlchemyError as exc:
             raise GmailStorageUnavailable from exc
-        if (
-            previous is not None
-            and previous["token_ciphertext"] is not None
-            and previous["account_email"].lower() != address.lower()
-        ):
-            self._revoke_replaced(keys, client, previous, user_id)
         return address
-
-    def _revoke_replaced(
-        self, keys: TokenKeys, client: GoogleClient, previous: Any, user_id: UUID
-    ) -> None:
-        """Best effort: revoke the grant of the Google account this reconnect replaced."""
-        try:
-            token = keys.unseal(
-                Sealed(previous["key_id"], previous["token_nonce"], previous["token_ciphertext"]),
-                token_aad(previous["id"], user_id, PROVIDER),
-            )
-            revoked = client.revoke(token)
-        except TokenUnreadable:
-            revoked = False
-        try:
-            with self.engine.begin() as c:
-                self._event(c, user_id, previous["id"], "revoked" if revoked else "revoke_failed")
-        except SQLAlchemyError:
-            pass  # The new connection is stored; only the outcome record is missing.
 
     @staticmethod
     def _event(c: Connection, user_id: UUID, connection_id: UUID, operation: str) -> None:

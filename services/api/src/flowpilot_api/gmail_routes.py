@@ -38,6 +38,7 @@ from flowpilot_api.identity import AccessIdentity
 from flowpilot_api.login import SIGN_IN_STYLE, SIGN_IN_STYLE_HASH
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
 from flowpilot_api.workspace_ui import WORKSPACE_URL
+from flowpilot_api.write_limits import WriteLimitUnavailable, WriteRateLimited
 
 _STATE = re.compile(r"[A-Za-z0-9_-]{43}")
 OPEN_FLOWPILOT = '<p><a href="/api/v2/workspace">Open FlowPilot</a></p>'
@@ -231,8 +232,12 @@ def gmail_routes(
                     page(NOT_CONNECTED + "<p>Google did not grant access.</p>" + OPEN_FLOWPILOT)
                 )
             service.finish(user.principal, fields["code"], verifier)
+        except WriteRateLimited as exc:
+            response = page(NOT_CONNECTED + "<p>Too many changes. Try again later.</p>", 429)
+            response.headers["Retry-After"] = str(exc.retry_after)
+            return clear(response)
         except HTTPException as exc:
-            # The write limit (429) and similar refusals, as a page.
+            # Other refusals, as a page.
             return clear(page(NOT_CONNECTED + "<p>Try again later.</p>", exc.status_code))
         except (InvalidConnectTransaction, InvalidSession, GmailNotRegistered):
             return clear(
@@ -250,7 +255,12 @@ def gmail_routes(
                 else "Google's answer could not be used. Nothing was connected."
             )
             return clear(page(NOT_CONNECTED + f"<p>{reason}</p>" + OPEN_FLOWPILOT, 400))
-        except (GmailUnavailable, GmailStorageUnavailable, SessionUnavailable):
+        except (
+            GmailUnavailable,
+            GmailStorageUnavailable,
+            SessionUnavailable,
+            WriteLimitUnavailable,
+        ):
             return clear(
                 page(
                     NOT_CONNECTED + "<p>Gmail or FlowPilot is temporarily unavailable. Try"
