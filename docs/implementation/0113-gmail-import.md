@@ -89,6 +89,11 @@ the sources and, under `gmail.imported_messages`, the ledger rows.
 - **Text, not sanitized HTML.** A sanitizer must be right about every tag. A
   converter that keeps only visible text has nothing left to render, and the
   page still shows it with `textContent`.
+- **A small scanner, not Python's `HTMLParser`.** In many Python patch releases that
+  parser takes time that grows with the square of some hostile inputs: 40,000
+  characters of unfinished tags took over a minute on 3.13.1. Windows CI runs such
+  a release and found it. `html_to_text` scans once: every search moves forward or
+  ends the scan, so the cost does not depend on the Python version.
 - **No transaction while waiting for Google.** A slow mailbox must not hold locks
   or a database connection. The price is that the world can change meanwhile, so
   the store step re-checks the connection and the role.
@@ -108,7 +113,7 @@ status line; styling belongs to the UI work.
 ## Validation evidence
 
 - `tests/test_gmail_text.py`: part selection, HTML reduction, attachments,
-  charsets, malformed structures, depth and part limits, eleven hostile inputs
+  charsets, malformed structures, depth and part limits, hostile inputs and codecs
   within a time limit, control and direction characters, headers and size limits.
 - `tests/test_google_client.py`: exact refresh, label, list and get requests;
   failures classified by status; malformed, oversized and slow answers.

@@ -7,6 +7,7 @@ so a hostile message can waste only a small, fixed amount of work.
 
 import base64
 import binascii
+import codecs
 import re
 import unicodedata
 from collections.abc import Mapping
@@ -15,7 +16,7 @@ from datetime import UTC, datetime
 from email.errors import MessageError
 from email.header import decode_header, make_header
 from email.message import Message
-from html.parser import HTMLParser
+from html import unescape
 from typing import Any
 
 SUMMARY_MAX = 200  # The task title limit, so a suggestion can start from the subject.
@@ -24,14 +25,24 @@ MAX_DEPTH = 12
 MAX_PARTS = 200
 MAX_HEADERS = 200
 MAX_PART_BYTES = 1_048_576
-MAX_HTML_CHARS = 262_144
+MAX_TEXT_CHARS = 262_144
 SHORTENED = "\n[Shortened by FlowPilot]"
 NO_TEXT = "(This email has no readable text.)"
 TOO_LARGE = "(This email was too large to import its text.)"
 _BLOCKS = frozenset(
     ["br", "p", "div", "li", "tr", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"]
 )
-_HIDDEN = frozenset(["script", "style", "head", "template", "noscript", "svg"])
+_HIDDEN = frozenset(["head", "template", "noscript", "svg"])
+# Inside these, only their own end tag is markup.
+_RAW_END = {n: re.compile(rf"</{n}(?=[\s/>])", re.IGNORECASE) for n in ("script", "style")}
+_TAG_NAME = re.compile(r"[a-zA-Z][^\s/>]{0,39}")
+_TAG_STOP = re.compile(r""">|=\s{0,20}["']""")
+_COMMENT_END = re.compile(r"--!?>")
+_MARKUP_END = re.compile(">")
+# No character has a number this long, and Python refuses to parse a much longer one.
+_HUGE_REFERENCE = re.compile(r"&#(?:[0-9]{8,}|[xX][0-9a-fA-F]{7,});?")
+# Text codecs that no email uses as a charset. Decoding punycode is also very slow.
+_NOT_CHARSETS = frozenset(["idna", "punycode", "raw_unicode_escape", "undefined", "unicode_escape"])
 _ENCODED_WORDS = re.compile(
     r"=\?[^?\s]{1,40}\?[bBqQ]\?[^?\s]*\?=(?:\s+=\?[^?\s]{1,40}\?[bBqQ]\?[^?\s]*\?=)*"
 )
@@ -60,41 +71,74 @@ def _line(value: str, limit: int) -> str:
     return " ".join(clean(value[: limit * 8]).split())[:limit].strip()
 
 
-class _Text(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.out: list[str] = []
-        self.hidden: list[str] = []
+def _visible(value: str) -> str:
+    """Text between tags. Source line breaks are only spaces; block tags make the lines."""
+    return re.sub(r"\s+", " ", unescape(_HUGE_REFERENCE.sub("\ufffd", value)))
 
-    def handle_starttag(self, tag, attrs):
-        if tag in _HIDDEN:
-            self.hidden.append(tag)
-        elif tag == "body":
-            self.hidden.clear()  # An unclosed <head> must not swallow the message.
-        elif tag in _BLOCKS:
-            self.out.append("\n")
 
-    def handle_startendtag(self, tag, attrs):
-        if tag in _BLOCKS:
-            self.out.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in self.hidden:
-            del self.hidden[self.hidden.index(tag) :]
-        elif tag in _BLOCKS:
-            self.out.append("\n")
-
-    def handle_data(self, data):
-        if not self.hidden:
-            # Source line breaks are only spaces in HTML; block tags make the lines.
-            self.out.append(re.sub(r"\s+", " ", data))
+def _tag_end(html: str, position: int) -> int:
+    """Just after the ``>`` that closes a tag, skipping quoted values; -1 if none does."""
+    while (stop := _TAG_STOP.search(html, position)) is not None:
+        if stop.group() == ">":
+            return stop.end()
+        quote = html.find(stop.group()[-1], stop.end())
+        if quote < 0:
+            break
+        position = quote + 1
+    return -1
 
 
 def html_to_text(html: str) -> str:
-    parser = _Text()
-    parser.feed(html[:MAX_HTML_CHARS])
-    parser.close()
-    return clean("\n".join(line.strip() for line in "".join(parser.out).split("\n")))
+    """The text a reader would see, scanned once from start to end.
+
+    Python's own HTMLParser takes time that grows with the square of some hostile
+    inputs in many patch releases. Here every search either moves forward or ends the
+    scan, so the work is proportional to the length. Like a browser, an unfinished
+    tag or comment hides everything after it.
+    """
+    html = html[:MAX_TEXT_CHARS]
+    out: list[str] = []
+    hidden, position = "", 0
+    while position < len(html):
+        start = html.find("<", position)
+        value = html[position : start if start >= 0 else len(html)]
+        if value and not hidden:
+            out.append(_visible(value))
+        if start < 0:
+            break
+        closing = html.startswith("</", start)
+        tag = _TAG_NAME.match(html, start + 1 + closing)
+        if tag is None:
+            if closing or html.startswith(("<!", "<?"), start):
+                end = _COMMENT_END if html.startswith("<!--", start) else _MARKUP_END
+                stop = end.search(html, start + 2)
+                if stop is None:
+                    break
+                position = stop.end()
+            else:  # A plain less-than sign.
+                if not hidden:
+                    out.append("<")
+                position = start + 1
+            continue
+        name = tag.group().lower()
+        position = _tag_end(html, tag.end())
+        if position < 0:
+            break
+        if closing:
+            if name == hidden:
+                hidden = ""
+        elif name == "body":
+            hidden = ""  # An unclosed <head> must not swallow the message.
+        elif name in _RAW_END:
+            stop = _RAW_END[name].search(html, position)
+            if stop is None:
+                break
+            position = stop.start()
+        elif name in _HIDDEN and not hidden and html[position - 2] != "/":
+            hidden = name
+        if name in _BLOCKS and not hidden:
+            out.append("\n")
+    return clean("\n".join(line.strip() for line in "".join(out).split("\n")))
 
 
 def _headers(part: Mapping[str, Any]) -> dict[str, str]:
@@ -141,6 +185,11 @@ def _part_text(part: Mapping[str, Any], headers: Mapping[str, str]) -> str | Non
     except (binascii.Error, ValueError):
         return None
     charset = _charset(headers)
+    try:
+        if codecs.lookup(charset).name.replace("-", "_") in _NOT_CHARSETS:
+            charset = "utf-8"
+    except (LookupError, ValueError):
+        charset = "utf-8"
     # Valid UTF-8 is almost never another 8-bit charset, so it wins over a wrong
     # label. These few encodings are plain ASCII bytes or contain NULs, so it cannot.
     if not charset.startswith(("iso-2022", "hz", "utf-16", "utf-32")):
@@ -173,7 +222,7 @@ def _body(payload: Mapping[str, Any]) -> str:
             continue
         kind = part.get("mimeType")
         if kind == "text/plain":
-            value = clean(_part_text(part, headers) or "")
+            value = clean((_part_text(part, headers) or "")[:MAX_TEXT_CHARS])
             if value:
                 return value
         elif kind == "text/html" and not html:
@@ -186,11 +235,9 @@ def _body(payload: Mapping[str, Any]) -> str:
 
 def _sent_at(message: Mapping[str, Any], headers: Mapping[str, str]) -> str:
     value = message.get("internalDate")
-    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,14}", value):
-        try:
-            return datetime.fromtimestamp(int(value) / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC")
-        except (OverflowError, OSError, ValueError):
-            pass
+    # Thirteen digits of milliseconds reach the year 2286, which every platform accepts.
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,13}", value):
+        return datetime.fromtimestamp(int(value) / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC")
     return _line(_decoded_header(headers.get("date", "")), 100)
 
 

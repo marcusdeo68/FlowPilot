@@ -76,6 +76,27 @@ def test_html_keeps_only_visible_text():
     assert html_to_text("&lt;img src=x&gt;") == "<img src=x>"
 
 
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        ("1 < 2 && 3 > 2", "1 < 2 && 3 > 2"),
+        ('<a title="a > b" href=it\'s>link</a> after', "link after"),
+        ("<!-- no --!>a<!-->b<!--[if mso]>no<![endif]-->c<![if !mso]>d<![endif]></>e", "abcde"),
+        ("<script>if (a</b) '<p>'</SCRIPT >yes<style/>no</style>!", "yes!"),
+        ("<head><title>no</title><p>no</p></head>yes", "yes"),
+        ("<head><title>no</title><body>yes", "yes"),
+        ("<svg/>yes<svg><p>no</p></svg><p>too</p>", "yes\ntoo"),
+        ("&#x41;&#66;&amp;&nope; &#0;", "AB&&nope; \ufffd"),
+        # Like a browser, unfinished markup hides the rest.
+        ("yes<!-- no", "yes"),
+        ("yes<a href='no>no", "yes"),
+        ("yes<script>no", "yes"),
+    ],
+)
+def test_html_edge_cases(html, expected):
+    assert html_to_text(html) == expected
+
+
 def test_attachments_are_never_read():
     secret = "attached"
     for extra in (
@@ -97,6 +118,7 @@ def test_attachments_are_never_read():
         ("日本".encode("iso-2022-jp"), "iso-2022-jp", "日本"),
         ("café".encode("latin-1"), "no-such-charset", "caf\ufffd"),
         ("café".encode("latin-1"), "base64", "caf\ufffd"),  # A codec, but not a text one.
+        ("café".encode("latin-1"), "unicode-escape", "caf\ufffd"),  # Text, but not a charset.
     ],
 )
 def test_charsets(content, charset, expected):
@@ -133,12 +155,28 @@ def test_depth_and_part_limits_stop_the_walk():
     assert body(multi("mixed", *many, part("text/plain", "late"))) == NO_TEXT
 
 
-@pytest.mark.parametrize(
-    "unit", ["<", "<p>", "<div ", "&", "&#", "<!--", "</", "<![CDATA[", "<svg>", "<a b='", "</svg"]
-)
-def test_hostile_html_finishes_quickly(unit):
+HOSTILE = [
+    *("<", "<p>", "<div ", "<a b='", "<a b=", "<a =  ", "</", "</svg", "</svg>", "<svg>"),
+    *("<!", "<!-", "<!--", "<!---", "<?", "<![CDATA[", "<script>", "<style></styl", "</script"),
+    *("&", "&#", "&#9", "&#x", "&a", "9", " ", "\n", "\xa0", "-", "=", "'"),
+]
+
+
+@pytest.mark.parametrize("prefix", ["", "&#", "<!--", "<script>", "<a ", "<svg><head>"])
+@pytest.mark.parametrize("unit", HOSTILE)
+def test_hostile_html_finishes_quickly(unit, prefix):
+    """Every Python patch release must pass: some have a slow HTMLParser."""
     started = time.perf_counter()
-    body(part("text/html", unit * (MAX_PART_BYTES // len(unit))))
+    body(part("text/html", prefix + unit * (MAX_PART_BYTES // len(unit))))
+    assert time.perf_counter() - started < 5
+
+
+def test_a_slow_or_unknown_codec_is_never_used():
+    started = time.perf_counter()
+    for charset in ("punycode", "idna", "x" * 5000):
+        payload = part("text/plain", b"\xff" + b"a-b9" * 200_000)
+        payload["headers"][0]["value"] = f"text/plain; charset={charset}"
+        assert body(payload).startswith("\ufffda-b9")
     assert time.perf_counter() - started < 5
 
 
