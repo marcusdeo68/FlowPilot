@@ -81,10 +81,17 @@ def test_html_keeps_only_visible_text():
     [
         ("1 < 2 && 3 > 2", "1 < 2 && 3 > 2"),
         ('<a title="a > b" href=it\'s>link</a> after', "link after"),
+        # A quote or equals sign inside an unquoted value is part of that value.
+        ("Hi<a href=https://shop.example/find?name='>order</a> Pay", "Hiorder Pay"),
+        ('a<a href=/x?a="b=1>b</a><p title = "c > d" hidden data-x=>e', "ab\ne"),
+        ("a<a =' x/ =\"=b>c</a>d<a b='c'd=\">\">e", "acde"),
         ("<!-- no --!>a<!-->b<!--[if mso]>no<![endif]-->c<![if !mso]>d<![endif]></>e", "abcde"),
         ("<script>if (a</b) '<p>'</SCRIPT >yes<style/>no</style>!", "yes!"),
-        ("<head><title>no</title><p>no</p></head>yes", "yes"),
+        ("<head><title>no</title><meta charset=utf-8></head>yes", "yes"),
         ("<head><title>no</title><body>yes", "yes"),
+        # A browser ends an unclosed <head> at the first element that cannot be in one.
+        ("<html><head><title>no</title><style>p{}</style><p>Dear Ana</p></html>", "Dear Ana"),
+        ("<head><meta charset=utf-8><div>one</div></head><title>no</title>two", "one\ntwo"),
         ("<svg/>yes<svg><p>no</p></svg><p>too</p>", "yes\ntoo"),
         ("&#x41;&#66;&amp;&nope; &#0;", "AB&&nope; \ufffd"),
         # Like a browser, unfinished markup hides the rest.
@@ -158,7 +165,8 @@ def test_depth_and_part_limits_stop_the_walk():
 HOSTILE = [
     *("<", "<p>", "<div ", "<a b='", "<a b=", "<a =  ", "</", "</svg", "</svg>", "<svg>"),
     *("<!", "<!-", "<!--", "<!---", "<?", "<![CDATA[", "<script>", "<style></styl", "</script"),
-    *("&", "&#", "&#9", "&#x", "&a", "9", " ", "\n", "\xa0", "-", "=", "'"),
+    *("=", "= ", "='' ", "a= ", "a=b'", 'a="" ', "<a b=c' ", '<a =">'),
+    *("&", "&#", "&#9", "&#x", "&a", "9", " ", "\n", "\xa0", "-", "'"),
 ]
 
 
@@ -177,6 +185,17 @@ def test_a_slow_or_unknown_codec_is_never_used():
         payload = part("text/plain", b"\xff" + b"a-b9" * 200_000)
         payload["headers"][0]["value"] = f"text/plain; charset={charset}"
         assert body(payload).startswith("\ufffda-b9")
+    assert time.perf_counter() - started < 5
+
+
+def test_long_content_types_are_cheap():
+    crafted = []
+    for n in range(199):
+        item = part("text/plain", " ")  # No text, so every part is read.
+        item["headers"][0]["value"] = f"text/plain; charset=x{n}" + ";" * 8192
+        crafted.append(item)
+    started = time.perf_counter()
+    body(multi("mixed", *crafted))
     assert time.perf_counter() - started < 5
 
 

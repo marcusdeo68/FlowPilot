@@ -453,7 +453,8 @@ Importing labelled email (0113) adds the
   text, at most 2,000 characters, as a source only that person can see. No
   attachments, HTML, links behind text, or other recipients. The email was
   written by someone else, so it is third-party personal data: unused imports are
-  deleted after 90 days (decision 0056).
+  deleted after 90 days (decision 0056), except those of someone who can no longer
+  write in the workspace.
 - **Sharing.** An imported email reaches other members only if the person links
   it to a task and chooses to share its summary or excerpt, as with any source.
 - **Hostile content.** Email is untrusted. It is reduced to text, never rendered

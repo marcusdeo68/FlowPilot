@@ -32,11 +32,21 @@ TOO_LARGE = "(This email was too large to import its text.)"
 _BLOCKS = frozenset(
     ["br", "p", "div", "li", "tr", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"]
 )
-_HIDDEN = frozenset(["head", "template", "noscript", "svg"])
+_HIDDEN = frozenset(["head", "title", "template", "noscript", "svg"])
+# Any other start tag ends an unclosed <head>, as in a browser.
+_HEAD_TAGS = frozenset(
+    ["head", "title", "meta", "link", "base", "style", "script", "template", "noscript"]
+)
 # Inside these, only their own end tag is markup.
 _RAW_END = {n: re.compile(rf"</{n}(?=[\s/>])", re.IGNORECASE) for n in ("script", "style")}
 _TAG_NAME = re.compile(r"[a-zA-Z][^\s/>]{0,39}")
-_TAG_STOP = re.compile(r""">|=\s{0,20}["']""")
+# One attribute, or the ``>`` that ends the tag (group 1, or 3 after an empty ``=``).
+# Group 2 opens a quoted value. An unquoted value is taken whole, so a quote inside it
+# is only text. The spaces are HTML's, not Unicode's.
+_ATTRIBUTE = re.compile(
+    r"""[ \t\n\f\r/]*(?:(>)|=?[^ \t\n\f\r/>=]*"""
+    r"""(?:[ \t\n\f\r]*=[ \t\n\f\r]*(?:(["'])|(>)|[^ \t\n\f\r>]*))?)"""
+)
 _COMMENT_END = re.compile(r"--!?>")
 _MARKUP_END = re.compile(">")
 # No character has a number this long, and Python refuses to parse a much longer one.
@@ -78,13 +88,16 @@ def _visible(value: str) -> str:
 
 def _tag_end(html: str, position: int) -> int:
     """Just after the ``>`` that closes a tag, skipping quoted values; -1 if none does."""
-    while (stop := _TAG_STOP.search(html, position)) is not None:
-        if stop.group() == ">":
-            return stop.end()
-        quote = html.find(stop.group()[-1], stop.end())
-        if quote < 0:
-            break
-        position = quote + 1
+    while position < len(html):
+        found = _ATTRIBUTE.match(html, position)
+        assert found is not None  # Every part is optional.
+        position = found.end()
+        if found[1] or found[3]:
+            return position
+        if found[2]:
+            position = html.find(found[2], position) + 1
+            if position == 0:
+                break
     return -1
 
 
@@ -127,15 +140,16 @@ def html_to_text(html: str) -> str:
         if closing:
             if name == hidden:
                 hidden = ""
-        elif name == "body":
-            hidden = ""  # An unclosed <head> must not swallow the message.
-        elif name in _RAW_END:
-            stop = _RAW_END[name].search(html, position)
-            if stop is None:
-                break
-            position = stop.start()
-        elif name in _HIDDEN and not hidden and html[position - 2] != "/":
-            hidden = name
+        else:
+            if name == "body" or (hidden == "head" and name not in _HEAD_TAGS):
+                hidden = ""  # An unclosed <head> must not swallow the message.
+            if name in _RAW_END:
+                stop = _RAW_END[name].search(html, position)
+                if stop is None:
+                    break
+                position = stop.start()
+            elif name in _HIDDEN and not hidden and html[position - 2] != "/":
+                hidden = name
         if name in _BLOCKS and not hidden:
             out.append("\n")
     return clean("\n".join(line.strip() for line in "".join(out).split("\n")))
@@ -168,7 +182,9 @@ def _decoded_header(value: str) -> str:
 def _charset(headers: Mapping[str, str]) -> str:
     message = Message()
     try:
-        message["Content-Type"] = re.sub(r"[\r\n]+", " ", headers.get("content-type", ""))
+        # Python's parameter parser is slow on long values, and no real one is this long.
+        content_type = headers.get("content-type", "")[:300]
+        message["Content-Type"] = re.sub(r"[\r\n]+", " ", content_type)
         return (message.get_content_charset() or "utf-8").lower()
     except (MessageError, ValueError, LookupError):
         return "utf-8"

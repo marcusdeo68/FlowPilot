@@ -240,3 +240,25 @@ def test_an_import_never_discards_an_unsaved_suggestion(gmail_browser, pg):
     import_button(page).click()
     expect(page.locator("#inbox-feedback")).to_have_text("Refresh the inbox to see the new emails.")
     expect(title).to_have_value("My draft")
+
+
+def test_an_import_never_discards_a_half_typed_date(gmail_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _, google = gmail_browser
+    google.messages = {"a1": message(part("text/plain", "One"), Subject="First") | {"id": "a1"}}
+    connect(page, origin, provider)
+    import_button(page).click()
+    page.locator("#source-items button", has_text="First").click()
+    page.get_by_role("button", name="Suggest task", exact=True).click()
+    due = page.get_by_label("Suggested due date", exact=True)
+    expect(page.get_by_label("Suggested task title", exact=True)).to_have_value("First")
+    due.focus()
+    due.press("1")  # Only the month: the value is still empty.
+    assert due.evaluate("field => field.validity.badInput")
+    with pg[0].begin() as connection:
+        connection.execute(text("UPDATE provider_connections SET last_import_at=NULL"))
+    google.messages["a2"] = message(part("text/plain", "Two"), Subject="Second") | {"id": "a2"}
+    import_button(page).click()
+    expect(page.locator("#inbox-feedback")).to_have_text("Refresh the inbox to see the new emails.")
+    assert due.evaluate("field => field.validity.badInput")

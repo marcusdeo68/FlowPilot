@@ -538,7 +538,8 @@ function createWorkspaceInbox({
     clear,
     // New emails arrived. Reloading closes the open source, so never drop a draft.
     reload() {
-      if (saving || confirming || hasChanges()) feedback.textContent = "Refresh the inbox to see the new emails.";
+      const draft = hasChanges() || dueDate.validity.badInput;
+      if (saving || confirming || draft) feedback.textContent = "Refresh the inbox to see the new emails.";
       else void loadInbox();
     },
     show(workspaceId, csrf, canWrite, review) {

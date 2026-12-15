@@ -386,7 +386,10 @@ class FakeGoogleClient:
         self.label_list = [GmailLabel("Label_7", "FlowPilot", "user")]
         self.messages: dict[str, dict[str, Any]] = {}
         self.refresh_error: Exception | None = None
+        self.label_error: Exception | None = None
+        self.list_error: Exception | None = None
         self.get_errors: dict[str, Exception] = {}
+        self.large_headers: set[str] = set()  # Too large even without their text.
         self.page_size: int | None = None
         self.on_get: Callable[[str], None] | None = None
         self.refreshed: list[str] = []
@@ -415,12 +418,16 @@ class FakeGoogleClient:
         return TokenGrant(None, "ya29.synthetic-refreshed", self.token_type, self.scopes)
 
     def labels(self, access_token: str) -> list[GmailLabel]:
+        if self.label_error is not None:
+            raise self.label_error
         return list(self.label_list)
 
     def list_messages(
         self, access_token: str, label_id: str, page_token: str | None, max_results: int
     ) -> MessagePage:
         self.listed.append((label_id, page_token))
+        if self.list_error is not None:
+            raise self.list_error
         size = min(max_results, self.page_size or max_results)
         first = int(page_token or 0)
         ids = list(self.messages)
@@ -433,6 +440,8 @@ class FakeGoogleClient:
         self.fetched.append((message_id, headers_only))
         if self.on_get is not None:
             self.on_get(message_id)
+        if message_id in self.large_headers:
+            raise GoogleTooLarge("response_too_large")
         error = self.get_errors.get(message_id)
         if error is not None and not (headers_only and isinstance(error, GoogleTooLarge)):
             raise error

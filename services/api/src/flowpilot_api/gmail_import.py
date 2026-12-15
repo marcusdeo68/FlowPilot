@@ -152,8 +152,9 @@ class GmailImportService:
             grant = client.refresh(token)
         except GoogleGrantExpired as exc:
             # Only this answer proves the grant is gone; an outage never expires it.
-            self.connections.mark_expired(claim.id, claim.user_id, claim.version)
-            raise GmailExpired from exc
+            if self.connections.mark_expired(claim.id, claim.user_id, claim.version):
+                raise GmailExpired from exc
+            raise GmailChangedDuringImport from exc  # Reconnected or removed meanwhile.
         # A refresh may leave the scope out when it is unchanged (RFC 6749, 5.1).
         if grant.token_type.lower() != "bearer" or grant.scopes not in (
             frozenset(),
@@ -210,8 +211,11 @@ class GmailImportService:
                     message, large = client.get_message(token, message_id), False
                 except GoogleTooLarge:
                     # Keep the headers, so one huge email never blocks the rest.
-                    message = client.get_message(token, message_id, headers_only=True)
                     large = True
+                    try:
+                        message = client.get_message(token, message_id, headers_only=True)
+                    except GoogleTooLarge:
+                        message = {}  # Even its headers are huge: import a placeholder.
             except GoogleRateLimited:
                 stopped = "busy"
                 break
@@ -287,6 +291,7 @@ class GmailImportService:
             raise GmailStorageUnavailable from exc
         try:
             purge_imported_sources(self.engine, user_id=claim.user_id, batch=10, batches=1)
+            purge_tombstones(self.engine, user_id=claim.user_id)
         except SQLAlchemyError:
             pass  # The import is stored; the operator command purges later.
         return ImportResult(
@@ -360,12 +365,17 @@ def purge_imported_sources(
     return deleted
 
 
+def purge_tombstones(engine: Engine, *, user_id: UUID | None = None) -> int:
+    """Delete year-old records of emails whose source is gone."""
+    with engine.begin() as c:
+        return c.execute(
+            text("""DELETE FROM gmail_imported_messages WHERE source_id IS NULL
+            AND imported_at < statement_timestamp() - interval '365 days'
+            AND (CAST(:user AS uuid) IS NULL OR user_id=:user)"""),
+            {"user": user_id},
+        ).rowcount
+
+
 def purge_gmail_imports_all(engine: Engine) -> dict[str, int]:
     """Operator helper: old unused imported sources, then year-old tombstones."""
-    sources = purge_imported_sources(engine)
-    with engine.begin() as c:
-        records = c.execute(
-            text("""DELETE FROM gmail_imported_messages WHERE source_id IS NULL
-            AND imported_at < statement_timestamp() - interval '365 days'""")
-        ).rowcount
-    return {"sources": sources, "records": records}
+    return {"sources": purge_imported_sources(engine), "records": purge_tombstones(engine)}

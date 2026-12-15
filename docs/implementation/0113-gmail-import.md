@@ -61,9 +61,11 @@ The response has `imported`, `skipped`, `more`, `label_found` and `stopped`
 | --- | --- |
 | Google answers `invalid_grant` to the refresh | The connection becomes **expired**, its token is deleted, an `expired` event is recorded, 409 |
 | Any other refresh, label or list failure | 503; the connection is unchanged |
+| One message is over 2 MiB | Imported with its headers; if those are huge too, as a placeholder. Either way it never blocks the emails behind it |
 | One message is gone or malformed | Skipped and counted; tried again next time |
 | 401, 403, 429, 5xx or a timeout during the fetches | Stops, keeps what it has read, and says so |
 | Disconnected, or reconnected to another account, meanwhile | Nothing is stored, 409 |
+| Google refuses the old token after the person reconnected | The new connection stays active, 409 |
 | Write access lost meanwhile | Nothing is stored, 403 |
 | A hand-made source already uses `gmail:<id>` | That email is skipped; the source is untouched |
 
@@ -133,6 +135,13 @@ status line; styling belongs to the UI work.
   common behaviour, and need one check with a test account before the feature is
   offered: the message ID format, newest-first listing, how body text and headers
   arrive encoded, and the scope in the refresh response.
+- Retention needs the person to be an active owner or member of the workspace, because
+  the database allows no one else to erase a source. Unused imports of someone who was
+  removed or became an observer stay until they regain access or the workspace is
+  deleted.
+- Text hidden with CSS is imported as if it were visible. The person reads it as plain
+  text, but it matters once an email is sent to a model (0114).
+- Disconnecting and connecting again resets the one-minute wait.
 - A click looks at the newest 2,500 labelled emails. An older one that was never
   imported is not found.
 - Malformed emails are retried each time and use up places in the batch of 20.

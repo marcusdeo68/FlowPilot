@@ -208,7 +208,8 @@ secrets or personal details here.
 > It copies each email's sender, subject, date and text (up to 2,000 characters
 > in all, no attachments) into your Private inbox, where only you can see it unless
 > you share it with a task. Imported emails that no task uses are deleted after
-> 90 days, when you next import or when I run the cleanup. **Disconnect Gmail**
+> 90 days, when you next import or when I run the cleanup, as long as you can still
+> add items in that workspace. **Disconnect Gmail**
 > removes the access but keeps emails you already imported; you can delete those
 > yourself.
 >

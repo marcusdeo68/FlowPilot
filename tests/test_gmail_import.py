@@ -226,6 +226,33 @@ def test_other_refresh_problems_are_retryable_and_keep_the_connection(env, conne
     assert inbox(env, client, headers) == [] and events(env) == ["connected"]
 
 
+@pytest.mark.parametrize("name", ["label_error", "list_error"])
+@pytest.mark.parametrize(
+    "error",
+    [GoogleRateLimited("status_429"), GoogleUnavailable("timeout"), GoogleRejected("status_400")],
+)
+def test_a_label_or_list_failure_is_retryable_and_keeps_the_connection(env, connected, name, error):
+    client, headers = connected
+    setattr(env.fake, name, error)
+    assert run(env, client, headers).status_code == 503
+    (row,) = rows(env, "SELECT * FROM provider_connections")
+    assert row["status"] == "active" and row["token_ciphertext"] is not None
+    assert inbox(env, client, headers) == [] and events(env) == ["connected"]
+
+
+def test_a_reconnect_while_the_old_token_is_refused_is_not_called_expired(env, connected):
+    client, headers = connected
+
+    def refresh(_token):
+        assert gc.connect(client, headers).status_code == 303
+        raise GoogleGrantExpired("invalid_grant")
+
+    env.fake.refresh = refresh
+    refused = run(env, client, headers)
+    assert refused.status_code == 409 and "expired" not in refused.json()["detail"]
+    assert client.get(BASE, headers=headers).json()["status"] == "active"
+
+
 def test_an_omitted_refresh_scope_means_unchanged(env, connected):
     client, headers = connected
     env.fake.scopes = frozenset()
@@ -248,6 +275,17 @@ def test_an_oversized_message_keeps_its_headers(env, connected):
     assert env.fake.fetched.count(("a1", True)) == 1
     (row,) = rows(env, "SELECT excerpt FROM source_items WHERE reference='gmail:a1'")
     assert row["excerpt"].endswith("(This email was too large to import its text.)")
+
+
+def test_oversized_headers_never_block_the_emails_behind_them(env, connected):
+    client, headers = connected
+    env.fake.large_headers = {"a0"}
+    assert run(env, client, headers).json() == result(3)
+    (row,) = rows(env, "SELECT summary, excerpt FROM source_items WHERE reference='gmail:a0'")
+    assert row["summary"] == "(no subject)" and "(unknown sender)" in row["excerpt"]
+    assert row["excerpt"].endswith("(This email was too large to import its text.)")
+    cool(env)
+    assert run(env, client, headers).json() == result(0)
 
 
 @pytest.mark.parametrize(
@@ -494,6 +532,23 @@ def test_each_import_also_cleans_up_the_persons_old_ones(env, connected):
     assert run(env, client, headers).json() == result(0)
     assert inbox(env, client, headers) == []
     assert len(rows(env, "SELECT * FROM gmail_imported_messages WHERE source_id IS NULL")) == 3
+
+
+def test_each_import_deletes_only_the_persons_year_old_tombstones(env, connected):
+    client, headers = connected
+    run(env, client, headers)
+    with env.engine.begin() as c:
+        c.execute(
+            text("""INSERT INTO gmail_imported_messages (user_id, message_id, imported_at)
+            VALUES (:me, 'old1', now() - interval '366 days'),
+                   (:me, 'new1', now() - interval '364 days'),
+                   (:other, 'old2', now() - interval '366 days')"""),
+            {"me": env.users["member"], "other": env.users["owner"]},
+        )
+    cool(env)
+    assert run(env, client, headers).json() == result(0)
+    left = rows(env, "SELECT message_id FROM gmail_imported_messages")
+    assert {r["message_id"] for r in left} == {"a0", "a1", "a2", "new1", "old2"}
 
 
 def test_operator_deletion_removes_the_import_records(env, connected, monkeypatch, capsys):
