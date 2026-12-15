@@ -1,5 +1,18 @@
 # Architecture decisions
 
+## 0059 - Replace the token key in three deployments, re-sealing in between
+
+**Decision:** Deploy the new key second in `FLOWPILOT_TOKEN_KEYS`, then first, then run
+`reseal_tokens`, then deploy without the old key. The command names the keys that can
+go. Rotate after a suspected exposure or when someone with access leaves, not on a
+schedule.
+
+**Why:** Railway briefly runs the old and new containers together, so every running
+release must be able to open a token before any of them seals with the new key.
+
+**Trade-off:** Three deployments instead of one. Re-sealing protects future copies of
+the database; tokens that already leaked must be revoked by disconnecting.
+
 ## 0058 - An imported event belongs to the person once they change it
 
 **Decision:** Import Google Calendar events as private FlowPilot events. A later import
@@ -78,7 +91,7 @@ another's connection. The key list allows rotation without a migration.
 
 **Trade-off:** Anyone who can read both the Railway variables and the database
 can open the tokens; an HSM or KMS would separate those, at a cost the pilot does
-not justify. Rotation re-sealing arrives with 0115.
+not justify. Replacing a key follows decision 0059.
 
 ## 0053 - Gmail connects read-only through a confirmed, session-bound OAuth return
 

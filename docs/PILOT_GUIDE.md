@@ -188,6 +188,34 @@ that happens only when the person next imports
 ([0113](implementation/0113-gmail-import.md)). With Google Calendar import on, it also
 deletes year-old records of imported events that were deleted from FlowPilot.
 
+### Replace the token encryption key
+
+Do this if the key may have been exposed, or when someone who could read it leaves
+([0115](implementation/0115-key-rotation.md)). `FLOWPILOT_TOKEN_KEYS` is a list such as
+`k1:…`. The first key seals new tokens, and every key in the list can open old ones.
+Set it in Railway's **Variables** page, never in chat, a file or a command.
+
+1. Make a new key with an ID you haven't used, here `k2`, and save it in your password
+   manager:
+   ```
+   python -c "import secrets; print('k2:' + secrets.token_urlsafe(32))"
+   ```
+2. Put the new key **last**: `k1:…,k2:…`. Deploy, and wait until the previous
+   deployment is removed.
+3. Put the new key **first**: `k2:…,k1:…`. Deploy, and wait again.
+4. Open a shell inside the running container (`railway ssh`) and run:
+   ```
+   python -m flowpilot_api.reseal_tokens
+   ```
+   Expect `You can remove: k1.` If it says to run it again, do so. If it says a token
+   could not be opened, keep every key and find the one that is missing.
+5. Remove the old key: `k2:…`. Deploy, then run the command once more. Expect
+   `No other key is configured.`
+
+After step 4, don't roll back to a deployment from before step 2: it can't open the
+tokens. If both the key and a copy of the database may have leaked, also ask people to
+disconnect and connect again.
+
 ### Read feedback
 
 FlowPilot sends no email or alert for new feedback, so check it regularly.

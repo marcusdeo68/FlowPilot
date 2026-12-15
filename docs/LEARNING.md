@@ -795,3 +795,12 @@ before running it. Then describe what a person would see if "not found" canceled
 event and they connected a second Google account. Finally, explain why the importer
 locks the event before its ledger row, and which other action takes those locks in the
 same order.
+
+## Changing a key while two releases are running
+
+Read [0115](implementation/0115-key-rotation.md). Write down which keys the old and the
+new container have during each of the three deployments, and mark who can open a token
+sealed by the other. Then skip the first deployment and find the moment an import would
+fail. Finally, add `version=version+1` to the update in `_reseal`, predict which case of
+`test_an_import_running_across_a_reseal_still_stores_and_can_expire` fails first, and
+explain why.

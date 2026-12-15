@@ -6,6 +6,9 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0115](implementation/0115-key-rotation.md) adds `reseal_tokens`, which moves stored
+  provider tokens to a new encryption key so an old one can be removed (decision 0059,
+  no migration). Open verification gap: it has not been run on the live deployment.
 - [0117](implementation/0117-calendar-import.md) connects Google Calendar and imports
   the next 14 days as private events when the person clicks **Import next 14 days**.
   Importing again follows Google, but never overwrites an event the person changed,
