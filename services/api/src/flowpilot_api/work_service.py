@@ -311,6 +311,71 @@ def _has_successor(connection: Connection, workspace_id: UUID, work_id: UUID) ->
     )
 
 
+def delete_source_rows(
+    connection: Connection, workspace_id: UUID, user_id: UUID, source_id: UUID
+) -> None:
+    """Delete an owner's unused source in the caller's transaction (0095).
+
+    The caller has checked that the owner may write in the workspace. Locks follow
+    ``review()``: the suggestion first, then the source.
+    """
+    args = {"workspace": workspace_id, "user": user_id, "id": source_id}
+    proposal = connection.execute(
+        text("""SELECT id FROM task_proposals WHERE workspace_id = :workspace
+            AND owner_id = :user AND source_id = :id FOR UPDATE"""),
+        args,
+    ).scalar_one_or_none()
+    if (
+        connection.execute(
+            text("""SELECT id FROM source_items WHERE workspace_id = :workspace
+            AND owner_id = :user AND id = :id FOR UPDATE"""),
+            args,
+        ).first()
+        is None
+    ):
+        raise SourceNotFound
+    in_use = connection.execute(
+        text("""SELECT EXISTS (SELECT 1 FROM evidence_links
+                WHERE workspace_id = :workspace AND source_id = :id)
+            OR (CAST(:locked AS boolean) IS FALSE AND EXISTS (
+                SELECT 1 FROM task_proposals
+                WHERE workspace_id = :workspace AND source_id = :id))"""),
+        {**args, "locked": proposal is not None},
+    ).scalar_one()
+    if in_use:
+        # Evidence, or a suggestion made after the first lookup: reload first.
+        raise SourceInUse
+    # The database checks this grant and allows deleting only this source's history.
+    connection.execute(
+        text("""INSERT INTO erasure_grants (scope, workspace_id, user_id, source_id)
+            VALUES ('source', :workspace, :user, :id)"""),
+        args,
+    )
+    if proposal is not None:
+        connection.execute(
+            text("""DELETE FROM proposal_events
+                WHERE workspace_id = :workspace AND proposal_id = :proposal"""),
+            {**args, "proposal": proposal},
+        )
+        connection.execute(
+            text("""DELETE FROM task_proposals WHERE workspace_id = :workspace
+                AND owner_id = :user AND id = :proposal"""),
+            {**args, "proposal": proposal},
+        )
+    connection.execute(
+        text("DELETE FROM audit_events WHERE workspace_id = :workspace AND source_id = :id"),
+        args,
+    )
+    connection.execute(
+        text("""DELETE FROM source_items WHERE workspace_id = :workspace
+            AND owner_id = :user AND id = :id"""),
+        args,
+    )
+    connection.execute(
+        text("DELETE FROM erasure_grants WHERE transaction_id = pg_current_xact_id()")
+    )
+
+
 class WorkService:
     def __init__(self, engine: Engine):
         self.engine = engine
@@ -1365,68 +1430,11 @@ class WorkService:
         """Permanently delete the caller's own source that no task uses (0095).
 
         Its task suggestion and that suggestion's history go too, with the
-        source's ``source_created`` audit row. Locks follow ``review()``: the
-        suggestion first, then the source.
+        source's ``source_created`` audit row.
         """
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id, write=True)
-            args = {"workspace": workspace_id, "user": member.user_id, "id": source_id}
-            proposal = connection.execute(
-                text("""SELECT id FROM task_proposals WHERE workspace_id = :workspace
-                    AND owner_id = :user AND source_id = :id FOR UPDATE"""),
-                args,
-            ).scalar_one_or_none()
-            if (
-                connection.execute(
-                    text("""SELECT id FROM source_items WHERE workspace_id = :workspace
-                    AND owner_id = :user AND id = :id FOR UPDATE"""),
-                    args,
-                ).first()
-                is None
-            ):
-                raise SourceNotFound
-            in_use = connection.execute(
-                text("""SELECT EXISTS (SELECT 1 FROM evidence_links
-                        WHERE workspace_id = :workspace AND source_id = :id)
-                    OR (CAST(:locked AS boolean) IS FALSE AND EXISTS (
-                        SELECT 1 FROM task_proposals
-                        WHERE workspace_id = :workspace AND source_id = :id))"""),
-                {**args, "locked": proposal is not None},
-            ).scalar_one()
-            if in_use:
-                # Evidence, or a suggestion made after the first lookup: reload first.
-                raise SourceInUse
-            # The database checks this grant and allows deleting only this source's history.
-            connection.execute(
-                text("""INSERT INTO erasure_grants (scope, workspace_id, user_id, source_id)
-                    VALUES ('source', :workspace, :user, :id)"""),
-                args,
-            )
-            if proposal is not None:
-                connection.execute(
-                    text("""DELETE FROM proposal_events
-                        WHERE workspace_id = :workspace AND proposal_id = :proposal"""),
-                    {**args, "proposal": proposal},
-                )
-                connection.execute(
-                    text("""DELETE FROM task_proposals WHERE workspace_id = :workspace
-                        AND owner_id = :user AND id = :proposal"""),
-                    {**args, "proposal": proposal},
-                )
-            connection.execute(
-                text(
-                    "DELETE FROM audit_events WHERE workspace_id = :workspace AND source_id = :id"
-                ),
-                args,
-            )
-            connection.execute(
-                text("""DELETE FROM source_items WHERE workspace_id = :workspace
-                    AND owner_id = :user AND id = :id"""),
-                args,
-            )
-            connection.execute(
-                text("DELETE FROM erasure_grants WHERE transaction_id = pg_current_xact_id()")
-            )
+            delete_source_rows(connection, workspace_id, member.user_id, source_id)
 
     def create_source(self, principal: Principal, workspace_id: UUID, data: ManualSource) -> UUID:
         with self.engine.begin() as connection:

@@ -280,8 +280,14 @@ def test_source_foreign_keys_are_all_handled(pg):
                 ).scalars()
             )
 
-    # A new reference to these tables must be handled by delete_source.
-    assert referencing("source_items") == {"audit_events", "evidence_links", "task_proposals"}
+    # A new reference to these tables must be handled by delete_source. The Gmail
+    # import ledger handles itself: ON DELETE SET NULL leaves a tombstone (0113).
+    assert referencing("source_items") == {
+        "audit_events",
+        "evidence_links",
+        "gmail_imported_messages",
+        "task_proposals",
+    }
     assert referencing("task_proposals") == {"proposal_events"}
 
 
@@ -632,4 +638,4 @@ def test_source_deletion_migration_roundtrip(pg):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
             SCHEMA_REVISION
         )
-    assert SCHEMA_REVISION == "0026_gmail_connections"
+    assert SCHEMA_REVISION == "0027_gmail_imports"

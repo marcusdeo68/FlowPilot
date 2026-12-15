@@ -201,6 +201,17 @@ secrets or personal details here.
 > result), never the text, for 90 days, or until your account is removed;
 > they are in your download. Turn it off with **Turn off AI suggestions**.
 >
+> **Optional Gmail import.** If I turn this on, **Private inbox** offers
+> "Connect Gmail". Google's permission covers reading your whole mailbox, but
+> FlowPilot only reads emails you give the label **FlowPilot**, and only when you
+> choose **Import labelled emails**. It never sends, changes or deletes email.
+> It copies each email's sender, subject, date and text (up to 2,000 characters
+> in all, no attachments) into your Private inbox, where only you can see it unless
+> you share it with a task. Imported emails that no task uses are deleted after
+> 90 days, when you next import or when I run the cleanup. **Disconnect Gmail**
+> removes the access but keeps emails you already imported; you can delete those
+> yourself.
+>
 > **Where you left off.** Your browser also remembers which workspace and view
 > you used last, without any titles, so FlowPilot reopens there. Sign out
 > removes it.

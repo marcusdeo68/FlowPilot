@@ -1,4 +1,4 @@
-"""Browser routes that connect and disconnect Gmail (0111). Cookie sessions only.
+"""Browser routes that connect, import from and disconnect Gmail. Cookie sessions only.
 
 Google returns the person to ``/callback`` with a cross-site top-level GET, which
 carries the Lax pending cookie but not the Strict session cookie. That page changes
@@ -13,6 +13,7 @@ from collections.abc import Callable
 from html import escape
 from typing import Annotated
 from urllib.parse import parse_qsl
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -33,6 +34,13 @@ from flowpilot_api.gmail_connections import (
     InvalidConnectTransaction,
     StaleGmailDisclosure,
 )
+from flowpilot_api.gmail_import import (
+    GmailChangedDuringImport,
+    GmailExpired,
+    GmailImportService,
+    GmailImportTooSoon,
+    GmailNotConnected,
+)
 from flowpilot_api.google_client import GOOGLE_ISSUER
 from flowpilot_api.identity import AccessIdentity
 from flowpilot_api.login import SIGN_IN_STYLE, SIGN_IN_STYLE_HASH
@@ -48,6 +56,11 @@ NOT_CONNECTED = "<h1>Gmail was not connected</h1>"
 class StartConnection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     disclosure_version: int = Field(ge=1, le=32767)
+
+
+class ImportLabelled(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    workspace_id: UUID
 
 
 def _pending(request: Request) -> str:
@@ -95,6 +108,7 @@ def callback_fields(raw: str) -> dict[str, str]:
 
 def gmail_routes(
     service: GmailConnectionService,
+    importer: GmailImportService,
     browser: BrowserAuth,
     read_identity,
     write_identity,
@@ -294,6 +308,31 @@ def gmail_routes(
         except UnicodeError:
             return clear(page(NOT_CONNECTED, 400))
         return await run_in_threadpool(finish, request, decoded)
+
+    @router.post(GMAIL_PATH + "/import")
+    def import_labelled(
+        request: Request,
+        payload: ImportLabelled,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ):
+        available()
+        cookie_session(request)
+        try:
+            return importer.import_labelled(user.principal, payload.workspace_id)
+        except GmailNotConnected as exc:
+            raise HTTPException(409, "Connect Gmail first.") from exc
+        except GmailExpired as exc:
+            raise HTTPException(409, "Gmail access expired. Connect again to continue.") from exc
+        except GmailImportTooSoon as exc:
+            raise HTTPException(
+                409, "You started an import a moment ago. Wait a minute, then try again."
+            ) from exc
+        except GmailChangedDuringImport as exc:
+            raise HTTPException(
+                409, "The Gmail connection changed, so nothing was imported."
+            ) from exc
+        except (GmailUnavailable, GmailStorageUnavailable) as exc:
+            raise HTTPException(503, "Gmail import is temporarily unavailable") from exc
 
     @router.post(GMAIL_PATH + "/disconnect")
     def disconnect(request: Request, user: Annotated[AccessIdentity, Depends(write_identity)]):
