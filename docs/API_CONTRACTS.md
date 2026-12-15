@@ -293,6 +293,22 @@ expired, the last attempt was less than 60 seconds ago, or the connection change
 during the import; 403 without write access to the workspace; and 503 when Gmail
 or the database was unavailable before anything was stored.
 
+### Google Calendar connection and import (increment 0117)
+
+Off unless `FLOWPILOT_CALENDAR=1`. The routes under `/api/v2/connections/calendar` have
+the same rules and errors as Gmail's, except:
+
+- The read returns the calendar's title as `account_name`; `account_email` is null.
+  (Gmail returns both fields too, with `account_name` null.)
+- `POST …/import` returns `{added, updated, canceled, kept, elsewhere, deleted,
+  skipped, more, stopped}`. `kept` counts events changed or shared in FlowPilot that
+  differ from Google, `elsewhere` events already imported into another workspace,
+  `deleted` events deleted from FlowPilot (they never return), and `skipped` kinds of
+  entry FlowPilot does not import. `more` means another import would continue.
+
+The [download](implementation/0062a-export-and-leave.md) has a `calendar` object with
+`connections` and `imported_events`.
+
 ## Optional browser session contract (increment 0012)
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET

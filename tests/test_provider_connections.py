@@ -1,7 +1,7 @@
 """Two providers share the connection tables without touching each other (0116).
 
 Gmail is the first. The second is synthetic: it identifies accounts by name only, and
-the database checks that still allow only Gmail are dropped in this test's own schema.
+the database checks that list the real providers are dropped in this test's own schema.
 """
 
 import secrets
@@ -46,6 +46,12 @@ OTHER = ProviderSpec(
     disclosure_version=1,
     disclosure="Synthetic disclosure.",
 )
+CHECKS = (
+    ("provider_connections", "provider_connections_provider_check"),
+    ("provider_connections", "provider_connections_scopes_check"),
+    ("provider_connection_events", "provider_connection_events_provider_check"),
+    ("gmail_connect_transactions", "gmail_connect_provider_check"),
+)
 MEMBER = Principal("test", "member")
 SESSION = secrets.token_urlsafe(32)
 
@@ -75,12 +81,7 @@ def two(setup):
     work, _, _, users = setup
     engine = work.engine
     with engine.begin() as c:
-        for table, name in (
-            ("provider_connections", "provider_connections_provider_check"),
-            ("provider_connections", "provider_connections_scopes_check"),
-            ("provider_connection_events", "provider_connection_events_provider_check"),
-            ("gmail_connect_transactions", "gmail_connect_provider_check"),
-        ):
+        for table, name in CHECKS:
             c.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT {name}"))
     google, other = FakeGoogleClient(), OtherClient()
     settings = ProviderSettings(True, "synthetic-client", "synthetic-secret", gc.SETTINGS.keys)
@@ -281,7 +282,7 @@ def test_every_connection_names_its_account_and_gmail_needs_an_address(two):
 
 
 @pytest.mark.postgres
-def test_only_gmail_is_allowed_until_a_provider_is_added(setup):
+def test_only_the_real_providers_are_allowed(setup):
     engine = setup[0].engine
     for table in (
         "provider_connections",
@@ -296,7 +297,7 @@ def test_only_gmail_is_allowed_until_a_provider_is_added(setup):
                     {"t": table},
                 ).scalars()
             )
-        assert "'gmail'" in checks and "synthetic" not in checks
+        assert "'gmail'" in checks and "'calendar'" in checks and "synthetic" not in checks
     assert GMAIL.path == gc.BASE and GMAIL.cookie == "flowpilot_gmail"
 
 
@@ -311,11 +312,9 @@ def test_downgrade_refuses_another_providers_rows_and_keeps_gmail(two, pg):
     with two.engine.begin() as c:
         delete_connections(c, "test", "member", "synthetic")
     with two.engine.begin() as c:
-        # The dropped checks are part of the upgrade, so put back the one it removes.
-        c.execute(
-            text("""ALTER TABLE gmail_connect_transactions
-            ADD CONSTRAINT gmail_connect_provider_check CHECK (provider = 'gmail')""")
-        )
+        # The downgrade replaces the checks this fixture dropped, so put them back.
+        for table, name in CHECKS:
+            c.execute(text(f"ALTER TABLE {table} ADD CONSTRAINT {name} CHECK (true)"))
         config.attributes["connection"] = c
         command.downgrade(config, "0027_gmail_imports")
         assert c.execute(text("SELECT account_email FROM provider_connections")).scalar_one()

@@ -1185,26 +1185,64 @@ class WorkService:
             }
             if changes == previous:
                 return self._one_with_evidence(connection, member, current)
-            row = (
-                connection.execute(
-                    text("""UPDATE work_items SET title = :title, description = :description,
-                    starts_at = :starts_at, ends_at = :ends_at, time_zone = :time_zone,
-                    version = version + 1, updated_at = now()
-                    WHERE workspace_id = :workspace AND id = :id AND version = :version
-                    RETURNING *"""),
-                    {
-                        **changes,
-                        "workspace": workspace_id,
-                        "id": work_id,
-                        "version": expected_version,
-                    },
-                )
-                .mappings()
-                .one()
-            )
-            updated = _stored(row)
-            self._audit(connection, member, updated, "details_changed")
+            updated = self.update_event_row(connection, member, current, changes)
             return self._one_with_evidence(connection, member, updated)
+
+    def lock_work(self, connection: Connection, member: Membership, work_id: UUID) -> StoredWork:
+        """The caller's visible work, locked until their transaction ends."""
+        return self._work(connection, member, work_id, write=True)
+
+    def update_event_row(
+        self, connection: Connection, member: Membership, current: StoredWork, changes: dict
+    ) -> StoredWork:
+        """Write and audit new event details. The caller holds the row lock and checked it."""
+        row = (
+            connection.execute(
+                text("""UPDATE work_items SET title = :title, description = :description,
+                starts_at = :starts_at, ends_at = :ends_at, time_zone = :time_zone,
+                version = version + 1, updated_at = now()
+                WHERE workspace_id = :workspace AND id = :id AND version = :version
+                RETURNING *"""),
+                {
+                    **changes,
+                    "workspace": member.workspace_id,
+                    "id": current.id,
+                    "version": current.version,
+                },
+            )
+            .mappings()
+            .one()
+        )
+        updated = _stored(row)
+        self._audit(connection, member, updated, "details_changed")
+        return updated
+
+    def cancel_event_row(
+        self, connection: Connection, member: Membership, current: StoredWork
+    ) -> StoredWork:
+        """Cancel and audit an event. The caller holds the row lock and checked it."""
+        if not isinstance(current.data, Event) or not can_change_work_status(
+            current.data, "canceled"
+        ):
+            raise InvalidTransition
+        row = (
+            connection.execute(
+                text("""UPDATE work_items SET status = 'canceled',
+                version = version + 1, updated_at = now()
+                WHERE workspace_id = :workspace AND id = :id AND version = :version
+                RETURNING *"""),
+                {
+                    "workspace": member.workspace_id,
+                    "id": current.id,
+                    "version": current.version,
+                },
+            )
+            .mappings()
+            .one()
+        )
+        updated = _stored(row)
+        self._audit(connection, member, updated, "status_changed", current.data.status)
+        return updated
 
     def transition(
         self,

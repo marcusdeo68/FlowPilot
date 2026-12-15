@@ -122,9 +122,9 @@ def workspace_ui(
     def feedback_script():
         return FileResponse(ASSETS / "workspace-feedback.js", media_type="text/javascript")
 
-    @router.get(WORKSPACE_URL + "-gmail.js", include_in_schema=False)
-    def gmail_script():
-        return FileResponse(ASSETS / "workspace-gmail.js", media_type="text/javascript")
+    @router.get(WORKSPACE_URL + "-connections.js", include_in_schema=False)
+    def connections_script():
+        return FileResponse(ASSETS / "workspace-connections.js", media_type="text/javascript")
 
     @router.get(WORKSPACE_URL + "-week.js", include_in_schema=False)
     def week_script():

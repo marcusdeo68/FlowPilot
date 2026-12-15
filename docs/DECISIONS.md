@@ -1,5 +1,19 @@
 # Architecture decisions
 
+## 0058 - An imported event belongs to the person once they change it
+
+**Decision:** Import Google Calendar events as private FlowPilot events. A later import
+updates or cancels one only if it is still private, scheduled and at the version
+FlowPilot last wrote. A deleted event never returns, and "not found" never cancels.
+
+**Why:** Imports run only when the person clicks, so a silent overwrite would be
+noticed late. The version already changes with every edit, share and cancellation, so
+one comparison protects them all without tracking separate fields.
+
+**Trade-off:** After one small edit in FlowPilot, the event stops following Google, and
+the import only reports how many events it left alone. To follow Google again the
+person would need a way to take Google's version, which does not exist yet.
+
 ## 0057 - Providers share one connection service; each Google service has its own project
 
 **Decision:** Keep the OAuth connection rules in one `ConnectionService`, with each

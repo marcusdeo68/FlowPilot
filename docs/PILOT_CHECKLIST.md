@@ -213,6 +213,15 @@ secrets or personal details here.
 > removes the access but keeps emails you already imported; you can delete those
 > yourself.
 >
+> **Optional Google Calendar import.** If I turn this on, **Private inbox** offers
+> "Connect Google Calendar". Google's permission covers the events on calendars you
+> own, but FlowPilot only reads your main calendar, and only when you choose **Import
+> next 14 days**. It never changes your calendar. It copies each event's title, time
+> and location into the open workspace as a private event that only you can see
+> unless you share it. Descriptions, guests and meeting links are not copied.
+> **Disconnect Google Calendar** removes the access but keeps events you already
+> imported; you can cancel and delete those yourself.
+>
 > **Where you left off.** Your browser also remembers which workspace and view
 > you used last, without any titles, so FlowPilot reopens there. Sign out
 > removes it.

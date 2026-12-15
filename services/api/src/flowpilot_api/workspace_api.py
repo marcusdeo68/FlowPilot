@@ -28,6 +28,8 @@ from flowpilot_api.browser_sessions import (
     SessionUnavailable,
     session_seconds_from_environment,
 )
+from flowpilot_api.calendar_connections import CalendarConnectionService
+from flowpilot_api.calendar_import import CalendarImportService
 from flowpilot_api.checklist_routes import checklist_routes
 from flowpilot_api.checklists import ChecklistFull, ChecklistService, ChecklistStepNotFound
 from flowpilot_api.feedback import FeedbackService
@@ -252,6 +254,7 @@ def create_workspace_app(
     session_hours: int | None = None,
     ai: Callable[[Engine], AiSuggestionService] | None = None,
     gmail: Callable[[Engine], GmailConnectionService] | None = None,
+    calendar: Callable[[Engine], CalendarConnectionService] | None = None,
     write_limits: WriteLimits | None = None,
     write_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
@@ -296,6 +299,14 @@ def create_workspace_app(
         gmail
         or (
             lambda e: GmailConnectionService.from_environment(
+                e, None if browser_config is None else browser_config.origin
+            )
+        )
+    )(engine)
+    calendar_service = (
+        calendar
+        or (
+            lambda e: CalendarConnectionService.from_environment(
                 e, None if browser_config is None else browser_config.origin
             )
         )
@@ -1088,16 +1099,20 @@ def create_workspace_app(
         if flow is not None:
             app.include_router(flow.routes())
         # Connecting needs a signed-in browser tab, so the routes exist only with one.
-        app.include_router(
-            provider_routes(
-                gmail_service,
-                GmailImportService(gmail_service, service).import_labelled,
-                browser,
-                read_identity,
-                write_identity,
-                lambda user: limiter.admit(user.principal),
+        for provider, import_into in (
+            (gmail_service, GmailImportService(gmail_service, service).import_labelled),
+            (calendar_service, CalendarImportService(calendar_service, service).import_window),
+        ):
+            app.include_router(
+                provider_routes(
+                    provider,
+                    import_into,
+                    browser,
+                    read_identity,
+                    write_identity,
+                    lambda user: limiter.admit(user.principal),
+                )
             )
-        )
     if proxy is not None:
         app.add_middleware(AuthenticatedIngress, config=proxy)
     if railway_edge and browser_config is not None:

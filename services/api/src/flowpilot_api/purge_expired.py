@@ -4,17 +4,19 @@
 
 Prints only counts. Sign-in starts also purge a small batch automatically, and
 AI suggestion requests purge AI usage records older than 90 days. Write-limit
-counters are deleted 2 days after their day window started. Pending Gmail
-connections are deleted after a day and Gmail connection events after 365 days.
+counters are deleted 2 days after their day window started. Pending connections are
+deleted after a day and connection events after 365 days.
 Imported emails that no task uses are deleted after 90 days, and the record that
-a deleted email was imported after 365 days.
-The AI, write-limit and Gmail lines are printed only when some were deleted.
+a deleted email or calendar event was imported after 365 days.
+The AI, write-limit, Gmail and Google Calendar lines are printed only when some were deleted.
 """
 
 import sys
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from flowpilot_api.calendar_connections import CALENDAR
+from flowpilot_api.calendar_import import purge_calendar_imports
 from flowpilot_api.gmail_connections import GMAIL
 from flowpilot_api.gmail_import import purge_gmail_imports_all
 from flowpilot_api.provider_connections import purge_connection_records
@@ -37,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
         write_limits = purge_write_limits_all(engine)
         pending, events = purge_connection_records(engine, GMAIL.name)
         imports = purge_gmail_imports_all(engine)
+        calendar = purge_connection_records(engine, CALENDAR.name)
+        calendar_records = purge_calendar_imports(engine)
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -61,6 +65,11 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"Deleted {imports['sources']} imported Gmail source(s) and "
             f"{imports['records']} Gmail import record(s)."
+        )
+    if any(calendar) or calendar_records:
+        print(
+            f"Deleted {calendar[0]} pending Google Calendar connection(s), {calendar[1]} Google"
+            f" Calendar connection event(s) and {calendar_records} imported-event record(s)."
         )
     return 0
 

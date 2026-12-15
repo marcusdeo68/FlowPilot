@@ -6,6 +6,13 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0117](implementation/0117-calendar-import.md) connects Google Calendar and imports
+  the next 14 days as private events when the person clicks **Import next 14 days**.
+  Importing again follows Google, but never overwrites an event the person changed,
+  shared or deleted (decision 0058, migration 0029). It is behind `FLOWPILOT_CALENDAR`
+  and tested only with a fake Google. The Google Cloud projects, clients and Railway
+  variables for Gmail and Calendar were set up on 2026-12-14; both switches are still
+  off. Open verification gap: one check of each with a real test account. Fixes FP-082.
 - [0116](implementation/0116-shared-connections.md) moves Gmail's connection rules into
   code every provider can share (decision 0057, migration 0028). Behaviour is
   unchanged. It prepares Google Calendar (0117) and Slack (0118).
@@ -21,7 +28,7 @@ verification for each revision. Update this file when an item's state changes.
   connect through a confirmed, session-bound OAuth return; reconnect;
   disconnect with best-effort revocation; export; `delete_gmail_data`; and
   retention. Refresh tokens are sealed with AES-256-GCM bound to their row
-  (decisions 0053 and 0054, migration 0026). The owner's Google Cloud setup is still needed before it can be turned on.
+  (decisions 0053 and 0054, migration 0026).
 - AI task suggestions ([0068](implementation/0068-ai-task-suggestions.md)) are
   **on in the Railway pilot** since 2026-12-14: Claude Haiku 5.5, priced at
   $0.10/$0.50 per million tokens, with a $2 monthly budget and 20 requests per
@@ -1132,6 +1139,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 | ID | Resolution | Evidence |
 | --- | --- | --- |
 | FP-044 | Railway idle usage was unmeasured. A second reading at 2026-12-14 02:16 UTC (`railway usage --json`, same billing period start 2026-11-30T04:42:59Z as the 2026-12-03 baseline) shows the FlowPilot project at $0.2252 after 13.9 days: about $0.016 per day against $0.0185 at the baseline, nearly all memory, with egress at $0.0005. Railway estimates $0.24 for the period, so idle use with App Sleeping is small and steady. | Readings in `.tools/coordination/` (untracked): `FP-044-usage-baseline.json` and `FP-044-usage-reading-2026-12-13.json`. |
+| FP-082 | Found while building 0117: an event with the time zone `America` (a folder in the time zone database, not a zone) caused a 500, because `ZoneInfo` raises `OSError` for it. `known_zone` now refuses it like any unknown zone. | The `America` case in `tests/test_manual_events.py::test_manual_event_auth_and_wall_time_validation` expects a 422. |
 | FP-080 | Found by the 2026-12-14 live pilot check: after accepting an invitation and then leaving that workspace, "Invitation accepted." stayed next to "You left the workspace…". `workspaceRemoved` now clears the Invitations message. | `tests/test_invitation_notice_browser.py::test_leaving_an_accepted_workspace_clears_the_accepted_message` fails on 698b32c and passes after the change. |
 | FP-079 | A fast 422 could leave keyboard focus on Add step after a rejected checklist write. The handler now checks focus while the submitter is disabled and restores it once the correction field is usable. | The Chromium regression `test_fast_checklist_validation_returns_focus_to_new_step` reproduces the failing CI behavior on `5fa0a65`. See [0107b](implementation/0107b-first-run-guidance.md). |
 | FP-077 | Following the FlowPilot address from a link on another site (webmail, chat web apps) returned a JSON 403, because `/api/v2/workspace` refused any `Sec-Fetch-Site: cross-site` request and the `/` redirect kept that marking. Typed addresses and bookmarks worked. Found by the 2026-12-09 first-run planning review. [0108](implementation/0108-links-from-other-sites.md) accepts only single top-level `navigate`/`document` GETs to the static shell; data routes are unchanged. | `tests/test_hosted_workspace.py::test_shell_opens_from_a_link_on_another_site[cross-site, same-site]` fail before the change and pass after it, including the refused non-navigation, foreign-Origin, duplicate-header and data-route cases. |

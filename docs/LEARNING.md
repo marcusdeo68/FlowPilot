@@ -785,3 +785,13 @@ remove `AND provider=:provider` from the update in `start` and predict which tes
 fails. Put it back, then do the same for the update in `consume`, and explain why
 most connection tests still pass. Finally, find what stops a Calendar token from being
 opened as a Gmail token even if a row's `provider` were changed by hand.
+
+## A version number that says who changed it last
+
+Read [0117](implementation/0117-calendar-import.md). In `calendar_import.py`, remove the
+comparison of `current.version` with `row["work_version"]` in `_refresh`, and predict
+which lines of `test_edited_shared_canceled_and_deleted_events_are_left_alone` fail
+before running it. Then describe what a person would see if "not found" canceled an
+event and they connected a second Google account. Finally, explain why the importer
+locks the event before its ledger row, and which other action takes those locks in the
+same order.

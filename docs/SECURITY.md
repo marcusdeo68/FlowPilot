@@ -437,7 +437,7 @@ Importing labelled email (0113) adds the
   remove access in their Google Account. Reconnecting never revokes. If a person
   switches to a different Google account without disconnecting first, the old
   account's grant stays at Google until they remove it there.
-- **Owner setup (not done yet).** A Google Cloud project with the Gmail API, an
+- **Owner setup (done 2026-12-14, not switched on).** A Google Cloud project with the Gmail API, an
   External app in Testing with the friends as test users, a Web client whose only
   redirect is `<origin>/api/v2/connections/gmail/callback`, and the Railway
   variables `FLOWPILOT_GMAIL=1`, `FLOWPILOT_GOOGLE_CLIENT_ID`,
@@ -467,6 +467,36 @@ Importing labelled email (0113) adds the
   marks the connection expired. Google's error text is never stored or returned.
 - **Races.** Nothing is stored if the person disconnected, switched account or
   lost write access while Gmail was being read.
+
+### Google Calendar API (read-only import, 0117)
+
+Connecting follows the [Gmail rules](#google-gmail-api-read-only-connection-0111): the
+same consent return, sealed tokens, expiry and disconnect. What differs:
+
+- **Minimum scope.** `https://www.googleapis.com/auth/calendar.events.owned.readonly`
+  only: events on calendars the person owns, not calendars shared with them. Google
+  lists it as sensitive, not restricted. The grant covers every calendar they own;
+  FlowPilot's server limits reading to the primary one.
+- **Own Google Cloud project.** Google revokes per project, so a shared one would make
+  disconnecting Calendar also end Gmail access (decision 0057). FlowPilot refuses to
+  start when both clients come from the same project.
+- **What is read.** Only on the person's click: the next 14 days of the primary
+  calendar, and earlier imports missing from that list. The request names its fields
+  and leaves out descriptions, guests' names and addresses, organizers and meeting
+  links. It asks for the person's own reply to an invitation, to skip declined events.
+- **Data stored.** Title, times, time zone and location as a private event; the Google
+  event ID in a ledger; and the calendar's title, which is usually the person's email
+  address. Titles can name other people, so events start private and are shared only
+  by the person.
+- **Hostile content.** Anyone can send an invitation, so titles and locations are
+  untrusted. They are reduced to one line of bounded text, shown with `textContent`,
+  and never sent to a model. Response size, page count, lookups, changes and time are
+  all capped.
+- **Overwriting.** An import never changes an event the person edited, shared,
+  canceled or deleted (decision 0058), and nothing is stored if they disconnected,
+  reconnected or lost write access meanwhile.
+- **Retention.** Imported events are the person's work and stay until deleted. Ledger
+  rows for deleted events are removed after 365 days by `purge_expired`.
 
 ### Anthropic (model provider for AI task suggestions, 0068)
 
