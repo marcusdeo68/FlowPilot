@@ -1,6 +1,8 @@
 """Evaluate task suggestions on a synthetic dataset. Never touches the database.
 
     python -m flowpilot_api.eval_suggestions --client fake --check
+    python -m flowpilot_api.eval_suggestions --client fake --check \\
+        --dataset evals/email_suggestions_v1.jsonl
     python -m flowpilot_api.eval_suggestions --client anthropic --live --max-cost-usd 0.25
 
 Fake mode replays each case's recorded ``fake_output`` (or ``fake_error``). It
@@ -24,7 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from flowpilot_api.ai_suggestions import (
-    PROMPT_VERSION,
+    EMAIL,
+    TASKS,
     TOOL_NAME,
     AiSettings,
     FakeModelClient,
@@ -34,6 +37,7 @@ from flowpilot_api.ai_suggestions import (
     ModelReply,
     ModelRequest,
     Outcome,
+    Prompt,
     build_request,
     parse_reply,
     postprocess,
@@ -93,12 +97,17 @@ def _matches(title: str, keywords: Iterable[str]) -> bool:
     return all(keyword.casefold() in folded for keyword in keywords)
 
 
+def prompt_for(case: dict[str, Any]) -> Prompt:
+    """A case is pasted text unless it says ``"kind": "email"`` (0114)."""
+    return {"text": TASKS, "email": EMAIL}[case.get("kind", "text")]
+
+
 def evaluate_case(case: dict[str, Any], client: ModelClient, model: str) -> CaseResult:
     local = date.fromisoformat(case["local_date"])
     expected = case["expected"]
     wanted = expected.get("tasks", [])
     forbidden = [value.casefold() for value in case.get("forbidden_substrings", [])]
-    request = build_request(model, case["text"], local)
+    request = build_request(model, case["text"], local, prompt_for(case))
     outcome: Outcome | None = None
     tokens = (0, 0)
     try:
@@ -223,6 +232,7 @@ def report(
     *,
     dataset: Path,
     digest: str,
+    prompt_version: str,
     client_name: str,
     model: str,
     settings: AiSettings | None,
@@ -231,7 +241,7 @@ def report(
     categories = sorted({r.category for r in results})
     return {
         "dataset": {"name": dataset.name, "sha256": digest},
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": prompt_version,
         "model": model,
         "client": client_name,
         "note": NOTE if client_name == "fake" else "Live run against the configured model.",
@@ -301,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         results,
         dataset=dataset,
         digest=digest,
+        prompt_version=",".join(sorted({prompt_for(c).version for c in cases})),
         client_name=args.client,
         model=model,
         settings=settings,

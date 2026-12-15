@@ -59,7 +59,9 @@ Optional AI task suggestions (`ai_suggestions.py`, `ai_anthropic.py`,
 private review pipeline rather than beside it: the model answers through one
 forced tool, a pure `postprocess` keeps only grounded commitments and requests,
 and each becomes a private source plus the ordinary single proposal, so the
-inbox, export, erasure, and version-checked acceptance are unchanged. A request
+inbox, export, erasure, and version-checked acceptance are unchanged. Suggestions from
+an imported email are the exception: they are numbered proposals of the email's own
+source ([0114](implementation/0114-email-suggestions.md)). A request
 uses two transactions and holds none during the call: T1 checks membership,
 consent, the per-person daily cap, and the monthly budget under an advisory
 lock and reserves a usage row; T2 rechecks membership, inserts, and settles the

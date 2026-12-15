@@ -504,7 +504,7 @@
         </div>
         <section id="ai-panel" aria-labelledby="ai-heading" hidden>
           <h3 id="ai-heading">Suggest tasks from text</h3>
-          <p id="ai-disclosure">Sends this text to Anthropic, the AI provider, to suggest tasks. Nothing becomes a task until you accept it. Suggestions can be wrong.</p>
+          <p id="ai-disclosure">Sends the text you paste, or an imported email you choose, to Anthropic, the AI provider, to suggest tasks. An email includes its sender, date and subject. Nothing is sent until you choose to suggest tasks, and nothing becomes a task until you accept it. Suggestions can be wrong.</p>
           <p id="ai-write-hint" hidden>This session or role cannot request suggestions in this workspace.</p>
           <div class="actions">
             <button id="ai-consent-on" type="button" hidden>Turn on AI suggestions</button>
@@ -544,6 +544,13 @@
             <dt>Reference</dt><dd id="preview-reference"></dd>
             <dt>Excerpt</dt><dd id="preview-excerpt"></dd>
           </dl>
+          <div id="email-ai" hidden>
+            <p id="email-ai-disclosure">Sends this email, with its sender, date and subject, to Anthropic, the AI provider. Nothing becomes a task until you accept it.</p>
+            <button id="email-ai-suggest" type="button" aria-describedby="email-ai-disclosure">Suggest tasks with AI</button>
+          </div>
+          <p id="email-ai-hint" hidden>To get suggested tasks from this email, turn on AI suggestions under Suggest tasks from text.</p>
+          <p id="email-ai-status" role="status"></p>
+          <div id="email-suggestions" class="actions" role="group" aria-label="Suggestions from this email" hidden></div>
           <p id="proposal-state" role="status"></p>
           <form id="proposal-form" aria-label="Task suggestion" hidden>
             <label for="proposal-title">Suggested task title</label>

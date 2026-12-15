@@ -1,10 +1,13 @@
 "use strict";
 
-// "Suggest tasks from text" in Private inbox. Hidden unless the server reports
-// AI suggestions as available. Each request needs a click next to the
-// disclosure; results arrive as ordinary inbox suggestions to review. Text and
-// model output are only ever shown with textContent or form values.
-function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted, lock, reload }) {
+// "Suggest tasks from text" in Private inbox, and the request behind "Suggest tasks
+// with AI" on an imported email (0114). Hidden unless the server reports AI
+// suggestions as available. Each request needs a click next to a disclosure; results
+// arrive as ordinary suggestions to review. Text and model output are only ever shown
+// with textContent or form values.
+function createWorkspaceAi({
+  request, expired, writeLimitProblem, writeAdmitted, lock, reload, settingsChanged,
+}) {
   const panel = document.querySelector("#ai-panel");
   const turnOn = document.querySelector("#ai-consent-on");
   const turnOff = document.querySelector("#ai-consent-off");
@@ -20,9 +23,9 @@ function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted,
   let settings;
   let busy = false;
   let generation = 0;
-  // The text and ID of a request whose answer was lost; a retry reuses the ID
+  // Requests whose answer was lost: what was sent and its ID. A retry reuses the ID,
   // so the server answers 409 instead of suggesting the same tasks twice.
-  let unconfirmed;
+  const unconfirmed = new Map();
 
   function localDate() {
     const now = new Date();
@@ -59,6 +62,7 @@ function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted,
     usage.textContent = consented
       ? `${settings.used_today} of ${settings.daily_limit} requests used in the last 24 hours.`
       : "";
+    settingsChanged();
   }
 
   async function loadSettings() {
@@ -136,6 +140,51 @@ function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted,
     }
   }
 
+  // Sends one request and answers {result}, {lost}, {conflict}, {problem}, or undefined
+  // when the page moved on. `what` identifies the text or email.
+  async function send(path, what, body, sending) {
+    const active = context;
+    const requestId = unconfirmed.get(what) ?? crypto.randomUUID();
+    unconfirmed.set(what, requestId);
+    const owner = generation;
+    setBusy(true);
+    sending();
+    let response;
+    let result;
+    try {
+      response = await fetch(`/api/v2/${active.base}/${path}`, {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": active.csrf },
+        body: JSON.stringify({ ...body, local_date: localDate(), request_id: requestId }),
+      });
+      if (response.ok) result = await response.json();
+    } catch {
+      if (owner !== generation) return undefined;
+      setBusy(false);
+      return { lost: true };
+    }
+    if (owner !== generation) return undefined;
+    // The server answered, so a new request gets a new ID.
+    unconfirmed.delete(what);
+    setBusy(false);
+    if (result) {
+      writeAdmitted();
+      void loadSettings();
+      return { result };
+    }
+    if (expired(response.status)) return undefined;
+    if (response.status === 404 || response.status === 409) {
+      const conflict = response.status === 409;
+      if (conflict) await loadSettings();
+      return owner === generation ? { conflict, missing: !conflict } : undefined;
+    }
+    // The account-wide write limit is not the daily suggestion limit.
+    const limited = await writeLimitProblem(response);
+    return owner === generation ? { problem: limited ?? problem(response) } : undefined;
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const active = context;
@@ -146,68 +195,34 @@ function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted,
       input.focus();
       return;
     }
-    const requestId = unconfirmed?.text === text ? unconfirmed.id : crypto.randomUUID();
-    unconfirmed = { text, id: requestId };
-    const owner = generation;
-    setBusy(true);
-    status.textContent = "Sending this text to Anthropic for suggestions…";
-    let response;
-    let result;
-    try {
-      response = await fetch(`/api/v2/${active.base}/ai/task-suggestions`, {
-        method: "POST",
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": active.csrf },
-        body: JSON.stringify({ text, local_date: localDate(), request_id: requestId }),
-      });
-      if (response.ok) result = await response.json();
-    } catch {
-      if (owner !== generation) return;
-      setBusy(false);
+    const answer = await send("ai/task-suggestions", "text:" + text, { text }, () => {
+      status.textContent = "Sending this text to Anthropic for suggestions…";
+    });
+    if (!answer) return;
+    if (answer.lost) {
       status.textContent = "Could not confirm the request. Your text is kept; choose Suggest "
         + "tasks again to check it without sending it twice.";
-      return;
-    }
-    if (owner !== generation) return;
-    // The server answered, so a new request gets a new ID.
-    unconfirmed = undefined;
-    setBusy(false);
-    if (result) {
-      writeAdmitted();
+    } else if (answer.result) {
       input.value = "";
       syncCount();
-      void loadSettings();
       reload();
-      if (result.proposed > 0) {
-        status.textContent = `${result.proposed} suggestion${result.proposed === 1 ? "" : "s"} `
+      if (answer.result.proposed > 0) {
+        status.textContent = `${answer.result.proposed} suggestion${answer.result.proposed === 1 ? "" : "s"} `
           + "added to your inbox. Review each before it becomes a task.";
-      } else if (result.abstained) {
+      } else if (answer.result.abstained) {
         status.textContent = "No tasks found in this text.";
       } else {
         status.textContent = "No new tasks found. Suggestions that repeat your open tasks "
           + "or that the text does not support were skipped.";
       }
-      return;
-    }
-    if (expired(response.status)) return;
-    if (response.status === 404) {
+    } else if (answer.missing) {
       settings = undefined;
       sync();
-      return;
-    }
-    if (response.status === 409) {
-      await loadSettings();
-      if (owner !== generation) return;
+    } else if (answer.conflict) {
       status.textContent = settings?.consented
         ? "This text was already sent. Refresh the inbox to see its suggestions."
         : "Turn on AI suggestions first.";
-      return;
-    }
-    // The account-wide write limit is not the daily suggestion limit.
-    const limited = await writeLimitProblem(response);
-    if (owner !== generation) return;
-    status.textContent = limited ?? problem(response);
+    } else status.textContent = answer.problem;
   });
 
   turnOn.addEventListener("click", () => changeConsent(true));
@@ -215,6 +230,15 @@ function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted,
   input.addEventListener("input", syncCount);
 
   return {
+    // "off" hides the choice, "consent" explains how to turn it on, "ready" can ask.
+    emailState() {
+      if (!context?.canWrite || !settings?.available) return "off";
+      return settings.consented ? "ready" : "consent";
+    },
+    suggestEmail(sourceId, sending) {
+      const path = `sources/${encodeURIComponent(sourceId)}/ai/task-suggestions`;
+      return send(path, "source:" + sourceId, {}, sending);
+    },
     show(active) {
       generation += 1;
       context = active;
@@ -225,7 +249,8 @@ function createWorkspaceAi({ request, expired, writeLimitProblem, writeAdmitted,
     },
     clear() {
       generation += 1;
-      context = settings = unconfirmed = undefined;
+      context = settings = undefined;
+      unconfirmed.clear();
       busy = false;
       form.reset();
       status.textContent = "";

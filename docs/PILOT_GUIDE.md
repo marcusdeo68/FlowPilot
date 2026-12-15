@@ -154,6 +154,10 @@ You can make 20 requests a day. If a request seems lost, choose **Suggest
 tasks** again with the same text; FlowPilot will not add the suggestions twice.
 Choose **Turn off AI suggestions** to stop sending anything.
 
+If you import emails from Gmail, open one in **Private inbox** and choose **Suggest
+tasks with AI**. That sends this one email, with its sender, date and subject, to
+Anthropic. If it finds several tasks, choose each one under the email to review it.
+
 ## Owner runbook
 
 ### Add a friend

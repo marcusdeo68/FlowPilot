@@ -79,7 +79,7 @@ def browser(env, subject="member", scope=None):
     return client, {"Origin": ORIGIN, "X-CSRF-Token": issued.json()["csrf_token"]}
 
 
-def start(client, headers, version=2):
+def start(client, headers, version=3):
     response = client.post(BASE + "/start", json={"disclosure_version": version}, headers=headers)
     assert response.status_code == 200, response.text
     query = parse_qs(urlsplit(response.json()["authorization_url"]).query)
@@ -209,7 +209,7 @@ def test_off_by_default_every_route_is_absent(setup, token_tools):
     client = TestClient(app, base_url=ORIGIN)
     auth = {"Authorization": f"Bearer {sign('member')}"}
     assert client.get(BASE, headers=auth).status_code == 404
-    assert client.post(BASE + "/start", json={"disclosure_version": 2}, headers=auth).status_code
+    assert client.post(BASE + "/start", json={"disclosure_version": 3}, headers=auth).status_code
     assert client.get(BASE + "/callback?state=x").status_code == 404
     assert client.post(BASE + "/complete", data={}, headers={"Origin": ORIGIN}).status_code == 404
 
@@ -245,25 +245,25 @@ def test_only_a_signed_in_writing_browser_session_can_start(env):
     bearer = TestClient(env.app, base_url=ORIGIN)
     auth = {"Authorization": f"Bearer {env.sign('member')}"}
     assert bearer.get(BASE, headers=auth).status_code == 200
-    started = bearer.post(BASE + "/start", json={"disclosure_version": 2}, headers=auth)
+    started = bearer.post(BASE + "/start", json={"disclosure_version": 3}, headers=auth)
     assert started.status_code == 401
     assert bearer.post(BASE + "/disconnect", headers=auth).status_code == 401
 
     reader, headers = browser(env, scope="flowpilot:read")
     assert reader.get(BASE, headers=headers).status_code == 200
     assert (
-        reader.post(BASE + "/start", json={"disclosure_version": 2}, headers=headers).status_code
+        reader.post(BASE + "/start", json={"disclosure_version": 3}, headers=headers).status_code
         == 403
     )
 
     client, headers = browser(env)
     no_csrf = {"Origin": ORIGIN}
     assert (
-        client.post(BASE + "/start", json={"disclosure_version": 2}, headers=no_csrf).status_code
+        client.post(BASE + "/start", json={"disclosure_version": 3}, headers=no_csrf).status_code
         == 403
     )
     assert client.get(BASE).status_code == 401  # A cookie read without the tab's token.
-    stale = client.post(BASE + "/start", json={"disclosure_version": 1}, headers=headers)
+    stale = client.post(BASE + "/start", json={"disclosure_version": 2}, headers=headers)
     assert stale.status_code == 409
     for body in ({}, {"disclosure_version": "1"}, {"disclosure_version": 1, "extra": True}):
         assert client.post(BASE + "/start", json=body, headers=headers).status_code == 422

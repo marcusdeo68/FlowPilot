@@ -59,3 +59,20 @@ candidates) that must be rejected, and they pass because they are.
 
 Not yet run. The owner runs it once with a spend-limited key and records the
 table here, with the model, date, and total cost.
+
+## Emails (0114, prompt `email-v1`)
+
+[`evals/email_suggestions_v1.jsonl`](../../evals/email_suggestions_v1.jsonl) has 16
+synthetic emails, marked `"kind": "email"` so the harness uses the email prompt. They
+cover what differs from pasted text: the sender's own promises, requests to other
+people, a promise in a quoted reply, newsletters and receipts, and "tomorrow" counted
+from the day the email was sent.
+
+```powershell
+python -m flowpilot_api.eval_suggestions --client fake --check --dataset evals/email_suggestions_v1.jsonl
+```
+
+Fake run (2026-12-15): dataset SHA-256
+`4fbe4e86522bbb875a494bb302e4f021563e7b79f4eac11a16def03684f924cb`;
+16 of 16 passed. As above, this checks FlowPilot's code and not the model. The live run
+has not been done.

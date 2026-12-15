@@ -58,8 +58,9 @@ Chromium on 2026-12-02 for the
   ([0095](docs/implementation/0095-delete-inbox-sources.md)).
 - **Optional AI task suggestions, off by default:** when the operator enables
   it and a person opts in, Anthropic's Claude suggests tasks from pasted text
-  into the same review inbox; nothing becomes a task until accepted
-  ([0068](docs/implementation/0068-ai-task-suggestions.md),
+  or an imported email into the same review inbox; nothing becomes a task until
+  accepted ([0068](docs/implementation/0068-ai-task-suggestions.md),
+  [0114](docs/implementation/0114-email-suggestions.md),
   [evaluation](docs/evals/task-suggestions.md)).
 - **Sharing:** recipient-consented invitations, owner/member/observer roles, and
   author-reviewed, version-bound sharing of tasks and events

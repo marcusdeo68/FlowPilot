@@ -1,5 +1,22 @@
 # Architecture decisions
 
+## 0060 - AI suggestions from an email belong to the email's own source
+
+**Decision:** The person asks for suggestions on one imported email at a time. Up to
+five are stored as numbered proposals of that email's source, next to the single
+suggestion any source can have. The email prompt is separate from the pasted-text one,
+and a new disclosure version asks everyone for consent again.
+
+**Why:** Pasted text has no source, so each of its suggestions gets its own copy. An
+email already has one. Copies would multiply someone else's words, and deleting the
+email or its 90-day expiry would miss them. The prompt differs because pasted text is
+usually the person's own, while an email was written to them: "I'll send the report" is
+the sender's task.
+
+**Trade-off:** A source can now have several proposals, so deletion, the inbox list and
+the export had to change. An email is sent once: after suggestions arrive, the person
+cannot ask for a fresh set.
+
 ## 0059 - Replace the token key in three deployments, re-sealing in between
 
 **Decision:** Deploy the new key second in `FLOWPILOT_TOKEN_KEYS`, then first, then run

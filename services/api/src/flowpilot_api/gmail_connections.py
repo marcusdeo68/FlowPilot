@@ -44,14 +44,16 @@ GMAIL = ProviderSpec(
         "FlowPilot needs permission to read your email to import the emails you"
         " label FlowPilot. Nothing was connected."
     ),
-    disclosure_version=2,
+    disclosure_version=3,
     disclosure=(
         "Connecting lets FlowPilot read your Gmail. Google grants read access to the whole"
         " mailbox; FlowPilot only imports emails you give the label FlowPilot, and never"
         " changes, sends or deletes anything in Gmail. Importing copies those emails into"
         " your Private inbox, shortened to 2,000 characters. An imported email that no"
         " task uses is removed from FlowPilot after 90 days, when you next import or when"
-        " the operator runs the cleanup. You can disconnect at any time."
+        " the operator runs the cleanup. An imported email goes to Anthropic, the AI provider,"
+        " only if you turn on AI suggestions and ask for tasks from that email. You can"
+        " disconnect at any time."
     ),
 )
 

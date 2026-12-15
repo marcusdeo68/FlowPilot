@@ -122,6 +122,10 @@ secrets or personal details here.
   suggestions**. Confirm the request appears in the Anthropic Console usage
   and the cost is within the spend limit. With the feature off, the panel is
   not shown.
+- [ ] **AI suggestions from an email (only if AI and Gmail are enabled):** import a
+  test email that says "Can you send me the room list by Friday? I'll book the
+  catering." Open it and choose **Suggest tasks with AI**. Expect one suggestion about
+  the room list and none about the catering, which is the sender's task.
 
 ## 4. Inviting friends
 
@@ -191,12 +195,15 @@ secrets or personal details here.
 > "Suggest tasks from text". Nothing is sent unless you turn it on and then
 > choose **Suggest tasks** for that text. Each time, the text you pasted (up to
 > 2,000 characters) and your local date go to Anthropic, the AI provider, which
-> returns suggested tasks. No name, email, or account ID is sent. Anthropic's
+> returns suggested tasks. No FlowPilot name or account ID is sent. If you import Gmail
+> emails, you can also choose **Suggest tasks with AI** on one of them; that email's
+> sender, date, subject and text are then sent the same way. Anthropic's
 > current terms say it does not train on this data and deletes API inputs and
 > outputs within 30 days, longer only if flagged for misuse or required by law.
 > Suggestions appear in your inbox and become tasks only if you accept them;
 > the pasted text is saved with each suggestion, like a source you add; you can
-> delete it in **Private inbox** while no task uses it. For
+> delete it in **Private inbox** while no task uses it. Suggestions from an email are
+> deleted with the email. For
 > each request FlowPilot keeps usage details (time, model, token counts, cost,
 > result), never the text, for 90 days, or until your account is removed;
 > they are in your download. Turn it off with **Turn off AI suggestions**.

@@ -35,6 +35,7 @@ from flowpilot_api.work_service import (
 ROW_LIMIT = 1000
 WORK_LIMIT = 5 * ROW_LIMIT  # Calendar imports add many events (0117).
 EVIDENCE_LIMIT = 2000
+SUGGESTION_LIMIT = 6 * ROW_LIMIT  # An email can have up to six (0114).
 HISTORY_LIMIT = 5 * WORK_LIMIT
 CHECKLIST_LIMIT = 50 * ROW_LIMIT
 _WORK = TypeAdapter(StoredWork)
@@ -193,15 +194,29 @@ class MyDataService:
             )
         sources = _bounded(
             connection,
-            """SELECT s.id, s.reference, s.summary, s.excerpt, s.created_at,
-                p.title AS suggestion_title, p.state AS suggestion_state,
-                p.work_id AS suggestion_work_id
-            FROM source_items s LEFT JOIN task_proposals p
-                ON p.workspace_id=s.workspace_id AND p.source_id=s.id
-            WHERE s.workspace_id=:ws AND s.owner_id=:user ORDER BY s.created_at, s.id""",
+            """SELECT id, reference, summary, excerpt, created_at FROM source_items
+            WHERE workspace_id=:ws AND owner_id=:user ORDER BY created_at, id""",
             params,
             ROW_LIMIT,
         )
+        suggestion_rows = _bounded(
+            connection,
+            """SELECT source_id, title, due_date, state, work_id FROM task_proposals
+            WHERE workspace_id=:ws AND owner_id=:user ORDER BY source_id, candidate""",
+            params,
+            SUGGESTION_LIMIT,
+        )
+        suggestions: dict[UUID, list[dict]] = {}
+        for item in suggestion_rows:
+            suggestions.setdefault(item.pop("source_id"), []).append(item)
+        for item in sources:
+            # The single fields predate emails with several suggestions (0114).
+            found = suggestions.get(item["id"], [])
+            first = found[0] if found else {}
+            item["suggestion_title"] = first.get("title")
+            item["suggestion_state"] = first.get("state")
+            item["suggestion_work_id"] = first.get("work_id")
+            item["suggestions"] = found
         notes = _bounded(
             connection,
             """SELECT id, body, archived, version, created_at, updated_at FROM notes

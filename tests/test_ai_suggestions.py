@@ -120,7 +120,7 @@ def scalar(engine, sql, **params):
 
 def consent(client, sign, subject="member"):
     response = client.put(
-        "/api/v2/ai/consent", json={"disclosure_version": 1}, headers=auth(sign, subject)
+        "/api/v2/ai/consent", json={"disclosure_version": 2}, headers=auth(sign, subject)
     )
     assert response.status_code == 204, response.text
 
@@ -180,7 +180,7 @@ def test_suggestions_reach_the_inbox_and_become_tasks_only_on_acceptance(ai_clie
     assert settings.json() == {
         "available": True,
         "consented": False,
-        "disclosure_version": 1,
+        "disclosure_version": 2,
         "daily_limit": 20,
         "used_today": 0,
         "provider": "Anthropic",
@@ -276,7 +276,7 @@ def test_abstention_and_nothing_kept(ai_client):
 def test_consent_is_required_current_and_withdrawable(ai_client):
     client, workspace, _, _, sign, model, _ = ai_client
     assert suggest(client, workspace, sign).status_code == 409
-    stale = client.put("/api/v2/ai/consent", json={"disclosure_version": 2}, headers=auth(sign))
+    stale = client.put("/api/v2/ai/consent", json={"disclosure_version": 1}, headers=auth(sign))
     assert stale.status_code == 409
     for bad in ({"disclosure_version": "1"}, {"disclosure_version": 0}, {"v": 1}):
         assert client.put("/api/v2/ai/consent", json=bad, headers=auth(sign)).status_code == 422
@@ -318,7 +318,7 @@ def test_feature_off_by_default_builds_no_client(setup, token_tools, monkeypatch
         assert client.get("/api/v2/ai/settings", headers=auth(sign)).json() == {"available": False}
         assert (
             client.put(
-                "/api/v2/ai/consent", json={"disclosure_version": 1}, headers=auth(sign)
+                "/api/v2/ai/consent", json={"disclosure_version": 2}, headers=auth(sign)
             ).status_code
             == 404
         )
@@ -356,7 +356,7 @@ def test_observers_read_only_sessions_and_outsiders_are_refused(ai_client):
     assert (
         client.put(
             "/api/v2/ai/consent",
-            json={"disclosure_version": 1},
+            json={"disclosure_version": 2},
             headers=auth(sign, overrides={"scope": "flowpilot:read"}),
         ).status_code
         == 403
@@ -600,7 +600,7 @@ def test_export_has_consent_and_usage_without_text(ai_client):
     document = json.loads(
         client.get(f"/api/v2/workspaces/{workspace}/export", headers=auth(sign)).content
     )
-    assert document["ai"]["consent"]["disclosure_version"] == 1
+    assert document["ai"]["consent"]["disclosure_version"] == 2
     [row] = document["ai"]["usage"]
     assert row["outcome"] == "proposed" and set(row) == {
         "request_id",
