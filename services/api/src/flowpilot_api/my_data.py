@@ -18,9 +18,10 @@ from flowpilot_api.access import EvidenceVisibility, visible_evidence
 from flowpilot_api.ai_suggestions import export_rows
 from flowpilot_api.erasure import preview_member
 from flowpilot_api.feedback import STORED_PER_USER
-from flowpilot_api.gmail_connections import export_rows as gmail_export_rows
+from flowpilot_api.gmail_connections import GMAIL
 from flowpilot_api.gmail_import import export_imported
 from flowpilot_api.member_context import resolve_member
+from flowpilot_api.provider_connections import export_rows as export_connections
 from flowpilot_api.work_service import (
     VISIBLE_EVIDENCE_SQL,
     VISIBLE_HISTORY_SQL,
@@ -216,7 +217,7 @@ class MyDataService:
         # AI consent and usage metadata also belong to the account; never any text.
         ai = export_rows(connection, member.user_id, ROW_LIMIT)
         # The Gmail connection belongs to the account too; never its token.
-        gmail = gmail_export_rows(connection, member.user_id, ROW_LIMIT)
+        gmail = export_connections(connection, member.user_id, GMAIL.name, ROW_LIMIT)
         gmail["imported_messages"] = export_imported(connection, member.user_id, ROW_LIMIT)
         return {
             "format_version": 1,

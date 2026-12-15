@@ -26,6 +26,7 @@ from flowpilot_api.google_client import (
     GoogleTooLarge,
     GoogleUnavailable,
 )
+from flowpilot_api.provider_connections import ImportTooSoon
 from flowpilot_api.work_service import ManualSource, Principal, WorkService
 from flowpilot_api.workspace_api import create_workspace_app
 from flowpilot_api.write_limits import WriteLimiter, WriteRateLimited
@@ -324,7 +325,7 @@ def test_one_import_a_minute_and_parallel_clicks_run_once(env, connected):
         gate.wait()
         try:
             return service.import_labelled(Principal(env.issuer, "member"), env.workspace).imported
-        except gmail_import.GmailImportTooSoon:
+        except ImportTooSoon:
             return None
 
     with ThreadPoolExecutor(2) as pool:

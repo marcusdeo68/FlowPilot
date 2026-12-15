@@ -6,6 +6,9 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0116](implementation/0116-shared-connections.md) moves Gmail's connection rules into
+  code every provider can share (decision 0057, migration 0028). Behaviour is
+  unchanged. It prepares Google Calendar (0117) and Slack (0118).
 - [0113](implementation/0113-gmail-import.md) imports emails labelled
   **FlowPilot** into the Private inbox when the person clicks **Import labelled
   emails**: up to 20 per click as private plain-text sources, never the same email

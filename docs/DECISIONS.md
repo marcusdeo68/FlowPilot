@@ -1,5 +1,20 @@
 # Architecture decisions
 
+## 0057 - Providers share one connection service; each Google service has its own project
+
+**Decision:** Keep the OAuth connection rules in one `ConnectionService`, with each
+provider supplying fixed facts and two methods. Connect Google Calendar through a
+separate Google Cloud project from Gmail.
+
+**Why:** A second and third copy of security-critical code would drift apart. Google
+revokes access per project: revoking one token removes every scope the person gave
+that project, for all its clients. With one project, disconnecting Calendar would also
+break Gmail, or FlowPilot would have to keep access it said it removed.
+
+**Trade-off:** The operator keeps two consent screens and two test-user lists, and a
+person sees two separate consents. A public launch may need one verified project, and
+people would then have to reconnect.
+
 ## 0056 - Unused imported emails are deleted after 90 days, without a schedule
 
 **Decision:** Delete a source imported from Gmail 90 days after its import unless

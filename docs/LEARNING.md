@@ -777,3 +777,11 @@ deleted, without changing the erasure triggers. Finally, find the step that
 re-checks the connection before storing, and describe what could be saved, and
 for whom, if a person disconnected while Gmail was still answering and that check
 were missing.
+
+## One column that keeps two providers apart
+
+Read [0116](implementation/0116-shared-connections.md). In `provider_connections.py`,
+remove `AND provider=:provider` from the update in `start` and predict which test
+fails. Put it back, then do the same for the update in `consume`, and explain why
+most connection tests still pass. Finally, find what stops a Calendar token from being
+opened as a Gmail token even if a row's `provider` were changed by hand.

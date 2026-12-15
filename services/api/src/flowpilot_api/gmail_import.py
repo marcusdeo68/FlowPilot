@@ -17,24 +17,21 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from flowpilot_api.gmail_connections import (
-    PROVIDER,
-    GmailConnectionService,
-    GmailStorageUnavailable,
-    GmailUnavailable,
-)
+from flowpilot_api.gmail_connections import GmailConnectionService
 from flowpilot_api.gmail_text import reduce_message, to_source
 from flowpilot_api.google_client import (
-    GMAIL_READONLY,
     GoogleClient,
-    GoogleGrantExpired,
     GoogleRateLimited,
     GoogleRejected,
     GoogleTooLarge,
     GoogleUnavailable,
 )
 from flowpilot_api.member_context import resolve_member
-from flowpilot_api.token_crypto import Sealed, TokenUnreadable, token_aad
+from flowpilot_api.provider_connections import (
+    Claim,
+    ConnectionStorageUnavailable,
+    ProviderUnavailable,
+)
 from flowpilot_api.work_service import (
     Principal,
     SourceInUse,
@@ -52,22 +49,6 @@ BUDGET_SECONDS = 20.0
 Stopped = Literal["busy", "unavailable", "deadline"]
 
 
-class GmailNotConnected(Exception):
-    pass
-
-
-class GmailExpired(Exception):
-    pass
-
-
-class GmailImportTooSoon(Exception):
-    pass
-
-
-class GmailChangedDuringImport(Exception):
-    """The connection was removed or replaced while Gmail was being read."""
-
-
 @dataclass(frozen=True)
 class ImportResult:
     imported: int
@@ -75,15 +56,6 @@ class ImportResult:
     more: bool
     label_found: bool
     stopped: Stopped | None
-
-
-@dataclass(frozen=True)
-class _Claim:
-    id: UUID
-    user_id: UUID
-    version: int
-    account_email: str
-    sealed: Sealed
 
 
 class GmailImportService:
@@ -108,61 +80,6 @@ class GmailImportService:
             write=True,
         )
 
-    def _claim(self, principal: Principal, workspace_id: UUID) -> _Claim:
-        """Take the one import a minute this account may start."""
-        with self.engine.begin() as c:
-            member = self._member(c, principal, workspace_id)
-            row = (
-                c.execute(
-                    text("""UPDATE provider_connections SET last_import_at=clock_timestamp()
-                    WHERE user_id=:user AND provider='gmail' AND status='active'
-                    AND (last_import_at IS NULL
-                         OR last_import_at < clock_timestamp() - interval '60 seconds')
-                    RETURNING id, version, account_email, key_id, token_nonce,
-                        token_ciphertext"""),
-                    {"user": member.user_id},
-                )
-                .mappings()
-                .first()
-            )
-            if row is None:
-                status = c.execute(
-                    text("""SELECT status FROM provider_connections
-                    WHERE user_id=:user AND provider='gmail'"""),
-                    {"user": member.user_id},
-                ).scalar_one_or_none()
-                if status is None:
-                    raise GmailNotConnected
-                raise GmailExpired if status == "expired" else GmailImportTooSoon
-            return _Claim(
-                row["id"],
-                member.user_id,
-                row["version"],
-                row["account_email"],
-                Sealed(row["key_id"], row["token_nonce"], row["token_ciphertext"]),
-            )
-
-    def _access_token(self, claim: _Claim) -> tuple[GoogleClient, str]:
-        keys, client = self.connections._require()
-        try:
-            token = keys.unseal(claim.sealed, token_aad(claim.id, claim.user_id, PROVIDER))
-        except TokenUnreadable as exc:
-            raise GmailUnavailable from exc
-        try:
-            grant = client.refresh(token)
-        except GoogleGrantExpired as exc:
-            # Only this answer proves the grant is gone; an outage never expires it.
-            if self.connections.mark_expired(claim.id, claim.user_id, claim.version):
-                raise GmailExpired from exc
-            raise GmailChangedDuringImport from exc  # Reconnected or removed meanwhile.
-        # A refresh may leave the scope out when it is unchanged (RFC 6749, 5.1).
-        if grant.token_type.lower() != "bearer" or grant.scopes not in (
-            frozenset(),
-            frozenset({GMAIL_READONLY}),
-        ):
-            raise GmailUnavailable
-        return client, grant.access_token
-
     def _new_ids(
         self, client: GoogleClient, token: str, label: str, user_id: UUID, deadline: float
     ) -> tuple[list[str], bool]:
@@ -186,11 +103,11 @@ class GmailImportService:
         more = len(found) > IMPORT_LIMIT or page_token is not None
         return list(found)[:IMPORT_LIMIT], more
 
-    def _read(self, claim: _Claim) -> tuple[list[dict[str, str]], ImportResult]:
+    def _read(self, claim: Claim) -> tuple[list[dict[str, str]], ImportResult]:
         """Read and reduce up to 20 new labelled emails. No transaction is open."""
         deadline = self.clock() + BUDGET_SECONDS
         try:
-            client, token = self._access_token(claim)
+            client, token = self.connections.access_token(claim)
             label = next(
                 (x.id for x in client.labels(token) if x.type == "user" and x.name == IMPORT_LABEL),
                 None,
@@ -199,7 +116,7 @@ class GmailImportService:
                 return [], ImportResult(0, 0, False, False, None)
             ids, more = self._new_ids(client, token, label, claim.user_id, deadline)
         except (GoogleUnavailable, GoogleRejected) as exc:
-            raise GmailUnavailable from exc
+            raise ProviderUnavailable from exc
         emails: list[dict[str, str]] = []
         skipped, stopped = 0, None
         for message_id in ids:
@@ -229,17 +146,11 @@ class GmailImportService:
         return emails, ImportResult(0, skipped, more or stopped is not None, True, stopped)
 
     def _store(
-        self, principal: Principal, workspace_id: UUID, claim: _Claim, emails: list[dict[str, str]]
+        self, principal: Principal, workspace_id: UUID, claim: Claim, emails: list[dict[str, str]]
     ) -> int:
         stored = 0
         with self.engine.begin() as c:
-            current = c.execute(
-                text("""SELECT 1 FROM provider_connections WHERE id=:id AND status='active'
-                AND account_email=:email FOR KEY SHARE"""),
-                {"id": claim.id, "email": claim.account_email},
-            ).first()
-            if current is None:
-                raise GmailChangedDuringImport
+            self.connections.require_unchanged(c, claim)
             member = self._member(c, principal, workspace_id)
             # Oldest first, so the newest email ends up at the top of the inbox.
             for email in reversed(emails):
@@ -282,13 +193,15 @@ class GmailImportService:
         return stored
 
     def import_labelled(self, principal: Principal, workspace_id: UUID) -> ImportResult:
-        self.connections._require()
+        self.connections.require()
         try:
-            claim = self._claim(principal, workspace_id)
+            with self.engine.begin() as c:
+                member = self._member(c, principal, workspace_id)
+                claim = self.connections.claim_import(c, member.user_id)
             emails, result = self._read(claim)
             stored = self._store(principal, workspace_id, claim, emails) if emails else 0
         except SQLAlchemyError as exc:
-            raise GmailStorageUnavailable from exc
+            raise ConnectionStorageUnavailable from exc
         try:
             purge_imported_sources(self.engine, user_id=claim.user_id, batch=10, batches=1)
             purge_tombstones(self.engine, user_id=claim.user_id)

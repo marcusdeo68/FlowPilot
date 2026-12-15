@@ -34,7 +34,6 @@ from flowpilot_api.feedback import FeedbackService
 from flowpilot_api.feedback_routes import feedback_routes
 from flowpilot_api.gmail_connections import GmailConnectionService
 from flowpilot_api.gmail_import import GmailImportService
-from flowpilot_api.gmail_routes import gmail_routes
 from flowpilot_api.identity import (
     AccessIdentity,
     AccessTokenVerifier,
@@ -75,6 +74,7 @@ from flowpilot_api.notes import NoteNotFound, NotesService
 from flowpilot_api.notes_routes import notes_routes
 from flowpilot_api.proposal_routes import proposal_routes
 from flowpilot_api.proposals import ProposalNotFound, ProposalService, ReviewConflict
+from flowpilot_api.provider_routes import provider_routes
 from flowpilot_api.repository import InvalidTransition, VersionConflict
 from flowpilot_api.request_limits import RequestBodyLimit
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
@@ -1089,9 +1089,9 @@ def create_workspace_app(
             app.include_router(flow.routes())
         # Connecting needs a signed-in browser tab, so the routes exist only with one.
         app.include_router(
-            gmail_routes(
+            provider_routes(
                 gmail_service,
-                GmailImportService(gmail_service, service),
+                GmailImportService(gmail_service, service).import_labelled,
                 browser,
                 read_identity,
                 write_identity,

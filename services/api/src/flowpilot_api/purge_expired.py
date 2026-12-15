@@ -15,8 +15,9 @@ import sys
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from flowpilot_api.gmail_connections import purge_gmail_all
+from flowpilot_api.gmail_connections import GMAIL
 from flowpilot_api.gmail_import import purge_gmail_imports_all
+from flowpilot_api.provider_connections import purge_connection_records
 from flowpilot_api.retention import purge_ai_usage_all, purge_all, purge_write_limits_all
 from flowpilot_api.storage import create_database_engine
 
@@ -34,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         totals = purge_all(engine)
         ai_usage = purge_ai_usage_all(engine)
         write_limits = purge_write_limits_all(engine)
-        gmail = purge_gmail_all(engine)
+        pending, events = purge_connection_records(engine, GMAIL.name)
         imports = purge_gmail_imports_all(engine)
     except SQLAlchemyError:
         print(
@@ -52,10 +53,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Deleted {ai_usage} AI usage record(s).")
     if write_limits:
         print(f"Deleted {write_limits} write-limit record(s).")
-    if any(gmail.values()):
+    if pending or events:
         print(
-            f"Deleted {gmail['gmail_connect_transactions']} pending Gmail connection(s) and "
-            f"{gmail['provider_connection_events']} Gmail connection event(s)."
+            f"Deleted {pending} pending Gmail connection(s) and {events} Gmail connection event(s)."
         )
     if any(imports.values()):
         print(

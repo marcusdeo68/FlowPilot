@@ -6,7 +6,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool, QueuePool
 
-SCHEMA_REVISION = "0027_gmail_imports"
+SCHEMA_REVISION = "0028_provider_connect"
 
 
 def create_database_engine(url: str | None = None) -> Engine:
