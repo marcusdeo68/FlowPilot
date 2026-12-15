@@ -1,5 +1,38 @@
 # Architecture decisions
 
+## 0056 - Unused imported emails are deleted after 90 days, without a schedule
+
+**Decision:** Delete a source imported from Gmail 90 days after its import unless
+a task uses it as evidence, and delete the record that a deleted email was
+imported after 365 days. Run this after each import (for that person) and in the
+operator's `purge_expired` command.
+
+**Why:** Copies of other people's emails should not pile up because someone
+forgot them, but evidence a task relies on must not disappear. Railway App
+Sleeping leaves no process to run a timer, and the pilot pays for no scheduler.
+
+**Trade-off:** An inactive person's imports stay until the operator runs the
+command, so the notice before connecting says when removal happens instead of
+promising a date. After 365 days, an email that still has the label can be imported again.
+
+## 0055 - Gmail import is label-scoped, click-only, and remembers deletions
+
+**Decision:** Import only messages carrying the user label named exactly
+`FlowPilot`, at most 20 per click and once a minute, as private plain-text
+sources. A per-account ledger of message IDs prevents a second import, even after
+the source is deleted or in another workspace. Disconnecting keeps imported
+sources and the ledger.
+
+**Why:** The label is the person's explicit choice of each email. A click keeps
+reading Gmail visible and needs no worker or webhook. Without the ledger, a
+deleted email would return on the next click while it still has the label.
+Imported sources may already be task evidence, so deleting them on disconnect
+could only be partial.
+
+**Trade-off:** Deleting a source by mistake blocks that email from being imported
+for up to a year; the person can paste it as a manual source instead. The ledger
+keeps Gmail message IDs, which reveal nothing without access to the mailbox.
+
 ## 0054 - Seal provider refresh tokens with AES-256-GCM bound to their row; keys live in a deployment variable
 
 **Decision:** Store a provider refresh token only as AES-256-GCM ciphertext. The

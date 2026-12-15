@@ -766,3 +766,14 @@ the static page, the `Origin` check, the Strict session cookie, or the session
 digest stored at start, and what each one adds alone. Finally, change the
 page's `Referrer-Policy` to `no-referrer` and say what Chromium sends as
 `Origin` on the form post, and why `strict-origin` still keeps the code private.
+
+## What a tombstone remembers
+
+Read [0113](implementation/0113-gmail-import.md). Suppose the ledger row were
+deleted together with its source. Describe what the person would see after
+deleting an imported email and choosing **Import labelled emails** again. Then
+explain why `ON DELETE SET NULL` on the ledger handles every way a source can be
+deleted, without changing the erasure triggers. Finally, find the step that
+re-checks the connection before storing, and describe what could be saved, and
+for whom, if a person disconnected while Gmail was still answering and that check
+were missing.

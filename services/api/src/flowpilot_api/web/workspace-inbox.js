@@ -161,6 +161,9 @@ function createWorkspaceInbox({
     if (previewFields.reference.textContent.startsWith("ai-suggestion:")) {
       text += " Other suggestions from the same text keep their own copy.";
     }
+    if (previewFields.reference.textContent.startsWith("gmail:")) {
+      text += " The email stays in Gmail, and FlowPilot will not import it again.";
+    }
     prompt.textContent = text;
     group.setAttribute("aria-labelledby", prompt.id);
     const confirm = document.createElement("button");
@@ -533,6 +536,12 @@ function createWorkspaceInbox({
 
   return {
     clear,
+    // New emails arrived. Reloading closes the open source, so never drop a draft.
+    reload() {
+      const draft = hasChanges() || dueDate.validity.badInput;
+      if (saving || confirming || draft) feedback.textContent = "Refresh the inbox to see the new emails.";
+      else void loadInbox();
+    },
     show(workspaceId, csrf, canWrite, review) {
       context = { base: "workspaces/" + encodeURIComponent(workspaceId), csrf, canWrite };
       ai.show(context);

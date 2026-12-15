@@ -19,6 +19,7 @@ from flowpilot_api.ai_suggestions import export_rows
 from flowpilot_api.erasure import preview_member
 from flowpilot_api.feedback import STORED_PER_USER
 from flowpilot_api.gmail_connections import export_rows as gmail_export_rows
+from flowpilot_api.gmail_import import export_imported
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.work_service import (
     VISIBLE_EVIDENCE_SQL,
@@ -216,6 +217,7 @@ class MyDataService:
         ai = export_rows(connection, member.user_id, ROW_LIMIT)
         # The Gmail connection belongs to the account too; never its token.
         gmail = gmail_export_rows(connection, member.user_id, ROW_LIMIT)
+        gmail["imported_messages"] = export_imported(connection, member.user_id, ROW_LIMIT)
         return {
             "format_version": 1,
             "exported_at": datetime.now(UTC).isoformat(),

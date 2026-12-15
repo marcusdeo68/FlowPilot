@@ -181,6 +181,12 @@ whose day window started more than 2 days ago and, if it deleted any, prints
 "Deleted N write-limit record(s)." Nothing else removes those counters
 ([0077](implementation/0077-write-rate-limits.md)).
 
+If Gmail import is on, run this command at least once a month. It deletes
+imported emails that are older than 90 days and that no task uses, and prints
+"Deleted N imported Gmail source(s) and M Gmail import record(s)." Otherwise
+that happens only when the person next imports
+([0113](implementation/0113-gmail-import.md)).
+
 ### Read feedback
 
 FlowPilot sends no email or alert for new feedback, so check it regularly.
@@ -232,8 +238,9 @@ To delete a person's account data:
    ```
    python -m flowpilot_api.delete_gmail_data --subject 'auth0|<user id from Auth0>'
    ```
-   Expect `Deleted N Gmail connection(s), M pending connection(s) and K
-   connection event(s).`
+   Expect `Deleted N Gmail connection(s), M pending connection(s), K connection
+   event(s) and I imported-email record(s).` Emails already imported are sources
+   in their workspaces, which step 1 deletes.
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

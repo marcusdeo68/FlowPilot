@@ -33,6 +33,7 @@ from flowpilot_api.checklists import ChecklistFull, ChecklistService, ChecklistS
 from flowpilot_api.feedback import FeedbackService
 from flowpilot_api.feedback_routes import feedback_routes
 from flowpilot_api.gmail_connections import GmailConnectionService
+from flowpilot_api.gmail_import import GmailImportService
 from flowpilot_api.gmail_routes import gmail_routes
 from flowpilot_api.identity import (
     AccessIdentity,
@@ -1090,6 +1091,7 @@ def create_workspace_app(
         app.include_router(
             gmail_routes(
                 gmail_service,
+                GmailImportService(gmail_service, service),
                 browser,
                 read_identity,
                 write_identity,

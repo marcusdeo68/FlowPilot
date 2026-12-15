@@ -1,4 +1,4 @@
-"""Operator command: delete one identity's Gmail connection, pending starts and events.
+"""Operator command: delete one identity's Gmail connection and import records.
 
 Run inside the deployment when removing an account, for example:
     python -m flowpilot_api.delete_gmail_data --subject 'auth0|123'
@@ -57,7 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         engine.dispose()
     print(
         f"Deleted {deleted.connections} Gmail connection(s), {deleted.pending} pending"
-        f" connection(s) and {deleted.events} connection event(s)."
+        f" connection(s), {deleted.events} connection event(s) and {deleted.imported}"
+        " imported-email record(s)."
     )
     if deleted.connections and settings.enabled:
         print(

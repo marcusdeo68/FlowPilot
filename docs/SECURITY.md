@@ -399,11 +399,14 @@ removed by Sign out and Reset session. It grants no access.
 
 ### Google Gmail API (read-only connection, 0111)
 
+Importing labelled email (0113) adds the
+[rules below](#gmail-import-0113).
+
 - **API support.** OAuth 2.0 for web server apps with PKCE
   ([guide](https://developers.google.com/identity/protocols/oauth2/web-server)),
   the token and revoke endpoints at `oauth2.googleapis.com`, and the Gmail API
-  `users.getProfile` call. 0113 adds `users.messages.list` and `get` for
-  labelled messages. Calls use `httpx2` directly (no Google SDK), with no
+  `users.getProfile` call. 0113 adds `users.labels.list`, `users.messages.list`
+  and `users.messages.get`. Calls use `httpx2` directly (no Google SDK), with no
   redirects, no proxy settings from the environment, a 10-second timeout and
   response size caps.
 - **New dependencies.** `cryptography` 50.x (Apache-2.0 OR BSD-3-Clause) and
@@ -431,12 +434,39 @@ removed by Sign out and Reset session. It grants no access.
   without access logs; FlowPilot logs none of them, which a test checks).
 - **Revocation.** Disconnecting deletes the stored token, then revokes it at
   Google. If Google cannot be reached, FlowPilot says so and the person can
-  remove access in their Google Account.
+  remove access in their Google Account. Reconnecting never revokes. If a person
+  switches to a different Google account without disconnecting first, the old
+  account's grant stays at Google until they remove it there.
 - **Owner setup (not done yet).** A Google Cloud project with the Gmail API, an
   External app in Testing with the friends as test users, a Web client whose only
   redirect is `<origin>/api/v2/connections/gmail/callback`, and the Railway
   variables `FLOWPILOT_GMAIL=1`, `FLOWPILOT_GOOGLE_CLIENT_ID`,
   `FLOWPILOT_GOOGLE_CLIENT_SECRET` and `FLOWPILOT_TOKEN_KEYS`.
+
+#### Gmail import (0113)
+
+- **What is read.** Only on the person's click: the label list, the IDs of
+  messages with their `FlowPilot` label, and up to 20 of those messages. The
+  grant itself still covers the whole mailbox; the label rule is enforced by
+  FlowPilot's server, not by Google.
+- **Data stored.** For each email: its Gmail message ID, sender, subject, date and
+  text, at most 2,000 characters, as a source only that person can see. No
+  attachments, HTML, links behind text, or other recipients. The email was
+  written by someone else, so it is third-party personal data: unused imports are
+  deleted after 90 days (decision 0056), except those of someone who can no longer
+  write in the workspace.
+- **Sharing.** An imported email reaches other members only if the person links
+  it to a task and chooses to share its summary or excerpt, as with any source.
+- **Hostile content.** Email is untrusted. It is reduced to text, never rendered
+  as HTML, and shown with `textContent`. Control characters, NUL, lone surrogates and
+  direction overrides are removed. Response size, time, MIME depth, part count,
+  header count and HTML length are all capped.
+- **Prompt injection.** Import makes no model call. The text becomes model input
+  only in 0114, which must treat it as untrusted.
+- **Expired access.** Only Google's `invalid_grant` deletes the stored token and
+  marks the connection expired. Google's error text is never stored or returned.
+- **Races.** Nothing is stored if the person disconnected, switched account or
+  lost write access while Gmail was being read.
 
 ### Anthropic (model provider for AI task suggestions, 0068)
 

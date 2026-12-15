@@ -6,13 +6,19 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0113](implementation/0113-gmail-import.md) imports emails labelled
+  **FlowPilot** into the Private inbox when the person clicks **Import labelled
+  emails**: up to 20 per click as private plain-text sources, never the same email
+  twice (decision 0055, migration 0027), with expiry handling and 90-day retention
+  for unused imports (decision 0056). It is still behind `FLOWPILOT_GMAIL` and
+  tested only with a fake Google. Open verification gap: one check with a real
+  test Gmail account before it is offered (see the note's Limitations).
 - [0111](implementation/0111-gmail-connect.md) connects one Gmail account per
   person, read-only, behind `FLOWPILOT_GMAIL` (off by default). It covers
   connect through a confirmed, session-bound OAuth return; reconnect;
   disconnect with best-effort revocation; export; `delete_gmail_data`; and
   retention. Refresh tokens are sealed with AES-256-GCM bound to their row
-  (decisions 0053 and 0054, migration 0026). No email is read yet (0113). The
-  owner's Google Cloud setup is still needed before it can be turned on.
+  (decisions 0053 and 0054, migration 0026). The owner's Google Cloud setup is still needed before it can be turned on.
 - AI task suggestions ([0068](implementation/0068-ai-task-suggestions.md)) are
   **on in the Railway pilot** since 2026-12-14: Claude Haiku 5.5, priced at
   $0.10/$0.50 per million tokens, with a $2 monthly budget and 20 requests per

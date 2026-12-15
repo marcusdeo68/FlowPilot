@@ -354,7 +354,13 @@ const invitations = createWorkspaceInvitations({
   },
 });
 
-const gmail = createWorkspaceGmail({ request, expired });
+const gmail = createWorkspaceGmail({
+  request,
+  expired,
+  // Emails are imported into the open workspace, and only with write access to it.
+  target: () => (canWriteWork() && select.value ? select.value : undefined),
+  imported: () => inbox.reload(),
+});
 const pilotFeedback = createWorkspaceFeedback({
   request,
   expired,
@@ -526,6 +532,7 @@ function syncWorkspaceNavigation() {
 }
 
 function loadSelectedWorkspaceView(review) {
+  gmail.select();
   reminders.select(session ? select.value || undefined : undefined, session);
   inbox.clear();
   notes.clear();

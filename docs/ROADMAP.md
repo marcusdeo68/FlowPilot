@@ -137,8 +137,8 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 
 Gmail is the first provider, read-only and limited to email the person labels
 **FlowPilot**: connect and disconnect ([0111](implementation/0111-gmail-connect.md)),
-then import (0113), AI suggestions from imported email (0114), and retention and
-key rotation (0115). The official Gmail API classifies full message-read scopes as restricted; storage/transmission of restricted data can bring security assessment requirements. This needs early planning before product architecture depends on broad inbox access ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes), [Google Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
+then import with retention ([0113](implementation/0113-gmail-import.md)), AI
+suggestions from imported email (0114), and key rotation (0115). The official Gmail API classifies full message-read scopes as restricted; storage/transmission of restricted data can bring security assessment requirements. This needs early planning before product architecture depends on broad inbox access ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes), [Google Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
 
 ## Stage 5 — Human-approved actions
 

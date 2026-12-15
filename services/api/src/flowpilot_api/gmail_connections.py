@@ -1,4 +1,4 @@
-"""Connect and disconnect one person's Gmail account, read-only (0111).
+"""Connect and disconnect one person's Gmail account, read-only (0111, 0113).
 
 Off unless ``FLOWPILOT_GMAIL=1``. A connection belongs to the signed-in account, never
 to a workspace, and no other member can see or use it. Starting a connection stores
@@ -40,11 +40,14 @@ PENDING_COOKIE = "flowpilot_gmail"
 PENDING_SECONDS = 600
 PROVIDER = "gmail"
 # Shown next to Connect; a start must name the version the person saw.
-DISCLOSURE_VERSION = 1
+DISCLOSURE_VERSION = 2
 DISCLOSURE = (
     "Connecting lets FlowPilot read your Gmail. Google grants read access to the whole"
     " mailbox; FlowPilot only imports emails you give the label FlowPilot, and never"
-    " changes, sends or deletes anything in Gmail. You can disconnect at any time."
+    " changes, sends or deletes anything in Gmail. Importing copies those emails into"
+    " your Private inbox, shortened to 2,000 characters. An imported email that no"
+    " task uses is removed from FlowPilot after 90 days, when you next import or when"
+    " the operator runs the cleanup. You can disconnect at any time."
 )
 _CLIENT_ID = re.compile(r"[0-9A-Za-z._-]{1,250}\.apps\.googleusercontent\.com")
 _SECRET = re.compile(r"[\x21-\x7e]{8,200}")
@@ -355,6 +358,19 @@ class GmailConnectionService:
             {"id": uuid4(), "user": user_id, "connection": connection_id, "operation": operation},
         )
 
+    def mark_expired(self, connection_id: UUID, user_id: UUID, version: int) -> bool:
+        """Drop a token Google no longer accepts, unless the person reconnected since."""
+        with self.engine.begin() as c:
+            changed = c.execute(
+                text("""UPDATE provider_connections SET status='expired', key_id=NULL,
+                token_nonce=NULL, token_ciphertext=NULL, version=version+1
+                WHERE id=:id AND version=:version AND status='active'"""),
+                {"id": connection_id, "version": version},
+            ).rowcount
+            if changed:
+                self._event(c, user_id, connection_id, "expired")
+        return bool(changed)
+
     def disconnect(self, principal: Principal) -> dict[str, bool]:
         """Delete the stored token, then ask Google to revoke the grant (best effort)."""
         keys, client = self._require()
@@ -422,6 +438,7 @@ class DeletedGmailData:
     connections: int
     pending: int
     events: int
+    imported: int
     revoked: bool
 
 
@@ -433,7 +450,8 @@ def delete_for_subject(
     keys: TokenKeys | None = None,
     client: GoogleClient | None = None,
 ) -> DeletedGmailData:
-    """Operator deletion of one identity's connection, pending starts and events.
+    """Operator deletion of one identity's connection, pending starts, events and
+    imported-email records. Imported sources go with their workspaces, not here.
 
     Rows are deleted in one transaction first; revoking at Google afterwards is best
     effort and needs the token keys and a Google client.
@@ -460,6 +478,11 @@ def delete_for_subject(
             WHERE e.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject"""),
             identity,
         ).rowcount
+        imported = c.execute(
+            text("""DELETE FROM gmail_imported_messages g USING users u
+            WHERE g.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject"""),
+            identity,
+        ).rowcount
     revoked = False
     if keys is not None and client is not None:
         for row in rows:
@@ -473,7 +496,7 @@ def delete_for_subject(
             except TokenUnreadable:
                 continue
             revoked = client.revoke(token) or revoked
-    return DeletedGmailData(len(rows), pending, events, revoked)
+    return DeletedGmailData(len(rows), pending, events, imported, revoked)
 
 
 _OLD_CONNECT = """SELECT id FROM gmail_connect_transactions

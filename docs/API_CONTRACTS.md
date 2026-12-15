@@ -274,6 +274,25 @@ suggestions are private sources with pending proposals in the caller's inbox.
 | 502 | The model's reply was unusable (truncated, refused, not exactly one tool call, schema failure) or the provider refused the request; nothing saved |
 | 503 | With `Retry-After`: the monthly budget is used up, until the next UTC month. Without: provider timeout, rate limit, overload, server error or configuration error, or the reservation lock waited over 5 seconds |
 
+### Gmail connection and import (increments 0111 and 0113)
+
+Off unless `FLOWPILOT_GMAIL=1`; every route is then 404. A connection belongs to
+the account. All routes except the read need a browser session; a bearer token
+alone gets 401.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/v2/connections/gmail` | Read scope. A cookie request needs `X-CSRF-Token` (401 otherwise). `{available, connected, disclosure, disclosure_version}` plus, when connected, `{account_email, status, connected_at, last_import_at}`. `status` is `active` or `expired`; `last_import_at` is the last attempt |
+| `POST …/start` | Write scope, Origin and CSRF. Body `{disclosure_version}` (strict integer). `{authorization_url}` and a short-lived cookie. A version other than the current one is 409 |
+| `GET …/callback`, `POST …/complete` | The browser's return from Google: HTML pages, then a redirect to the workspace |
+| `POST …/import` | Write scope, Origin and CSRF, owner or member of the workspace. Body `{workspace_id}`. 200 `{imported, skipped, more, label_found, stopped}`; `stopped` is null, `busy`, `unavailable` or `deadline`, and what was read before stopping is stored |
+| `POST …/disconnect` | Write scope, Origin and CSRF. `{disconnected, revoked}`; imported sources stay |
+
+Import answers 409 with a fixed `detail` when Gmail is not connected, its access
+expired, the last attempt was less than 60 seconds ago, or the connection changed
+during the import; 403 without write access to the workspace; and 503 when Gmail
+or the database was unavailable before anything was stored.
+
 ## Optional browser session contract (increment 0012)
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET

@@ -6,6 +6,8 @@ Prints only counts. Sign-in starts also purge a small batch automatically, and
 AI suggestion requests purge AI usage records older than 90 days. Write-limit
 counters are deleted 2 days after their day window started. Pending Gmail
 connections are deleted after a day and Gmail connection events after 365 days.
+Imported emails that no task uses are deleted after 90 days, and the record that
+a deleted email was imported after 365 days.
 The AI, write-limit and Gmail lines are printed only when some were deleted.
 """
 
@@ -14,6 +16,7 @@ import sys
 from sqlalchemy.exc import SQLAlchemyError
 
 from flowpilot_api.gmail_connections import purge_gmail_all
+from flowpilot_api.gmail_import import purge_gmail_imports_all
 from flowpilot_api.retention import purge_ai_usage_all, purge_all, purge_write_limits_all
 from flowpilot_api.storage import create_database_engine
 
@@ -32,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         ai_usage = purge_ai_usage_all(engine)
         write_limits = purge_write_limits_all(engine)
         gmail = purge_gmail_all(engine)
+        imports = purge_gmail_imports_all(engine)
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -52,6 +56,11 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"Deleted {gmail['gmail_connect_transactions']} pending Gmail connection(s) and "
             f"{gmail['provider_connection_events']} Gmail connection event(s)."
+        )
+    if any(imports.values()):
+        print(
+            f"Deleted {imports['sources']} imported Gmail source(s) and "
+            f"{imports['records']} Gmail import record(s)."
         )
     return 0
 
