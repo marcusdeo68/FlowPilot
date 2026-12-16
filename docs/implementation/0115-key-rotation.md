@@ -21,7 +21,8 @@ opens with the first one:
 
 ```
 Re-sealed 3 token(s) with key k2; 2 already used it.
-Every stored token opens with key k2. You can remove: k1.
+Every stored token opens with key k2.
+You can remove: k1.
 ```
 
 It exits with 1 if a token can't be opened, a row stays locked, or an older key was

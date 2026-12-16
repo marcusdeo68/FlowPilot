@@ -78,6 +78,11 @@ over, and neither loses data.
 
 ## Limitations
 
+- **Rolling back.** The release before this one expects at most one suggestion per
+  source. Once an email has several, that release fails when someone asks for a
+  suggestion on it or deletes it. This can also happen for a moment while both
+  containers run during the deployment. No email has suggestions until Gmail is on, so
+  deploy this release first and don't roll back past it afterwards.
 - The email prompt has not been run against the real model. The recorded replies check
   FlowPilot's code, not the model's judgement. A live run costs money and needs the
   owner's approval.
