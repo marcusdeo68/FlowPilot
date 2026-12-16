@@ -109,7 +109,7 @@ def _unique_object(pairs):
     return result
 
 
-def _json(raw: bytes, limit: int) -> dict[str, Any]:
+def json_object(raw: bytes, limit: int) -> dict[str, Any]:
     if len(raw) > limit:
         raise ValueError("Response too large")
     value = json.loads(raw, object_pairs_hook=_unique_object)
@@ -129,7 +129,7 @@ def bounded_text(value: Any, limit: int) -> str:
 
 
 def parse_grant(raw: bytes) -> TokenGrant:
-    payload = _json(raw, MAX_TOKEN_RESPONSE)
+    payload = json_object(raw, MAX_TOKEN_RESPONSE)
     scope = payload.get("scope", "")
     if not isinstance(scope, str) or len(scope) > 4096:
         raise ValueError("Invalid scope")
@@ -252,7 +252,10 @@ class HttpGoogleOAuth:
         if status >= 500 or status == 429:
             raise GoogleUnavailable(f"status_{status}")
         try:
-            if status == 400 and _json(body, MAX_TOKEN_RESPONSE).get("error") == "invalid_grant":
+            if (
+                status == 400
+                and json_object(body, MAX_TOKEN_RESPONSE).get("error") == "invalid_grant"
+            ):
                 raise GoogleGrantExpired("invalid_grant")
             if status == 200:
                 return parse_grant(body)
@@ -280,7 +283,7 @@ class HttpGoogleOAuth:
         if status != 200:
             raise GoogleRejected(f"status_{status}")
         try:
-            return _json(body, limit)
+            return json_object(body, limit)
         except INVALID_JSON:
             raise GoogleRejected("invalid_response") from None
 
@@ -298,7 +301,7 @@ class HttpGoogleClient(HttpGoogleOAuth):
         if status != 200:
             raise GoogleRejected(f"status_{status}")
         try:
-            address = _json(body, MAX_PROFILE_RESPONSE).get("emailAddress")
+            address = json_object(body, MAX_PROFILE_RESPONSE).get("emailAddress")
             return bounded_text(address, 320)
         except INVALID_JSON:
             raise GoogleRejected("invalid_response") from None
