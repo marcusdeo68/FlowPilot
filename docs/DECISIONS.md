@@ -1,5 +1,31 @@
 # Architecture decisions
 
+## 0062 - Ending Slack access deletes what was imported
+
+**Decision:** When a person disconnects Slack, or removes the app there, delete their
+imported Slack messages. Where a task uses one as evidence, replace its text with
+"(removed)". `purge_expired` asks Slack about every connection to notice removals.
+
+**Why:** Slack's developer policy requires deleting an app's data within 14 business days
+of its removal. Google has no such rule, so Gmail and Calendar imports stay.
+
+**Trade-off:** A shared excerpt can disappear for other members, and the operator must run
+`purge_expired` at least every two weeks while Slack is on. Tasks made from a message
+stay, because they are the person's own work.
+
+## 0061 - People choose Slack messages with a reaction
+
+**Decision:** Import only messages the person marked 📥, on a click, with the single user
+scope `reactions:read`, from one workspace named in the settings.
+
+**Why:** Reading channels needs the history of every channel, most of it written by other
+people. A reaction is a deliberate choice of one message, works in direct messages, and
+needs no public endpoint for Slack's events, which a sleeping app would miss.
+
+**Trade-off:** Other people can see the reaction, and nothing arrives until the person
+clicks. The scope still lets FlowPilot see every message the person reacted to; only its
+own code limits it to the marked ones.
+
 ## 0060 - AI suggestions from an email belong to the email's own source
 
 **Decision:** The person asks for suggestions on one imported email at a time. Up to

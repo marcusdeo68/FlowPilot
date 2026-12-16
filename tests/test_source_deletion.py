@@ -281,11 +281,12 @@ def test_source_foreign_keys_are_all_handled(pg):
             )
 
     # A new reference to these tables must be handled by delete_source. The Gmail
-    # import ledger handles itself: ON DELETE SET NULL leaves a tombstone (0113).
+    # and Slack ledgers handle themselves: ON DELETE SET NULL leaves a tombstone (0113).
     assert referencing("source_items") == {
         "audit_events",
         "evidence_links",
         "gmail_imported_messages",
+        "slack_imported_messages",
         "task_proposals",
     }
     assert referencing("task_proposals") == {"proposal_events"}

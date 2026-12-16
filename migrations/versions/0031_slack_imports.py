@@ -65,8 +65,10 @@ def downgrade():
     op.execute("""
         DO $$ BEGIN
             IF EXISTS (SELECT 1 FROM slack_imported_messages)
-                OR EXISTS (SELECT 1 FROM provider_connections WHERE provider = 'slack')
-                OR EXISTS (SELECT 1 FROM provider_connection_events WHERE provider = 'slack')
+                OR EXISTS (SELECT 1 FROM provider_connections
+                    WHERE provider NOT IN ('gmail', 'calendar'))
+                OR EXISTS (SELECT 1 FROM provider_connection_events
+                    WHERE provider NOT IN ('gmail', 'calendar'))
             THEN
                 RAISE EXCEPTION 'Cannot downgrade while Slack records exist'
                     USING ERRCODE = '23514';

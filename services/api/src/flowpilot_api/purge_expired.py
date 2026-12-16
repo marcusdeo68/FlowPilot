@@ -17,6 +17,7 @@ The AI, write-limit and provider lines are printed only when some were deleted.
 import os
 import sys
 
+from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from flowpilot_api.calendar_connections import CALENDAR
@@ -30,10 +31,14 @@ from flowpilot_api.slack_import import expire_removed, purge_slack_imports_all
 from flowpilot_api.storage import create_database_engine
 
 
-def _check_slack(engine) -> tuple[int, int]:
-    service = SlackConnectionService.from_environment(
-        engine, os.environ.get("FLOWPILOT_BROWSER_ORIGIN")
-    )
+def _check_slack(engine: Engine) -> tuple[int, int] | None:
+    """Connections ended and not checked, or None when the Slack settings are invalid."""
+    try:
+        service = SlackConnectionService.from_environment(
+            engine, os.environ.get("FLOWPILOT_BROWSER_ORIGIN")
+        )
+    except ValueError:
+        return None
     return expire_removed(service) if service.enabled else (0, 0)
 
 
@@ -56,10 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         calendar_records = purge_calendar_imports(engine)
         slack = purge_connection_records(engine, SLACK.name)
         slack_imports = purge_slack_imports_all(engine)
-        ended, unchecked = _check_slack(engine)
-    except ValueError:
-        print("Slack settings are invalid; its connections were not checked.", file=sys.stderr)
-        return 2
+        checked = _check_slack(engine)
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -96,6 +98,10 @@ def main(argv: list[str] | None = None) -> int:
             f" event(s), {slack_imports['sources']} imported Slack source(s) and"
             f" {slack_imports['records']} Slack import record(s)."
         )
+    if checked is None:
+        print("Slack settings are invalid; its connections were not checked.", file=sys.stderr)
+        return 2
+    ended, unchecked = checked
     if ended:
         print(f"Ended {ended} Slack connection(s) removed in Slack and deleted their messages.")
     if unchecked:

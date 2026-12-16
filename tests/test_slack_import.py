@@ -1,5 +1,6 @@
 """Connecting Slack and importing marked messages on PostgreSQL with a fake Slack (0118)."""
 
+import os
 from contextlib import nullcontext
 from types import SimpleNamespace
 from uuid import uuid4
@@ -7,6 +8,7 @@ from uuid import uuid4
 import pytest
 import test_gmail_connections as gc
 from alembic import command
+from flowpilot_api import delete_slack_data, purge_expired
 from flowpilot_api.slack_client import (
     AUTHORIZE_URL,
     FakeSlackClient,
@@ -330,6 +332,63 @@ def test_retention_export_and_operator_deletion(env, connected):
     )
     assert (deleted.connections, deleted.imported, deleted.revoked) == (1, 1, True)
     assert sources(env) == [] and ledger(env) == []
+
+
+@pytest.fixture
+def operator(env, monkeypatch):
+    """The operator commands, run against this database and the fake Slack."""
+    for module in (purge_expired, delete_slack_data):
+        monkeypatch.setattr(module, "create_database_engine", lambda: gc._Undisposed(env.engine))
+    monkeypatch.setattr(SlackConnectionService, "_http_client", lambda self, settings: env.fake)
+    monkeypatch.setattr(delete_slack_data, "HttpSlackClient", lambda *_: env.fake)
+    for name, value in {
+        "FLOWPILOT_BROWSER_ORIGIN": ORIGIN,
+        "FLOWPILOT_SLACK": "1",
+        "FLOWPILOT_SLACK_CLIENT_ID": "1.2",
+        "FLOWPILOT_SLACK_CLIENT_SECRET": gc.SECRET,
+        "FLOWPILOT_SLACK_TEAM_ID": "T0TEST",
+        "FLOWPILOT_OIDC_ISSUER": env.issuer,
+        "FLOWPILOT_OIDC_AUDIENCE": "flowpilot-api",
+        "FLOWPILOT_OIDC_JWKS_URL": env.issuer + "/jwks",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(SlackSettings, "from_environment", classmethod(_settings))
+
+
+def _settings(cls, environ=None):
+    if os.environ["FLOWPILOT_SLACK_TEAM_ID"] != "T0TEST":
+        raise ValueError("Slack connections require FLOWPILOT_SLACK_TEAM_ID")
+    return SETTINGS
+
+
+def test_the_cleanup_command_reports_each_outcome(env, connected, operator, monkeypatch, capsys):
+    env.fake.reacted = [reacted(1)]
+    run(env, connected)
+    assert purge_expired.main([]) == 0
+    assert "Slack" not in capsys.readouterr().out and len(sources(env)) == 1
+    env.fake.identity_error = SlackUnavailable("timeout")
+    assert purge_expired.main([]) == 1
+    assert "Could not check 1 Slack connection(s)" in capsys.readouterr().err
+    with monkeypatch.context() as wrong:
+        wrong.setenv("FLOWPILOT_SLACK_TEAM_ID", "wrong")
+        assert purge_expired.main([]) == 2
+    shown = capsys.readouterr()  # What was already deleted is still reported.
+    assert "sign-in record(s)" in shown.out and "Slack settings are invalid" in shown.err
+    env.fake.identity_error = SlackTokenDead("token")
+    assert purge_expired.main([]) == 0
+    assert "Ended 1 Slack connection(s) removed in Slack" in capsys.readouterr().out
+    assert sources(env) == [] and ledger(env) == []
+
+
+def test_the_deletion_command_names_slack(env, connected, operator, capsys):
+    env.fake.reacted = [reacted(1)]
+    run(env, connected)
+    assert delete_slack_data.main(["--subject", "member"]) == 0
+    shown = capsys.readouterr().out
+    assert shown.startswith("Deleted 1 Slack connection(s), ")
+    assert "1 imported-message record(s)." in shown
+    assert "Slack confirmed the access was revoked." in shown and "Google" not in shown
+    assert sources(env) == [] and env.fake.revoked == ["synthetic-slack-token-1"]
 
 
 def test_the_downgrade_is_refused_while_slack_records_exist(env, connected, pg):

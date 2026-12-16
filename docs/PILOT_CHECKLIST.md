@@ -229,6 +229,15 @@ secrets or personal details here.
 > **Disconnect Google Calendar** removes the access but keeps events you already
 > imported; you can cancel and delete those yourself.
 >
+> **Optional Slack import.** If I turn this on, **Private inbox** offers "Connect Slack"
+> for one Slack workspace. Slack's permission covers every message you react to, but
+> FlowPilot only keeps messages you mark with 📥 (`:inbox_tray:`), and only when you
+> choose **Import marked messages**. Others in Slack can see your reaction. It never
+> posts in Slack. It copies the message's text, date and link, not who wrote it, into
+> your Private inbox. Messages can be private, so mark only what you may copy.
+> **Disconnect Slack** deletes the imported messages from FlowPilot, also where you
+> shared them, but keeps tasks you made from them.
+>
 > **Where you left off.** Your browser also remembers which workspace and view
 > you used last, without any titles, so FlowPilot reopens there. Sign out
 > removes it.
