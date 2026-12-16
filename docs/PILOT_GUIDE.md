@@ -185,7 +185,8 @@ If Gmail import is on, run this command at least once a month. It deletes
 imported emails that are older than 90 days and that no task uses, and prints
 "Deleted N imported Gmail source(s) and M Gmail import record(s)." Otherwise
 that happens only when the person next imports
-([0113](implementation/0113-gmail-import.md)).
+([0113](implementation/0113-gmail-import.md)). With Google Calendar import on, it also
+deletes year-old records of imported events that were deleted from FlowPilot.
 
 ### Read feedback
 
@@ -241,6 +242,13 @@ To delete a person's account data:
    Expect `Deleted N Gmail connection(s), M pending connection(s), K connection
    event(s) and I imported-email record(s).` Emails already imported are sources
    in their workspaces, which step 1 deletes.
+7. Do the same for Google Calendar:
+   ```
+   python -m flowpilot_api.delete_calendar_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N Google Calendar connection(s), M pending connection(s), K
+   connection event(s) and I imported-event record(s).` Events already imported are
+   work items in their workspaces, which step 1 deletes.
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

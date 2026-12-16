@@ -1,5 +1,36 @@
 # Architecture decisions
 
+## 0058 - An imported event belongs to the person once they change it
+
+**Decision:** Import Google Calendar events as private FlowPilot events. A later import
+updates or cancels one only if it is still private, scheduled and at the version
+FlowPilot last wrote. A deleted event never returns, and "not found" never cancels. An
+event that an import canceled is added again if Google brings it back; one the person
+canceled is not.
+
+**Why:** Imports run only when the person clicks, so a silent overwrite would be
+noticed late. The version already changes with every edit, share and cancellation, so
+one comparison protects them all without tracking separate fields.
+
+**Trade-off:** After one small edit in FlowPilot, the event stops following Google, and
+the import only reports how many events it left alone. To follow Google again the
+person would need a way to take Google's version, which does not exist yet.
+
+## 0057 - Providers share one connection service; each Google service has its own project
+
+**Decision:** Keep the OAuth connection rules in one `ConnectionService`, with each
+provider supplying fixed facts and two methods. Connect Google Calendar through a
+separate Google Cloud project from Gmail.
+
+**Why:** A second and third copy of security-critical code would drift apart. Google
+revokes access per project: revoking one token removes every scope the person gave
+that project, for all its clients. With one project, disconnecting Calendar would also
+break Gmail, or FlowPilot would have to keep access it said it removed.
+
+**Trade-off:** The operator keeps two consent screens and two test-user lists, and a
+person sees two separate consents. A public launch may need one verified project, and
+people would then have to reconnect.
+
 ## 0056 - Unused imported emails are deleted after 90 days, without a schedule
 
 **Decision:** Delete a source imported from Gmail 90 days after its import unless

@@ -27,6 +27,9 @@ def no_model_credentials(monkeypatch):
         "FLOWPILOT_GMAIL",
         "FLOWPILOT_GOOGLE_CLIENT_ID",
         "FLOWPILOT_GOOGLE_CLIENT_SECRET",
+        "FLOWPILOT_CALENDAR",
+        "FLOWPILOT_CALENDAR_CLIENT_ID",
+        "FLOWPILOT_CALENDAR_CLIENT_SECRET",
         "FLOWPILOT_TOKEN_KEYS",
     ):
         monkeypatch.delenv(name, raising=False)

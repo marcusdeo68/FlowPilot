@@ -140,6 +140,8 @@ def test_manual_event_auth_and_wall_time_validation(workspace_client):
         (schedule(ends_at="2030-06-14T23:00"), "end must follow start"),
         (schedule(ends_at="2030-06-15T00:30Z"), "without an offset"),
         (schedule(time_zone="Mars/Test"), "valid IANA time zone"),
+        # A folder of the zone database, which used to cause a 500 (0117).
+        (schedule(time_zone="America"), "valid IANA time zone"),
         (schedule(starts_at="0001-01-01T00:00", time_zone="Asia/Tokyo"), "supported date range"),
     ):
         rejected = client.post(path, headers=member, json={**body, "schedule": invalid})

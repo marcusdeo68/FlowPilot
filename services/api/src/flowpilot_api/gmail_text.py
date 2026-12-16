@@ -9,7 +9,6 @@ import base64
 import binascii
 import codecs
 import re
-import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,6 +17,8 @@ from email.header import decode_header, make_header
 from email.message import Message
 from html import unescape
 from typing import Any
+
+from flowpilot_api.plain_text import clean, one_line
 
 SUMMARY_MAX = 200  # The task title limit, so a suggestion can start from the subject.
 EXCERPT_MAX = 2000  # The source_items.excerpt limit.
@@ -56,8 +57,6 @@ _NOT_CHARSETS = frozenset(["idna", "punycode", "raw_unicode_escape", "undefined"
 _ENCODED_WORDS = re.compile(
     r"=\?[^?\s]{1,40}\?[bBqQ]\?[^?\s]*\?=(?:\s+=\?[^?\s]{1,40}\?[bBqQ]\?[^?\s]*\?=)*"
 )
-# Zero-width and direction controls can hide text or make it read differently.
-_INVISIBLE = re.compile("[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 
 
 @dataclass(frozen=True)
@@ -66,19 +65,6 @@ class EmailText:
     sender: str
     sent_at: str
     body: str
-
-
-def clean(value: str) -> str:
-    """Plain, storable text: no controls, surrogates, direction overrides or NUL."""
-    value = value.replace("\r\n", "\n").replace("\r", "\n")
-    value = _INVISIBLE.sub("", value)
-    value = "".join(c for c in value if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cs"))
-    value = "\n".join(line.rstrip() for line in value.split("\n"))
-    return re.sub(r"\n{3,}", "\n\n", value).strip()
-
-
-def _line(value: str, limit: int) -> str:
-    return " ".join(clean(value[: limit * 8]).split())[:limit].strip()
 
 
 def _visible(value: str) -> str:
@@ -254,7 +240,7 @@ def _sent_at(message: Mapping[str, Any], headers: Mapping[str, str]) -> str:
     # Thirteen digits of milliseconds reach the year 2286, which every platform accepts.
     if isinstance(value, str) and re.fullmatch(r"[0-9]{1,13}", value):
         return datetime.fromtimestamp(int(value) / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC")
-    return _line(_decoded_header(headers.get("date", "")), 100)
+    return one_line(_decoded_header(headers.get("date", "")), 100)
 
 
 def reduce_message(message: Mapping[str, Any], *, too_large: bool = False) -> EmailText:
@@ -262,8 +248,9 @@ def reduce_message(message: Mapping[str, Any], *, too_large: bool = False) -> Em
     payload = payload if isinstance(payload, dict) else {}
     headers = _headers(payload)
     return EmailText(
-        subject=_line(_decoded_header(headers.get("subject", "")), SUMMARY_MAX) or "(no subject)",
-        sender=_line(_decoded_header(headers.get("from", "")), 200) or "(unknown sender)",
+        subject=one_line(_decoded_header(headers.get("subject", "")), SUMMARY_MAX)
+        or "(no subject)",
+        sender=one_line(_decoded_header(headers.get("from", "")), 200) or "(unknown sender)",
         sent_at=_sent_at(message, headers) or "(unknown date)",
         body=TOO_LARGE if too_large else _body(payload) or NO_TEXT,
     )

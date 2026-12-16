@@ -226,7 +226,14 @@ def test_work_item_foreign_keys_are_all_handled(pg):
             WHERE conname='task_proposals_work_accepted'""")
         ).scalar_one()
     # A new reference to work_items must be handled by delete_work.
-    assert tables == {"audit_events", "evidence_links", "task_checklist_steps", "task_proposals"}
+    # The calendar ledger handles itself: ON DELETE SET NULL leaves a tombstone (0117).
+    assert tables == {
+        "audit_events",
+        "calendar_imported_events",
+        "evidence_links",
+        "task_checklist_steps",
+        "task_proposals",
+    }
     assert "work_id IS NULL" in check and "accepted" in check
 
 
@@ -468,7 +475,7 @@ def test_work_deletion_migration_roundtrip(pg):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
             SCHEMA_REVISION
         )
-    assert SCHEMA_REVISION == "0027_gmail_imports"
+    assert SCHEMA_REVISION == "0029_calendar_imports"
 
 
 def test_downgrade_refuses_accepted_suggestion_without_task(workspace_client, setup, pg):

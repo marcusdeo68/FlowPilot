@@ -354,12 +354,25 @@ const invitations = createWorkspaceInvitations({
   },
 });
 
-const gmail = createWorkspaceGmail({
+// Anything is imported into the open workspace, and only with write access to it.
+const importTarget = () => (canWriteWork() && select.value ? select.value : undefined);
+const gmail = createWorkspaceConnection({
+  name: "gmail",
+  label: "Gmail",
+  words: GMAIL_WORDS,
   request,
   expired,
-  // Emails are imported into the open workspace, and only with write access to it.
-  target: () => (canWriteWork() && select.value ? select.value : undefined),
+  target: importTarget,
   imported: () => inbox.reload(),
+});
+// Events are loaded when the person opens Today or Work items, so nothing reloads here.
+const calendar = createWorkspaceConnection({
+  name: "calendar",
+  label: "Google Calendar",
+  words: CALENDAR_WORDS,
+  request,
+  expired,
+  target: importTarget,
 });
 const pilotFeedback = createWorkspaceFeedback({
   request,
@@ -468,6 +481,7 @@ function clearSession() {
   invitations.clear();
   pilotFeedback.clear();
   gmail.clear();
+  calendar.clear();
   clearTodayLists();
   clearScheduleDeadlines();
   week.clear();
@@ -533,6 +547,7 @@ function syncWorkspaceNavigation() {
 
 function loadSelectedWorkspaceView(review) {
   gmail.select();
+  calendar.select();
   reminders.select(session ? select.value || undefined : undefined, session);
   inbox.clear();
   notes.clear();
@@ -1818,6 +1833,7 @@ async function start() {
     workspace.hidden = signOut.hidden = false;
     pilotFeedback.show(current);
     gmail.show();
+    calendar.show();
     place.resume();
     await loadWorkspaces(undefined, undefined, true);
   } catch (status) {

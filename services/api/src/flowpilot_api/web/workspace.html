@@ -19,7 +19,7 @@
   <script src="/api/v2/workspace-checklist.js" defer></script>
   <script src="/api/v2/workspace-feedback.js" defer></script>
   <script src="/api/v2/workspace-week.js" defer></script>
-  <script src="/api/v2/workspace-gmail.js" defer></script>
+  <script src="/api/v2/workspace-connections.js" defer></script>
   <script src="/api/v2/workspace.js" defer></script>
 </head>
 <body>
@@ -485,6 +485,17 @@
             <button id="gmail-import" type="button" hidden>Import labelled emails</button>
             <button id="gmail-connect" type="button" hidden>Connect Gmail</button>
             <button id="gmail-disconnect" type="button" hidden>Disconnect Gmail</button>
+          </div>
+        </section>
+        <section id="calendar-panel" aria-labelledby="calendar-heading" hidden>
+          <h3 id="calendar-heading">Google Calendar</h3>
+          <p id="calendar-disclosure"></p>
+          <p id="calendar-state" role="status"></p>
+          <p id="calendar-import-status" role="status"></p>
+          <div class="actions">
+            <button id="calendar-import" type="button" hidden>Import next 14 days</button>
+            <button id="calendar-connect" type="button" hidden>Connect Google Calendar</button>
+            <button id="calendar-disconnect" type="button" hidden>Disconnect Google Calendar</button>
           </div>
         </section>
         <div class="actions">

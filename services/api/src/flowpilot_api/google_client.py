@@ -1,7 +1,8 @@
-"""Google OAuth and Gmail calls for the read-only Gmail pilot (0111, 0113).
+"""Google OAuth, and the Gmail calls of the read-only Gmail pilot (0111, 0113).
 
-``HttpGoogleClient`` talks to fixed Google endpoints only, never follows a redirect,
-ignores proxy environment variables, caps every response, and never copies Google's
+``HttpGoogleOAuth`` has what every Google service needs; ``HttpGoogleClient`` adds
+Gmail, and ``calendar_client.py`` adds Calendar. They talk to fixed Google endpoints only, never follow a redirect,
+ignore proxy environment variables, cap every response, and never copy Google's
 error text into an exception. ``FakeGoogleClient`` stands in for it in tests; it can
 only be passed in from code, never chosen by configuration.
 """
@@ -20,6 +21,8 @@ AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
 GMAIL_READONLY = "https://www.googleapis.com/auth/gmail.readonly"
 GOOGLE_ISSUER = "https://accounts.google.com"
+# What parsing an untrusted answer can raise.
+INVALID_JSON = (ValueError, RecursionError, UnicodeDecodeError)
 TIMEOUT_SECONDS = 10.0  # For each connect, read and write.
 TOTAL_SECONDS = 15.0  # For a whole response, however slowly it arrives.
 MAX_TOKEN_RESPONSE = 32 * 1024
@@ -45,7 +48,7 @@ class GoogleGrantExpired(GoogleRejected):
 
 
 class GoogleNotFound(GoogleRejected):
-    """The message no longer exists."""
+    """The message or event no longer exists."""
 
 
 class GoogleTooLarge(GoogleUnavailable):
@@ -115,7 +118,7 @@ def _json(raw: bytes, limit: int) -> dict[str, Any]:
     return value
 
 
-def _bounded_text(value: Any, limit: int) -> str:
+def bounded_text(value: Any, limit: int) -> str:
     if (
         not isinstance(value, str)
         or not 1 <= len(value) <= limit
@@ -132,14 +135,14 @@ def parse_grant(raw: bytes) -> TokenGrant:
         raise ValueError("Invalid scope")
     refresh = payload.get("refresh_token")
     return TokenGrant(
-        refresh_token=None if refresh is None else _bounded_text(refresh, 2048),
-        access_token=_bounded_text(payload.get("access_token"), 4096),
-        token_type=_bounded_text(payload.get("token_type"), 32),
+        refresh_token=None if refresh is None else bounded_text(refresh, 2048),
+        access_token=bounded_text(payload.get("access_token"), 4096),
+        token_type=bounded_text(payload.get("token_type"), 32),
         scopes=frozenset(scope.split()),
     )
 
 
-def _items(payload: dict[str, Any], name: str, limit: int) -> list[dict[str, Any]]:
+def items(payload: dict[str, Any], name: str, limit: int) -> list[dict[str, Any]]:
     """A bounded list of objects; Google leaves an empty list out."""
     value = payload.get(name, [])
     if not isinstance(value, list) or len(value) > limit:
@@ -155,7 +158,9 @@ def _identifier(value: Any, pattern: re.Pattern[str]) -> str:
     return value
 
 
-class HttpGoogleClient:
+class HttpGoogleOAuth:
+    """The token endpoint, revocation, and bounded read-only GET requests."""
+
     def __init__(self, client_id: str, client_secret: str, *, transport: Any = None):
         import httpx2
 
@@ -172,7 +177,7 @@ class HttpGoogleClient:
         self._http = httpx2.Client(**options)
 
     def __repr__(self) -> str:
-        return "HttpGoogleClient()"
+        return f"{type(self).__name__}()"
 
     def _send(self, method: str, url: str, limit: int, **kwargs) -> tuple[int, bytes]:
         httpx = self._httpx
@@ -213,24 +218,7 @@ class HttpGoogleClient:
             raise GoogleRejected(f"status_{status}")
         try:
             return parse_grant(body)
-        except (ValueError, RecursionError, UnicodeDecodeError):
-            raise GoogleRejected("invalid_response") from None
-
-    def profile(self, access_token: str) -> str:
-        status, body = self._send(
-            "GET",
-            GMAIL_API + "/profile",
-            MAX_PROFILE_RESPONSE,
-            headers={"Authorization": "Bearer " + access_token, "Accept": "application/json"},
-        )
-        if status >= 500 or status == 429:
-            raise GoogleUnavailable(f"status_{status}")
-        if status != 200:
-            raise GoogleRejected(f"status_{status}")
-        try:
-            address = _json(body, MAX_PROFILE_RESPONSE).get("emailAddress")
-            return _bounded_text(address, 320)
-        except (ValueError, RecursionError, UnicodeDecodeError):
+        except INVALID_JSON:
             raise GoogleRejected("invalid_response") from None
 
     def revoke(self, token: str) -> bool:
@@ -268,17 +256,17 @@ class HttpGoogleClient:
                 raise GoogleGrantExpired("invalid_grant")
             if status == 200:
                 return parse_grant(body)
-        except (ValueError, RecursionError, UnicodeDecodeError):
+        except INVALID_JSON:
             raise GoogleRejected("invalid_response") from None
         raise GoogleRejected(f"status_{status}")
 
-    def _gmail(
-        self, access_token: str, path: str, limit: int, params: list[tuple[str, str]]
+    def _get(
+        self, access_token: str, url: str, limit: int, params: list[tuple[str, str]]
     ) -> dict[str, Any]:
-        """One read-only Gmail GET. Only the status decides the outcome of a refusal."""
+        """One read-only GET. Only the status decides the outcome of a refusal."""
         status, body = self._send(
             "GET",
-            GMAIL_API + path,
+            url,
             limit,
             params=params,
             headers={"Authorization": "Bearer " + access_token, "Accept": "application/json"},
@@ -287,22 +275,44 @@ class HttpGoogleClient:
             raise GoogleRateLimited(f"status_{status}")
         if status >= 500 or status == 401:
             raise GoogleUnavailable(f"status_{status}")
-        if status == 404:
-            raise GoogleNotFound("status_404")
+        if status in (404, 410):
+            raise GoogleNotFound(f"status_{status}")
         if status != 200:
             raise GoogleRejected(f"status_{status}")
         try:
             return _json(body, limit)
-        except (ValueError, RecursionError, UnicodeDecodeError):
+        except INVALID_JSON:
+            raise GoogleRejected("invalid_response") from None
+
+
+class HttpGoogleClient(HttpGoogleOAuth):
+    def profile(self, access_token: str) -> str:
+        status, body = self._send(
+            "GET",
+            GMAIL_API + "/profile",
+            MAX_PROFILE_RESPONSE,
+            headers={"Authorization": "Bearer " + access_token, "Accept": "application/json"},
+        )
+        if status >= 500 or status == 429:
+            raise GoogleUnavailable(f"status_{status}")
+        if status != 200:
+            raise GoogleRejected(f"status_{status}")
+        try:
+            address = _json(body, MAX_PROFILE_RESPONSE).get("emailAddress")
+            return bounded_text(address, 320)
+        except INVALID_JSON:
             raise GoogleRejected("invalid_response") from None
 
     def labels(self, access_token: str) -> list[GmailLabel]:
-        payload = self._gmail(
-            access_token, "/labels", MAX_LABELS_RESPONSE, [("fields", "labels(id,name,type)")]
+        payload = self._get(
+            access_token,
+            GMAIL_API + "/labels",
+            MAX_LABELS_RESPONSE,
+            [("fields", "labels(id,name,type)")],
         )
         try:
             found = []
-            for item in _items(payload, "labels", 10_000):
+            for item in items(payload, "labels", 10_000):
                 name, kind = item.get("name"), item.get("type")
                 if not isinstance(name, str) or not isinstance(kind, str):
                     raise ValueError("Invalid label")
@@ -324,15 +334,15 @@ class HttpGoogleClient:
         ]
         if page_token is not None:
             params.append(("pageToken", page_token))
-        payload = self._gmail(access_token, "/messages", MAX_LIST_RESPONSE, params)
+        payload = self._get(access_token, GMAIL_API + "/messages", MAX_LIST_RESPONSE, params)
         try:
             token = payload.get("nextPageToken")
             return MessagePage(
                 tuple(
                     _identifier(item.get("id"), _MESSAGE_ID)
-                    for item in _items(payload, "messages", max_results)
+                    for item in items(payload, "messages", max_results)
                 ),
-                None if token is None else _bounded_text(token, 512),
+                None if token is None else bounded_text(token, 512),
             )
         except ValueError:
             raise GoogleRejected("invalid_response") from None
@@ -349,9 +359,9 @@ class HttpGoogleClient:
                 ("metadataHeaders", "Date"),
                 ("fields", "id,internalDate,payload/headers"),
             ]
-        message = self._gmail(
+        message = self._get(
             access_token,
-            "/messages/" + quote(message_id, safe=""),
+            GMAIL_API + "/messages/" + quote(message_id, safe=""),
             MAX_HEADERS_RESPONSE if headers_only else MAX_MESSAGE_RESPONSE,
             params,
         )

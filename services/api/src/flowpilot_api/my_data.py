@@ -16,11 +16,14 @@ from sqlalchemy.exc import OperationalError
 
 from flowpilot_api.access import EvidenceVisibility, visible_evidence
 from flowpilot_api.ai_suggestions import export_rows
+from flowpilot_api.calendar_connections import CALENDAR
+from flowpilot_api.calendar_import import export_imported as export_calendar_imported
 from flowpilot_api.erasure import preview_member
 from flowpilot_api.feedback import STORED_PER_USER
-from flowpilot_api.gmail_connections import export_rows as gmail_export_rows
+from flowpilot_api.gmail_connections import GMAIL
 from flowpilot_api.gmail_import import export_imported
 from flowpilot_api.member_context import resolve_member
+from flowpilot_api.provider_connections import export_rows as export_connections
 from flowpilot_api.work_service import (
     VISIBLE_EVIDENCE_SQL,
     VISIBLE_HISTORY_SQL,
@@ -30,8 +33,9 @@ from flowpilot_api.work_service import (
 )
 
 ROW_LIMIT = 1000
+WORK_LIMIT = 5 * ROW_LIMIT  # Calendar imports add many events (0117).
 EVIDENCE_LIMIT = 2000
-HISTORY_LIMIT = 10000
+HISTORY_LIMIT = 5 * WORK_LIMIT
 CHECKLIST_LIMIT = 50 * ROW_LIMIT
 _WORK = TypeAdapter(StoredWork)
 
@@ -123,7 +127,7 @@ class MyDataService:
             """SELECT * FROM work_items WHERE workspace_id=:ws
             AND (visibility='workspace' OR creator_id=:user) ORDER BY created_at, id""",
             params,
-            ROW_LIMIT,
+            WORK_LIMIT,
         )
         visible_ids = [item["id"] for item in work_rows]
         evidence_rows = _bounded(
@@ -216,8 +220,12 @@ class MyDataService:
         # AI consent and usage metadata also belong to the account; never any text.
         ai = export_rows(connection, member.user_id, ROW_LIMIT)
         # The Gmail connection belongs to the account too; never its token.
-        gmail = gmail_export_rows(connection, member.user_id, ROW_LIMIT)
+        gmail = export_connections(connection, member.user_id, GMAIL.name, ROW_LIMIT)
         gmail["imported_messages"] = export_imported(connection, member.user_id, ROW_LIMIT)
+        calendar = export_connections(connection, member.user_id, CALENDAR.name, ROW_LIMIT)
+        calendar["imported_events"] = export_calendar_imported(
+            connection, member.user_id, WORK_LIMIT
+        )
         return {
             "format_version": 1,
             "exported_at": datetime.now(UTC).isoformat(),
@@ -235,6 +243,7 @@ class MyDataService:
             "feedback": feedback,
             "ai": ai,
             "gmail": gmail,
+            "calendar": calendar,
         }
 
 

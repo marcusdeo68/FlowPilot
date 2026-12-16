@@ -62,9 +62,9 @@ jobs:
       - run: node --check services/api/src/flowpilot_api/web/workspace-sharing.js
       - run: node --check services/api/src/flowpilot_api/web/workspace-checklist.js
       - run: node --check services/api/src/flowpilot_api/web/workspace-feedback.js
+      - run: node --check services/api/src/flowpilot_api/web/workspace-connections.js
       - run: node --check services/api/src/flowpilot_api/web/workspace-week.js
       - run: node --check services/api/src/flowpilot_api/web/workspace-data.js
-      - run: node --check services/api/src/flowpilot_api/web/workspace-gmail.js
       - run: node --test edge/worker.test.mjs
   postgres:
     runs-on: ubuntu-latest
