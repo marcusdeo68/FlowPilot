@@ -92,7 +92,7 @@ def propose(
         c.execute(
             text("""INSERT INTO task_proposals(id, workspace_id, source_id, owner_id, title, due_date)
         VALUES (:id, :ws, :source, :owner, :title, :due)
-        ON CONFLICT (workspace_id, source_id) DO NOTHING RETURNING *"""),
+        ON CONFLICT DO NOTHING RETURNING *"""),
             {**args, "title": Task(title=summary[:200]).title, "due": due_date},
         )
         .mappings()

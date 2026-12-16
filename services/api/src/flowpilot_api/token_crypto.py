@@ -1,9 +1,9 @@
 """Seal provider OAuth tokens with AES-256-GCM before they reach the database (0111).
 
 Keys come from ``FLOWPILOT_TOKEN_KEYS`` as ``id:base64url[,id:base64url...]``. The
-first key seals new tokens; every listed key can open old ones, so a new key can be
-put first. Removing an old key makes the tokens it sealed unreadable until a
-re-sealing command exists (planned for 0115).
+first key seals new tokens; every listed key can open old ones. Removing a key makes
+the tokens it sealed unreadable, so first move them to another key with
+``python -m flowpilot_api.reseal_tokens`` (0115).
 The additional authenticated data binds a ciphertext to its own connection row and
 account, so a ciphertext copied to another row cannot be opened there.
 """

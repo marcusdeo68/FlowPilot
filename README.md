@@ -359,6 +359,19 @@ first. Each person turns the feature on in **Private inbox**. See
 [increment 0068](docs/implementation/0068-ai-task-suggestions.md) and the
 [evaluation](docs/evals/task-suggestions.md).
 
+Read-only Gmail and Google Calendar imports are off by default too. Each needs its own
+Google Cloud project and signed-in browser sessions:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `FLOWPILOT_GMAIL`, `FLOWPILOT_CALENDAR` | `0` | `1` turns that import on. |
+| `FLOWPILOT_GOOGLE_CLIENT_ID`, `FLOWPILOT_GOOGLE_CLIENT_SECRET` | none | The Gmail project's web client. |
+| `FLOWPILOT_CALENDAR_CLIENT_ID`, `FLOWPILOT_CALENDAR_CLIENT_SECRET` | none | The Calendar project's web client. |
+| `FLOWPILOT_TOKEN_KEYS` | none | `id:key` pairs that encrypt the stored Google tokens. [Replace a key](docs/PILOT_GUIDE.md#replace-the-token-encryption-key) in the documented order. |
+
+See increments [0113](docs/implementation/0113-gmail-import.md) and
+[0117](docs/implementation/0117-calendar-import.md).
+
 Open **Notes** in the signed-in workspace to create private sticky notes. Apply
 `alembic upgrade head` before starting this version of the workspace API. See
 [increment 0024](docs/implementation/0024-private-sticky-notes.md).

@@ -443,6 +443,12 @@ Importing labelled email (0113) adds the
   variables `FLOWPILOT_GMAIL=1`, `FLOWPILOT_GOOGLE_CLIENT_ID`,
   `FLOWPILOT_GOOGLE_CLIENT_SECRET` and `FLOWPILOT_TOKEN_KEYS`.
 
+- **Replacing the encryption key.** `reseal_tokens` moves every provider's stored
+  tokens to a new key without showing them (decision 0059). Plaintext exists only in
+  the command's memory, as during an import. If a key and a copy of the database may
+  both have leaked, re-sealing is not enough: the people affected must disconnect and
+  connect again.
+
 #### Gmail import (0113)
 
 - **What is read.** Only on the person's click: the label list, the IDs of

@@ -9,7 +9,8 @@ only as AES-256-GCM ciphertext. Disconnecting deletes the stored token first, th
 asks the provider to revoke the grant.
 
 Every statement names its provider, so one connection never starts, exports, deletes
-or purges another provider's rows. A provider supplies a ``ProviderSpec`` and a
+or purges another provider's rows. Only ``reseal_tokens`` deliberately covers them all,
+because they share the encryption keys (0115). A provider supplies a ``ProviderSpec`` and a
 ``ConnectionService`` subclass.
 """
 
@@ -613,3 +614,77 @@ def purge_connection_records(
             total += deleted
         totals.append(total)
     return totals[0], totals[1]
+
+
+@dataclass(frozen=True)
+class ResealReport:
+    resealed: int
+    current: int  # Already sealed with the first key, and it opens them.
+    unreadable: int
+    in_use: frozenset[str]  # Key IDs of every token stored at the end.
+
+    def removable(self, keys: TokenKeys) -> tuple[str, ...] | None:
+        """Key IDs no stored token needs, or None while that isn't certain."""
+        if self.unreadable or not self.in_use <= {keys.active_id}:
+            return None
+        return tuple(key_id for key_id, _ in keys.keys if key_id != keys.active_id)
+
+
+def _reseal(engine: Engine, connection_id: UUID, keys: TokenKeys) -> str:
+    with engine.begin() as c:
+        c.execute(text("SET LOCAL lock_timeout = '5s'"))
+        # Only this row is locked, never its user, so no lock cycle is possible.
+        row = (
+            c.execute(
+                text("""SELECT id, user_id, provider, key_id, token_nonce, token_ciphertext
+                FROM provider_connections WHERE id=:id AND token_ciphertext IS NOT NULL
+                FOR NO KEY UPDATE"""),
+                {"id": connection_id},
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            return "gone"
+        aad = token_aad(row["id"], row["user_id"], row["provider"])
+        try:
+            token = keys.unseal(
+                Sealed(row["key_id"], row["token_nonce"], row["token_ciphertext"]), aad
+            )
+        except TokenUnreadable:
+            return "unreadable"
+        if row["key_id"] == keys.active_id:
+            return "current"
+        sealed = keys.seal(token, aad)
+        # The version stays: a running import would take a new one for another account.
+        c.execute(
+            text("""UPDATE provider_connections SET key_id=:key, token_nonce=:nonce,
+            token_ciphertext=:ciphertext WHERE id=:id"""),
+            {
+                "key": sealed.key_id,
+                "nonce": sealed.nonce,
+                "ciphertext": sealed.ciphertext,
+                "id": connection_id,
+            },
+        )
+        return "resealed"
+
+
+def reseal_tokens(engine: Engine, keys: TokenKeys) -> ResealReport:
+    """Operator helper: seal every provider's stored token with the first key.
+
+    Each token has its own transaction, so stopping partway leaves every token readable
+    with the configured keys and running it again finishes the rest.
+    """
+    stored = "FROM provider_connections WHERE token_ciphertext IS NOT NULL"
+    with engine.connect() as c:
+        ids = c.execute(text(f"SELECT id {stored} ORDER BY id")).scalars().all()  # noqa: S608
+    results = [_reseal(engine, connection_id, keys) for connection_id in ids]
+    with engine.connect() as c:
+        in_use = c.execute(text(f"SELECT DISTINCT key_id {stored}")).scalars().all()  # noqa: S608
+    return ResealReport(
+        results.count("resealed"),
+        results.count("current"),
+        results.count("unreadable"),
+        frozenset(in_use),
+    )

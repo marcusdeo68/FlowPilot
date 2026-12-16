@@ -138,7 +138,8 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 Gmail is the first provider, read-only and limited to email the person labels
 **FlowPilot**: connect and disconnect ([0111](implementation/0111-gmail-connect.md)),
 then import with retention ([0113](implementation/0113-gmail-import.md)), AI
-suggestions from imported email (0114), and key rotation (0115). On the
+suggestions from imported email (0114), and key rotation
+([0115](implementation/0115-key-rotation.md)). On the
 [shared connection code](implementation/0116-shared-connections.md), Google Calendar
 imports the next 14 days as private events ([0117](implementation/0117-calendar-import.md)),
 and Slack (0118) follows. The official Gmail API classifies full message-read scopes as restricted; storage/transmission of restricted data can bring security assessment requirements. This needs early planning before product architecture depends on broad inbox access ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes), [Google Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
