@@ -304,7 +304,8 @@ the same rules and errors as Gmail's, except:
   skipped, more, stopped}`. `kept` counts events changed or shared in FlowPilot that
   differ from Google, `elsewhere` events already imported into another workspace,
   `deleted` events deleted from FlowPilot (they never return), and `skipped` kinds of
-  entry FlowPilot does not import. `more` means another import would continue.
+  entry FlowPilot does not import. `more` means another import would continue, except
+  with over 1,000 events in the window, where the rest are never reached.
 
 The [download](implementation/0062a-export-and-leave.md) has a `calendar` object with
 `connections` and `imported_events`.

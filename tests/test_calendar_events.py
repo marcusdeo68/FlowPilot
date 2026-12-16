@@ -242,6 +242,7 @@ def test_calendar_needs_its_own_google_project():
     same_project = "123-another.apps.googleusercontent.com"
     for name, value in (
         ("FLOWPILOT_CALENDAR_CLIENT_ID", same_project),
+        ("FLOWPILOT_CALENDAR_CLIENT_ID", "123.apps.googleusercontent.com"),  # The old form.
         ("FLOWPILOT_CALENDAR_CLIENT_ID", ""),
         ("FLOWPILOT_CALENDAR_CLIENT_SECRET", ""),
         ("FLOWPILOT_TOKEN_KEYS", ""),

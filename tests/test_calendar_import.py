@@ -182,10 +182,79 @@ def test_changes_and_cancellations_in_google_follow_untouched_events(env, connec
         w=stored["Meeting 3"]["id"],
     )
     assert tuple(audit.values()) == ("status_changed", "scheduled", "canceled")
-    # FlowPilot keeps following events it changed itself, and canceled ones stay canceled.
-    env.fake.listing = [google_event(1, summary="Again"), google_event(2), google_event(3)]
+    # FlowPilot keeps following events that only it changed.
+    env.fake.listing = [google_event(1, summary="Again")]
     env.fake.single = {}
     assert counts(run(env, connected)) == {"updated": 1}
+
+
+def test_an_event_the_import_canceled_returns_when_google_brings_it_back(env, connected):
+    def invitation(answer):
+        return google_event(1, attendees=[{"self": True, "responseStatus": answer}])
+
+    env.fake.listing = [invitation("accepted")]
+    assert counts(run(env, connected)) == {"added": 1}
+    env.fake.listing = [invitation("declined")]
+    assert counts(run(env, connected)) == {"canceled": 1}
+    assert counts(run(env, connected)) == {}
+    env.fake.listing = [invitation("accepted")]
+    assert counts(run(env, connected)) == {"added": 1}
+    assert counts(run(env, connected)) == {}
+    # The canceled event stays as history; the new one is the one that is followed.
+    assert sorted((r["status"], r["version"]) for r in work(env)) == [
+        ("canceled", 2),
+        ("scheduled", 1),
+    ]
+    env.fake.listing = [invitation("accepted") | {"summary": "Renamed"}]
+    assert counts(run(env, connected)) == {"updated": 1}
+    # After the person cancels the new one, it stays canceled.
+    (current,) = [r for r in work(env) if r["status"] == "scheduled"]
+    WorkService(env.engine).transition(
+        Principal(env.issuer, "member"),
+        env.workspace,
+        current["id"],
+        target="canceled",
+        expected_version=2,
+    )
+    assert counts(run(env, connected)) == {}
+    assert {r["status"] for r in work(env)} == {"canceled"}
+
+
+def test_events_google_cannot_find_never_hide_a_later_cancellation(env, connected, monkeypatch):
+    monkeypatch.setattr(calendar_import, "LOOKUP_LIMIT", 2)
+    env.fake.listing = [google_event(n) for n in range(1, 6)]
+    assert counts(run(env, connected)) == {"added": 5}
+    env.fake.listing = []
+    env.fake.single = {"event5": {"id": "event5", "status": "cancelled"}}
+    assert counts(run(env, connected)) == {"more": True}
+    assert counts(run(env, connected)) == {"more": True}
+    assert counts(run(env, connected)) == {"canceled": 1}  # Every event has been asked about.
+    assert env.fake.looked_up == ["event1", "event2", "event3", "event4", "event5", "event1"]
+    # Later imports keep asking in turn, so a cancellation is still found.
+    env.fake.single = {"event4": {"id": "event4", "status": "cancelled"}}
+    assert counts(run(env, connected)) == {}
+    assert counts(run(env, connected)) == {"canceled": 1}
+    # An answer older than an hour counts as waiting again.
+    with env.engine.begin() as c:
+        c.execute(
+            text("""UPDATE calendar_imported_events
+            SET looked_up_at=looked_up_at - interval '2 hours'""")
+        )
+    assert counts(run(env, connected)) == {"more": True}
+
+
+def test_a_cancellation_over_the_write_limit_is_asked_about_again_first(
+    env, connected, monkeypatch
+):
+    env.fake.listing = [google_event(n) for n in range(1, 4)]
+    run(env, connected)
+    monkeypatch.setattr(calendar_import, "WRITE_LIMIT", 1)
+    monkeypatch.setattr(calendar_import, "LOOKUP_LIMIT", 2)
+    env.fake.listing = []
+    env.fake.single = {f"event{n}": {"id": f"event{n}", "status": "cancelled"} for n in (1, 2)}
+    assert counts(run(env, connected)) == {"canceled": 1, "more": True}
+    assert counts(run(env, connected)) == {"canceled": 1}
+    assert env.fake.looked_up == ["event1", "event2", "event2", "event3"]
 
 
 def test_an_event_that_google_cannot_find_is_never_canceled(env, connected):

@@ -7,8 +7,8 @@ connection and the person's role.
 A per-account ledger remembers which FlowPilot event came from which Google event and
 the version FlowPilot last wrote. Importing again updates or cancels an event only if
 it is still private, scheduled and at exactly that version, so nothing a person edited
-or shared is overwritten (decision 0058). A deleted event leaves a tombstone and never
-returns.
+or shared is overwritten (decision 0058). An event that an import canceled is added
+again if it returns in Google. A deleted event leaves a tombstone and never returns.
 """
 
 import time
@@ -43,6 +43,7 @@ from flowpilot_api.work_service import (
 WINDOW = timedelta(days=14)
 LIST_PAGES = 4
 LOOKUP_LIMIT = 25
+LOOKUP_AGAIN = timedelta(hours=1)
 WRITE_LIMIT = 100
 BUDGET_SECONDS = 20.0
 
@@ -68,6 +69,7 @@ class _Reading:
 
     changes: dict[str, Event | None] = field(default_factory=dict)
     listed: set[str] = field(default_factory=set)
+    looked_up: set[str] = field(default_factory=set)
     skipped: int = 0
     more: bool = False
     stopped: Stopped | None = None
@@ -172,31 +174,34 @@ class CalendarImportService:
         start: datetime,
         deadline: float,
     ) -> None:
-        """Ask about imported events the window no longer lists: canceled, or moved away."""
+        """Ask about imported events the window no longer lists: canceled, or moved away.
+
+        The ones asked about longest ago come first, so events Google cannot find never
+        use up every click. ``more`` means some have not been asked about for an hour.
+        """
         with self.engine.connect() as c:
-            missing = (
-                c.execute(
-                    text("""SELECT l.event_id FROM calendar_imported_events l
+            missing = c.execute(
+                text("""SELECT l.event_id, l.looked_up_at FROM calendar_imported_events l
                     JOIN work_items w ON w.id=l.work_id AND w.version=l.work_version
                     WHERE l.user_id=:user AND w.creator_id=:user AND w.workspace_id=:workspace
                     AND w.visibility='private' AND w.status='scheduled'
                     AND w.ends_at > :start AND w.starts_at < :end
                     AND l.event_id <> ALL(:listed)
-                    ORDER BY w.starts_at, l.event_id LIMIT :limit"""),
-                    {
-                        "user": claim.user_id,
-                        "workspace": workspace_id,
-                        "start": start,
-                        "end": start + WINDOW,
-                        "listed": list(reading.listed),
-                        "limit": LOOKUP_LIMIT + 1,
-                    },
-                )
-                .scalars()
-                .all()
-            )
-        reading.more = len(missing) > LOOKUP_LIMIT
-        for event_id in missing[:LOOKUP_LIMIT]:
+                    ORDER BY l.looked_up_at NULLS FIRST, w.starts_at, l.event_id
+                    LIMIT :limit"""),
+                {
+                    "user": claim.user_id,
+                    "workspace": workspace_id,
+                    "start": start,
+                    "end": start + WINDOW,
+                    "listed": list(reading.listed),
+                    "limit": LOOKUP_LIMIT + 1,
+                },
+            ).all()
+        reading.more = any(
+            asked is None or asked < start - LOOKUP_AGAIN for _, asked in missing[LOOKUP_LIMIT:]
+        )
+        for event_id, _ in missing[:LOOKUP_LIMIT]:
             if self.clock() > deadline:
                 reading.stopped = "deadline"
                 return
@@ -205,7 +210,8 @@ class CalendarImportService:
             except GoogleRejected:
                 # Not found also happens after connecting a different Google account,
                 # so it never cancels anything.
-                continue
+                pass
+            reading.looked_up.add(event_id)
 
     def _store(
         self, principal: Principal, workspace_id: UUID, claim: Claim, reading: _Reading
@@ -219,7 +225,7 @@ class CalendarImportService:
                 row["event_id"]: row
                 for row in c.execute(
                     text("""SELECT l.event_id, l.work_id, l.work_version, w.workspace_id,
-                        w.title, w.description, w.starts_at, w.ends_at, w.time_zone
+                        w.status, w.title, w.description, w.starts_at, w.ends_at, w.time_zone
                     FROM calendar_imported_events l LEFT JOIN work_items w ON w.id=l.work_id
                     WHERE l.user_id=:user AND l.event_id = ANY(:ids)"""),
                     {"user": member.user_id, "ids": list(reading.changes)},
@@ -241,8 +247,14 @@ class CalendarImportService:
                     outcome = self._refresh(c, member, event_id, row, event, full)
                     if outcome == "full":
                         more = True
+                        reading.looked_up.discard(event_id)  # Ask again first next time.
                     elif outcome is not None:
                         counts[outcome] += 1
+            c.execute(
+                text("""UPDATE calendar_imported_events SET looked_up_at=clock_timestamp()
+                WHERE user_id=:user AND event_id = ANY(:ids)"""),
+                {"user": member.user_id, "ids": list(reading.looked_up)},
+            )
         return CalendarImportResult(
             **counts, skipped=reading.skipped, more=more, stopped=reading.stopped
         )
@@ -275,21 +287,34 @@ class CalendarImportService:
 
     def _refresh(
         self, c: Connection, member, event_id: str, row: Any, event: Event | None, full: bool
-    ) -> Literal["updated", "canceled", "kept", "full"] | None:
-        if event is not None and all(row[k] == v for k, v in _details(event).items()):
+    ) -> Literal["added", "updated", "canceled", "kept", "full"] | None:
+        same = event is not None and all(row[k] == v for k, v in _details(event).items())
+        if same and row["status"] == "scheduled":
             return None
         try:
             # Lock the event before its ledger row, as deleting it does.
             current = self.work.lock_work(c, member, row["work_id"])
         except WorkNotFound:
             return None
-        if not isinstance(current.data, Event) or current.data.status != "scheduled":
-            return None  # Canceled in FlowPilot; it stays canceled.
-        if (
-            current.version != row["work_version"]
-            or current.creator_id != member.user_id
-            or current.visibility != Visibility.PRIVATE
-        ):
+        if not isinstance(current.data, Event):
+            return None
+        untouched = (
+            current.version == row["work_version"]
+            and current.creator_id == member.user_id
+            and current.visibility == Visibility.PRIVATE
+        )
+        if current.data.status != "scheduled":
+            # Only an event that an import canceled is still at the ledger's version. One
+            # that the person canceled stays canceled.
+            if event is None or not untouched:
+                return None
+            if full:
+                return "full"
+            # A canceled event is final, so the meeting returns as a new event.
+            work = self.work.insert_authorized_work(c, member, event, visibility=Visibility.PRIVATE)
+            self._record(c, member, event_id, work)
+            return "added"
+        if not untouched:
             return "kept"
         if full:
             return "full"

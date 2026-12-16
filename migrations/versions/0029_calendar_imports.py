@@ -3,6 +3,7 @@
 ``calendar_imported_events`` links one person's Google event to the FlowPilot event
 made from it and the version FlowPilot last wrote. Deleting the FlowPilot event by any
 route clears the link and leaves the row as a tombstone, so it is not imported again.
+``looked_up_at`` is when Google was last asked about an event missing from its list.
 """
 
 from alembic import op
@@ -47,6 +48,7 @@ def upgrade():
             work_id uuid UNIQUE REFERENCES work_items (id) ON DELETE SET NULL,
             work_version integer NOT NULL CHECK (work_version >= 1),
             imported_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+            looked_up_at timestamptz,
             PRIMARY KEY (user_id, event_id)
         )
     """)

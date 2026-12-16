@@ -41,8 +41,9 @@ click → POST /connections/calendar/import {workspace_id}
 1. **List.** `events.list` on the primary calendar, with repeating events expanded,
    up to 4 pages of 250.
 2. **Look up what is missing.** An imported event that the list no longer contains was
-   canceled, or moved out of the window. FlowPilot asks Google about each one, up to
-   25 per click. It does this only after reading the complete list.
+   canceled, or moved out of the window. FlowPilot asks Google about up to 25 per
+   click, starting with those it has never asked about or asked about longest ago
+   (`looked_up_at`). It does this only after reading the complete list.
 3. **Store.** Up to 100 changes per click. "There are more" asks the person to import
    again.
 
@@ -70,6 +71,11 @@ Alex imports "Planning" at 10:00, which is stored as version 1.
 3. Google moves it to 12:00. The ledger says 2 and the event says 3, so the import
    leaves it and reports "Did not change 1 event".
 4. Alex deletes it. The ledger row stays with an empty `work_id`, so it never returns.
+
+An event that an **import** canceled is still at the ledger's version. If it returns in
+Google, for example because the person accepts an invitation after declining it, it is
+added again as a new event, because a canceled FlowPilot event is final. The canceled one
+stays in history. An event the **person** canceled has a higher version and stays canceled.
 
 ## Why it is structured this way
 
@@ -127,6 +133,12 @@ Alex imports "Planning" at 10:00, which is stored as version 1.
   canceled and declined events arrive as expected, and what name is shown.
 - Only the primary calendar, and only the next 14 days. An event that has ended is not
   updated again.
+- With more than 1,000 events in 14 days, only the first 1,000 are read and missing
+  ones are never looked up, so cancellations are not noticed. The import keeps saying
+  there are more.
+- If Google gives the dates of a moved repeating event new IDs and answers "not found"
+  for the old ones, the old dates stay beside the new ones. Check this with the test
+  account.
 - Nothing is imported in the background. A change in Google appears after the next
   click.
 - A deleted event never returns, even after deleting a whole workspace and importing

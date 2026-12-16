@@ -4,7 +4,9 @@
 
 **Decision:** Import Google Calendar events as private FlowPilot events. A later import
 updates or cancels one only if it is still private, scheduled and at the version
-FlowPilot last wrote. A deleted event never returns, and "not found" never cancels.
+FlowPilot last wrote. A deleted event never returns, and "not found" never cancels. An
+event that an import canceled is added again if Google brings it back; one the person
+canceled is not.
 
 **Why:** Imports run only when the person clicks, so a silent overwrite would be
 noticed late. The version already changes with every edit, share and cancellation, so
