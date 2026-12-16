@@ -10,8 +10,8 @@ verification for each revision. Update this file when an item's state changes.
   email when the person chooses **Suggest tasks with AI** (decision 0060, migration
   0030). Up to five suggestions belong to the email's source and are reviewed one by
   one. Both disclosures have new versions, so everyone who uses AI suggestions must turn
-  them on again. Open verification gaps: the owner has not yet approved the two
-  disclosure texts, and the email prompt has not been run against the real model.
+  them on again. The owner approved the two disclosure texts on 2026-12-15. Open
+  verification gap: the email prompt has not been run against the real model.
 - [0115](implementation/0115-key-rotation.md) adds `reseal_tokens`, which moves stored
   provider tokens to a new encryption key so an old one can be removed (decision 0059,
   no migration). Open verification gap: it has not been run on the live deployment.
