@@ -102,7 +102,7 @@ function createWorkspaceInbox({
     emailSuggest.disabled = saving || dirty || Boolean(confirming);
     emailSuggestions.hidden = !open || opened.suggestions.length < 2;
     for (const button of emailSuggestions.querySelectorAll("button")) {
-      // Switching would drop an unsaved title or date.
+      // Switching would drop an unsaved title or a partly typed date.
       button.disabled = saving || dirty || Boolean(confirming);
     }
   }
@@ -150,7 +150,7 @@ function createWorkspaceInbox({
     deleteSource.hidden = !loaded || inUse || Boolean(confirming);
     deleteHint.hidden = !loaded || !inUse;
     deleteSource.disabled = saving;
-    syncEmail(dirty, stale);
+    syncEmail(dirty || invalidDate, stale);
     if (confirming) {
       // An open confirmation waits for an answer before anything else changes.
       for (const button of list.querySelectorAll("button")) button.disabled = true;
@@ -406,7 +406,11 @@ function createWorkspaceInbox({
       button.textContent = `${proposal.title} (${statusLabels[proposal.state]})`;
       button.setAttribute("aria-pressed", String(proposal === shown));
       button.addEventListener("click", () => {
-        if (opened !== selection || selection.needsReload || saving || hasChanges()) return;
+        if (opened !== selection || selection.needsReload || saving) return;
+        if (hasChanges() || dueDate.validity.badInput) {
+          syncControls();
+          return;
+        }
         proposalFeedback.textContent = "";
         renderEmail(selection, proposal);
       });
@@ -434,6 +438,10 @@ function createWorkspaceInbox({
     const active = context;
     const selection = opened;
     if (!active?.canWrite || emailAi.hidden || emailSuggest.disabled) return;
+    if (hasChanges() || dueDate.validity.badInput) {
+      syncControls();
+      return;
+    }
     proposalFeedback.textContent = "";
     const answer = await ai.suggestEmail(selection.source.entry.id, () => {
       emailStatus.textContent = "Sending this email to Anthropic for suggestions…";
@@ -443,6 +451,9 @@ function createWorkspaceInbox({
     if (answer.lost) {
       message = "Could not confirm the request. Choose Suggest tasks with AI again to check it "
         + "without sending the email twice.";
+    } else if (answer.running) {
+      message = "Still working on this email. Choose Suggest tasks with AI again in a moment to "
+        + "check it without sending it twice.";
     } else if (answer.missing) {
       message = "This email is no longer available for AI suggestions. Refresh the inbox.";
     } else if (answer.conflict && ai.emailState() !== "ready") {

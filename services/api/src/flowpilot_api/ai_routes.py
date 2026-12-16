@@ -24,6 +24,7 @@ from flowpilot_api.ai_suggestions import (
     InvalidLocalDate,
     InvalidModelOutput,
     ModelError,
+    RequestRunning,
     StaleDisclosure,
     SuggestionRequest,
     SuggestionResult,
@@ -101,6 +102,11 @@ def ai_routes(service: AiSuggestionService, read_identity, write_identity) -> AP
             raise HTTPException(422, INVALID) from exc
         except ConsentRequired as exc:
             raise HTTPException(409, "Turn on AI suggestions first") from exc
+        except RequestRunning as exc:
+            # The header tells the page to keep the request ID and ask again.
+            raise HTTPException(
+                409, "This request is still running", headers={"Retry-After": "5"}
+            ) from exc
         except DuplicateRequest as exc:
             raise HTTPException(409, "This request was already sent") from exc
         except AlreadySuggested as exc:

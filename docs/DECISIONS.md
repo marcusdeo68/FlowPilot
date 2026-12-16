@@ -14,8 +14,8 @@ usually the person's own, while an email was written to them: "I'll send the rep
 the sender's task.
 
 **Trade-off:** A source can now have several proposals, so deletion, the inbox list and
-the export had to change. An email is sent once: after suggestions arrive, the person
-cannot ask for a fresh set.
+the export had to change. Once suggestions arrive, the
+person cannot ask for a fresh set.
 
 ## 0059 - Replace the token key in three deployments, re-sealing in between
 

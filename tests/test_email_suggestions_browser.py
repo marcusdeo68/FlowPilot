@@ -1,5 +1,7 @@
 """Suggest tasks from an imported email in Chromium, with a fake Google and model (0114)."""
 
+import threading
+
 import pytest
 import test_ai_suggestions_browser as ai
 import test_gmail_browser as gm
@@ -173,6 +175,104 @@ def test_nothing_found_and_a_lost_answer(email_browser, pg):
     with pg[0].connect() as connection:
         count = connection.execute(text("SELECT count(*) FROM task_proposals")).scalar_one()
     assert count == 2
+
+
+# The page sees a failure at once, while the server goes on with the request.
+DROP_NEXT_ANSWER = """() => {
+    const real = window.fetch;
+    window.fetch = (...request) => {
+        window.fetch = real;
+        void real(...request);
+        return Promise.reject(new TypeError("connection lost"));
+    };
+}"""
+
+
+def test_checking_a_running_request_never_sends_the_email_twice(email_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _, _, model = email_browser
+    import_one(page, origin, provider)
+    started, finish = threading.Event(), threading.Event()
+
+    def slowly(request):
+        started.set()
+        assert finish.wait(30)
+        return reply(request)
+
+    model.respond = slowly
+    status = page.locator("#email-ai-status")
+    try:
+        page.evaluate(DROP_NEXT_ANSWER)
+        ask_button(page).click()
+        expect(status).to_contain_text("Could not confirm the request.")
+        assert started.wait(10)
+        for _ in range(2):
+            with page.expect_response("**/ai/task-suggestions") as checked:
+                ask_button(page).click()
+            assert checked.value.status == 409
+            expect(status).to_contain_text("Still working on this email.")
+        # A refusal of a check says nothing about the first request.
+        pattern = "**/ai/task-suggestions"
+        page.route(pattern, lambda route: route.fulfill(status=503, json={"detail": "x"}))
+        ask_button(page).click()
+        expect(status).to_contain_text("temporarily unavailable")
+        page.unroute(pattern)
+        ask_button(page).click()
+        expect(status).to_contain_text("Still working on this email.")
+    finally:
+        finish.set()
+    with pg[0].connect() as c:
+        for _ in range(100):
+            if c.execute(text("SELECT bool_and(settled_at IS NOT NULL) FROM ai_usage")).scalar():
+                break
+            c.rollback()
+            page.wait_for_timeout(100)
+    ask_button(page).click()
+    expect(status).to_have_text("This email already has AI suggestions. They are shown here.")
+    assert len(model.requests) == 1
+
+
+def test_typing_is_never_replaced_by_arriving_or_switched_suggestions(email_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _, _, model = email_browser
+    import_one(page, origin, provider)
+    page.get_by_role("button", name="Suggest task", exact=True).click()
+    title = page.get_by_label("Suggested task title", exact=True)
+    expect(title).to_be_editable()
+
+    # The answer is lost, and the check's settings request is slow.
+    pattern = "**/ai/task-suggestions"
+
+    def lose(route):
+        route.fetch()
+        route.abort()
+
+    page.route(pattern, lose)
+    ask_button(page).click()
+    expect(page.locator("#email-ai-status")).to_contain_text("Could not confirm the request.")
+    page.unroute(pattern)
+    waiting = []
+    page.route("**/ai/settings", lambda route: waiting.append(route))
+    with page.expect_request("**/ai/settings"):
+        ask_button(page).click()
+    expect(title).not_to_be_editable()
+    waiting[0].continue_()
+    page.unroute("**/ai/settings")
+    buttons = choices(page).get_by_role("button")
+    expect(buttons).to_have_count(3)
+    expect(title).to_be_editable()
+
+    # A partly typed date is not an input value yet, but switching would still drop it.
+    due = page.locator("#proposal-due-date")
+    due.evaluate("field => { field.value = ''; }")
+    due.focus()
+    page.keyboard.press("1")
+    assert due.evaluate("field => field.validity.badInput")
+    expect(buttons.nth(0)).to_be_disabled()
+    expect(page.locator("#proposal-draft-hint")).to_have_text("Enter a complete due date.")
+    assert len(model.requests) == 1
 
 
 @pytest.mark.parametrize(

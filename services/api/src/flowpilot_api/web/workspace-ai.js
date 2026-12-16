@@ -140,10 +140,11 @@ function createWorkspaceAi({
     }
   }
 
-  // Sends one request and answers {result}, {lost}, {conflict}, {problem}, or undefined
-  // when the page moved on. `what` identifies the text or email.
+  // Sends one request and answers {result}, {lost}, {running}, {conflict}, {problem}, or
+  // undefined when the page moved on. `what` identifies the text or email.
   async function send(path, what, body, sending) {
     const active = context;
+    const retried = unconfirmed.has(what);
     const requestId = unconfirmed.get(what) ?? crypto.randomUUID();
     unconfirmed.set(what, requestId);
     const owner = generation;
@@ -166,8 +167,14 @@ function createWorkspaceAi({
       return { lost: true };
     }
     if (owner !== generation) return undefined;
-    // The server answered, so a new request gets a new ID.
-    unconfirmed.delete(what);
+    const running = response.status === 409 && response.headers.has("Retry-After");
+    // A new request gets a new ID only once this one is known to be over. A refusal of a
+    // retry (a limit, an outage) says nothing about the first try, which may still run.
+    if (!running && (!retried || response.ok || response.status === 409)) unconfirmed.delete(what);
+    // The caller shows what a finished request left behind, so it must not be able to
+    // replace something typed while the settings load.
+    if (response.status === 409 && !running) await loadSettings();
+    if (owner !== generation) return undefined;
     setBusy(false);
     if (result) {
       writeAdmitted();
@@ -175,11 +182,9 @@ function createWorkspaceAi({
       return { result };
     }
     if (expired(response.status)) return undefined;
-    if (response.status === 404 || response.status === 409) {
-      const conflict = response.status === 409;
-      if (conflict) await loadSettings();
-      return owner === generation ? { conflict, missing: !conflict } : undefined;
-    }
+    if (running) return { running: true };
+    if (response.status === 409) return { conflict: true };
+    if (response.status === 404) return { missing: true };
     // The account-wide write limit is not the daily suggestion limit.
     const limited = await writeLimitProblem(response);
     return owner === generation ? { problem: limited ?? problem(response) } : undefined;
@@ -202,6 +207,9 @@ function createWorkspaceAi({
     if (answer.lost) {
       status.textContent = "Could not confirm the request. Your text is kept; choose Suggest "
         + "tasks again to check it without sending it twice.";
+    } else if (answer.running) {
+      status.textContent = "Still working on this text. Choose Suggest tasks again in a moment "
+        + "to check it without sending it twice.";
     } else if (answer.result) {
       input.value = "";
       syncCount();

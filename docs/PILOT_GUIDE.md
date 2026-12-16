@@ -217,10 +217,12 @@ Set it in Railway's **Variables** page, never in chat, a file or a command.
    `No other key is configured.`
 
 From step 3 on, don't roll back to a deployment from before step 2: it can't open tokens
-sealed with the new key, and new connections use that key as soon as step 3 is live. If
-you roll back from step 5 or 3 to step 2, new tokens are sealed with the old key again,
-so repeat from step 3 before removing it. If both the key and a copy of the database may have leaked, also ask people to
-disconnect and connect again.
+sealed with the new key, and new connections use that key as soon as step 3 is live.
+Otherwise go back one step at a time. After a rollback to step 2, new tokens are sealed
+with the old key again, so repeat from step 3 before removing it.
+
+If both the key and a copy of the database may have leaked, also ask people to disconnect
+and connect again.
 
 ### Read feedback
 

@@ -69,6 +69,9 @@ WORST_INPUT_TOKENS = 1500 + 4 * 2000 + 500
 # request can be billed for up to two attempts; the reservation covers both.
 MODEL_ATTEMPTS = 2
 DAILY_WINDOW = timedelta(hours=24)
+# Well past both attempts and their timeouts. A request that is still unsettled after this
+# was cut off by a restart and will never finish.
+RUNNING_LIMIT = timedelta(minutes=2)
 DUE_HORIZON_YEARS = 3
 REFERENCE_PREFIX = "ai-suggestion:"
 # One deployment-wide lock serializes the daily-cap and budget checks.
@@ -770,6 +773,10 @@ class DuplicateRequest(Exception):
     pass
 
 
+class RequestRunning(DuplicateRequest):
+    """This request was sent before and is still waiting for the model."""
+
+
 class AlreadySuggested(Exception):
     """This email already has AI suggestions."""
 
@@ -1074,11 +1081,14 @@ class AiSuggestionService:
                     raise ConsentRequired
                 source_text = load(c, member)  # Before the lock everyone shares.
                 c.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _RESERVE_LOCK})
-                if c.execute(
-                    text("SELECT 1 FROM ai_usage WHERE user_id=:user AND request_id=:request"),
-                    user | {"request": request_id},
-                ).first():
-                    raise DuplicateRequest
+                running = c.execute(
+                    text("""SELECT settled_at IS NULL
+                        AND created_at > statement_timestamp() - :limit
+                    FROM ai_usage WHERE user_id=:user AND request_id=:request"""),
+                    user | {"request": request_id, "limit": RUNNING_LIMIT},
+                ).scalar_one_or_none()
+                if running is not None:
+                    raise RequestRunning if running else DuplicateRequest
                 # Remove a small batch past retention; a failure must not block the request.
                 try:
                     with c.begin_nested():

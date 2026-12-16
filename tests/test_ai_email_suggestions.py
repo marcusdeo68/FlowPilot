@@ -185,6 +185,37 @@ def test_an_email_is_sent_only_once(ai_client, email):
     assert model.calls == 1 and len(base.usage_rows(engine)) == 1
 
 
+def test_a_repeat_says_whether_the_first_request_is_still_running(ai_client, email):
+    client, workspace, _, _, sign, model, engine = ai_client
+    request_id = uuid4()
+    seen = []
+
+    def repeat_meanwhile(_request):
+        again = ask(client, workspace, email, sign, request_id=request_id)
+        seen.append((again.status_code, again.json()["detail"], again.headers.get("Retry-After")))
+        return tool_reply({"abstain": True, "candidates": []})
+
+    model.respond = repeat_meanwhile
+    assert ask(client, workspace, email, sign, request_id=request_id).status_code == 200
+    assert seen == [(409, "This request is still running", "5")]
+    over = ask(client, workspace, email, sign, request_id=request_id)
+    assert (over.status_code, "Retry-After" in over.headers) == (409, False)
+    assert over.json()["detail"] == "This request was already sent"
+    assert model.calls == 1 and len(base.usage_rows(engine)) == 1
+
+    # A request cut off by a restart never settles; it must not look alive for ever.
+    for age, header in (("119 seconds", True), ("121 seconds", False)):
+        with engine.begin() as c:
+            c.execute(
+                text("""UPDATE ai_usage SET settled_at=NULL, outcome=NULL, cost_microusd=NULL,
+                input_tokens=NULL, output_tokens=NULL, latency_ms=NULL,
+                created_at=statement_timestamp() - CAST(:age AS interval)"""),
+                {"age": age},
+            )
+        over = ask(client, workspace, email, sign, request_id=request_id)
+        assert (over.status_code, "Retry-After" in over.headers) == (409, header)
+
+
 def test_an_email_without_tasks_can_be_asked_again(ai_client, email):
     client, workspace, _, _, sign, model, _ = ai_client
     model.respond = lambda _r: tool_reply({"abstain": True, "candidates": []})
