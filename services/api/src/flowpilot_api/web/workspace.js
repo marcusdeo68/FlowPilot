@@ -374,6 +374,17 @@ const calendar = createWorkspaceConnection({
   expired,
   target: importTarget,
 });
+// Ending Slack access also deletes its imported messages, so the inbox reloads.
+const slack = createWorkspaceConnection({
+  name: "slack",
+  label: "Slack",
+  words: SLACK_WORDS,
+  request,
+  expired,
+  target: importTarget,
+  imported: () => inbox.reload(),
+  ended: () => inbox.reload(),
+});
 const pilotFeedback = createWorkspaceFeedback({
   request,
   expired,
@@ -482,6 +493,7 @@ function clearSession() {
   pilotFeedback.clear();
   gmail.clear();
   calendar.clear();
+  slack.clear();
   clearTodayLists();
   clearScheduleDeadlines();
   week.clear();
@@ -548,6 +560,7 @@ function syncWorkspaceNavigation() {
 function loadSelectedWorkspaceView(review) {
   gmail.select();
   calendar.select();
+  slack.select();
   reminders.select(session ? select.value || undefined : undefined, session);
   inbox.clear();
   notes.clear();
@@ -1834,6 +1847,7 @@ async function start() {
     pilotFeedback.show(current);
     gmail.show();
     calendar.show();
+    slack.show();
     place.resume();
     await loadWorkspaces(undefined, undefined, true);
   } catch (status) {

@@ -8,9 +8,13 @@ counters are deleted 2 days after their day window started. Pending connections 
 deleted after a day and connection events after 365 days.
 Imported emails that no task uses are deleted after 90 days, and the record that
 a deleted email or calendar event was imported after 365 days.
-The AI, write-limit, Gmail and Google Calendar lines are printed only when some were deleted.
+Slack messages follow the email rules. Slack is also asked about every connection: if the
+person removed the app there, their imported messages are deleted. Slack requires that
+within 14 business days, so run this at least every two weeks while Slack is on.
+The AI, write-limit and provider lines are printed only when some were deleted.
 """
 
+import os
 import sys
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -21,7 +25,16 @@ from flowpilot_api.gmail_connections import GMAIL
 from flowpilot_api.gmail_import import purge_gmail_imports_all
 from flowpilot_api.provider_connections import purge_connection_records
 from flowpilot_api.retention import purge_ai_usage_all, purge_all, purge_write_limits_all
+from flowpilot_api.slack_connections import SLACK, SlackConnectionService
+from flowpilot_api.slack_import import expire_removed, purge_slack_imports_all
 from flowpilot_api.storage import create_database_engine
+
+
+def _check_slack(engine) -> tuple[int, int]:
+    service = SlackConnectionService.from_environment(
+        engine, os.environ.get("FLOWPILOT_BROWSER_ORIGIN")
+    )
+    return expire_removed(service) if service.enabled else (0, 0)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +54,12 @@ def main(argv: list[str] | None = None) -> int:
         imports = purge_gmail_imports_all(engine)
         calendar = purge_connection_records(engine, CALENDAR.name)
         calendar_records = purge_calendar_imports(engine)
+        slack = purge_connection_records(engine, SLACK.name)
+        slack_imports = purge_slack_imports_all(engine)
+        ended, unchecked = _check_slack(engine)
+    except ValueError:
+        print("Slack settings are invalid; its connections were not checked.", file=sys.stderr)
+        return 2
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -71,6 +90,20 @@ def main(argv: list[str] | None = None) -> int:
             f"Deleted {calendar[0]} pending Google Calendar connection(s), {calendar[1]} Google"
             f" Calendar connection event(s) and {calendar_records} imported-event record(s)."
         )
+    if any(slack) or any(slack_imports.values()):
+        print(
+            f"Deleted {slack[0]} pending Slack connection(s), {slack[1]} Slack connection"
+            f" event(s), {slack_imports['sources']} imported Slack source(s) and"
+            f" {slack_imports['records']} Slack import record(s)."
+        )
+    if ended:
+        print(f"Ended {ended} Slack connection(s) removed in Slack and deleted their messages.")
+    if unchecked:
+        print(
+            f"Could not check {unchecked} Slack connection(s). Run this again later.",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

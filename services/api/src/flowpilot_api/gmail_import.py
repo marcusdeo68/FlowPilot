@@ -230,7 +230,7 @@ def export_imported(connection: Connection, user_id: UUID, limit: int) -> list[d
 
 # Only sources their owner could delete now: the database refuses any other erasure.
 _OLD_SOURCES = """SELECT s.workspace_id, s.owner_id, s.id
-    FROM gmail_imported_messages g JOIN source_items s ON s.id=g.source_id
+    FROM {ledger} g JOIN source_items s ON s.id=g.source_id
     JOIN memberships m ON m.workspace_id=s.workspace_id AND m.user_id=s.owner_id
     WHERE g.imported_at < statement_timestamp() - interval '90 days'
     AND (CAST(:user AS uuid) IS NULL OR g.user_id=:user)
@@ -239,6 +239,9 @@ _OLD_SOURCES = """SELECT s.workspace_id, s.owner_id, s.id
         WHERE e.workspace_id=s.workspace_id AND e.source_id=s.id)
     AND s.id <> ALL(CAST(:passed AS uuid[]))
     ORDER BY g.imported_at LIMIT :batch"""
+
+
+Ledger = Literal["gmail_imported_messages", "slack_imported_messages"]
 
 
 def _delete_old_source(engine: Engine, workspace_id: UUID, owner_id: UUID, source_id: UUID) -> bool:
@@ -258,14 +261,20 @@ def _delete_old_source(engine: Engine, workspace_id: UUID, owner_id: UUID, sourc
 
 
 def purge_imported_sources(
-    engine: Engine, *, user_id: UUID | None = None, batch: int = 100, batches: int | None = None
+    engine: Engine,
+    *,
+    user_id: UUID | None = None,
+    batch: int = 100,
+    batches: int | None = None,
+    ledger: Ledger = "gmail_imported_messages",
 ) -> int:
     """Delete imported sources older than 90 days that no task uses, one at a time."""
     deleted, passed = 0, []
     while batches is None or batches > 0:
         with engine.connect() as c:
             rows = c.execute(
-                text(_OLD_SOURCES), {"user": user_id, "passed": passed, "batch": batch}
+                text(_OLD_SOURCES.format(ledger=ledger)),
+                {"user": user_id, "passed": passed, "batch": batch},
             ).all()
         for workspace_id, owner_id, source_id in rows:
             if _delete_old_source(engine, workspace_id, owner_id, source_id):
@@ -278,13 +287,15 @@ def purge_imported_sources(
     return deleted
 
 
-def purge_tombstones(engine: Engine, *, user_id: UUID | None = None) -> int:
-    """Delete year-old records of emails whose source is gone."""
+def purge_tombstones(
+    engine: Engine, *, user_id: UUID | None = None, ledger: Ledger = "gmail_imported_messages"
+) -> int:
+    """Delete year-old records of messages whose source is gone."""
     with engine.begin() as c:
         return c.execute(
-            text("""DELETE FROM gmail_imported_messages WHERE source_id IS NULL
+            text(f"""DELETE FROM {ledger} WHERE source_id IS NULL
             AND imported_at < statement_timestamp() - interval '365 days'
-            AND (CAST(:user AS uuid) IS NULL OR user_id=:user)"""),
+            AND (CAST(:user AS uuid) IS NULL OR user_id=:user)"""),  # noqa: S608
             {"user": user_id},
         ).rowcount
 

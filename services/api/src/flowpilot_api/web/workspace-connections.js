@@ -4,7 +4,7 @@
 // unless the server reports it as available. Connecting leaves FlowPilot for the
 // provider's consent page and comes back through a confirmation page; the account is
 // shown with textContent only. An import runs only when the person clicks.
-function createWorkspaceConnection({ name, label, words, request, expired, target, imported }) {
+function createWorkspaceConnection({ name, label, words, request, expired, target, imported, ended }) {
   const path = "connections/" + name;
   const find = part => document.querySelector(`#${name}-${part}`);
   const panel = find("panel");
@@ -57,14 +57,14 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
     const version = generation;
     busy = true;
     render();
-    state.textContent = "Opening Google…";
+    state.textContent = `Opening ${words.company}…`;
     try {
       const result = await request(path + "/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ disclosure_version: current.disclosure_version }),
       });
-      // Signed out or switched while waiting: do not leave for Google.
+      // Signed out or switched while waiting: do not leave for the provider.
       if (version !== generation) return;
       window.location.assign(result.authorization_url);
     } catch (status) {
@@ -107,6 +107,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       if (status === 409 && typeof problem === "string") {
         importStatus.textContent = problem;
         load(); // The connection may have expired or gone.
+        ended?.();
       } else if (status === 403) {
         importStatus.textContent = words.forbidden;
       } else if (status === 429) {
@@ -131,8 +132,9 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       render();
       importStatus.textContent = words.kept;
       state.textContent = result.revoked
-        ? `${label} disconnected. Google no longer gives FlowPilot access.`
-        : `${label} disconnected. To be sure Google removed access, check your Google Account's third-party connections.`;
+        ? `${label} disconnected. ${words.company} no longer gives FlowPilot access.`
+        : `${label} disconnected. To be sure ${words.company} removed access, check ${words.checkAccess}.`;
+      ended?.();
     } catch (status) {
       if (version !== generation) return;
       busy = false;
@@ -166,6 +168,8 @@ function countOf(count, noun) {
 }
 
 const GMAIL_WORDS = {
+  company: "Google",
+  checkAccess: "your Google Account's third-party connections",
   importing: "Importing labelled emails…",
   forbidden: "You can't add to this workspace's inbox.",
   kept: "Emails you already imported stay in your Private inbox.",
@@ -186,7 +190,28 @@ const GMAIL_WORDS = {
   },
 };
 
+const SLACK_WORDS = {
+  company: "Slack",
+  checkAccess: "the apps you allowed in Slack's settings",
+  importing: "Importing marked messages…",
+  forbidden: "You can't add to this workspace's inbox.",
+  kept: "The messages you imported were deleted from FlowPilot. Tasks you made from them stay.",
+  added: result => result.imported,
+  result(result) {
+    const parts = [];
+    if (result.imported) parts.push(`Imported ${countOf(result.imported, "message")} into your Private inbox.`);
+    else if (!result.stopped) parts.push("No new messages marked 📥. In Slack, react to a message with :inbox_tray:, then import again.");
+    if (result.stopped === "busy") parts.push("Slack asked FlowPilot to wait. Import again in a few minutes for the rest.");
+    else if (result.stopped === "unavailable") parts.push("Slack stopped answering. Import again later for the rest.");
+    else if (result.stopped === "deadline") parts.push("Slack was slow. Import again in a minute.");
+    else if (result.imported && result.more) parts.push("There may be more. Import again in a minute.");
+    return parts.join(" ");
+  },
+};
+
 const CALENDAR_WORDS = {
+  company: "Google",
+  checkAccess: "your Google Account's third-party connections",
   importing: "Importing the next 14 days…",
   forbidden: "You can't add events to this workspace.",
   kept: "Events you already imported stay in FlowPilot.",

@@ -192,6 +192,8 @@ function createWorkspaceInbox({
     }
     if (previewFields.reference.textContent.startsWith("gmail:")) {
       text += " The email stays in Gmail, and FlowPilot will not import it again.";
+    } else if (previewFields.reference.textContent.startsWith("slack:")) {
+      text += " The message stays in Slack, and FlowPilot will not import it again while Slack is connected.";
     }
     prompt.textContent = text;
     group.setAttribute("aria-labelledby", prompt.id);
@@ -688,7 +690,7 @@ function createWorkspaceInbox({
     // New emails arrived. Reloading closes the open source, so never drop a draft.
     reload() {
       const draft = hasChanges() || dueDate.validity.badInput;
-      if (saving || confirming || draft) feedback.textContent = "Refresh the inbox to see the new emails.";
+      if (saving || confirming || draft) feedback.textContent = "Refresh the inbox to see what changed.";
       else void loadInbox();
     },
     show(workspaceId, csrf, canWrite, review) {
