@@ -824,3 +824,10 @@ fails. Explain why the source cannot simply be deleted there, and what another m
 sees on the task before and after. Then describe how FlowPilot learns that someone
 removed the app in Slack, and what would happen if nobody ran `purge_expired` for a
 month.
+
+## Letting a machine start one job and nothing else
+
+Read [0120](implementation/0120-scheduled-cleanup.md). In `maintenance_routes.py`, replace
+the advisory lock with `True` and predict which test in `tests/test_maintenance.py` fails.
+Then return 200 for a partial result and say who would notice, and when. Finally, list what
+someone could do with a leaked cleanup key, and compare that with a leaked database address.

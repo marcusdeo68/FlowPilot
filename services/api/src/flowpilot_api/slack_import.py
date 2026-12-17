@@ -265,11 +265,17 @@ def count_active(engine: Engine) -> int:
         ).scalar_one()
 
 
-def expire_removed(service: SlackConnectionService) -> tuple[int, int]:
+def expire_removed(
+    service: SlackConnectionService,
+    *,
+    seconds: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[int, int]:
     """Ask Slack about every connection, and end those whose app or account is gone.
 
     Slack requires deleting the data within 14 business days of a removal, and nothing
     tells FlowPilot about one. Returns how many ended and how many could not be checked.
+    After ``seconds``, the connections that are left count as not checked.
     """
     _, client = service.require()
     with service.engine.connect() as c:
@@ -284,7 +290,10 @@ def expire_removed(service: SlackConnectionService) -> tuple[int, int]:
             .all()
         )
     ended = unchecked = 0
-    for row in rows:
+    started = clock()
+    for done, row in enumerate(rows):
+        if seconds is not None and clock() - started >= seconds:
+            return ended, unchecked + len(rows) - done
         sealed = Sealed(row["key_id"], row["token_nonce"], row["token_ciphertext"])
         try:
             client.identity(service.unseal_stored(row["id"], row["user_id"], sealed))

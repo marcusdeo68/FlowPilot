@@ -53,6 +53,7 @@ from flowpilot_api.ingress import (
 )
 from flowpilot_api.login import Exchange, LoginConfig, LoginFlow
 from flowpilot_api.login_transactions import InvalidLoginTransaction, LoginStorageUnavailable
+from flowpilot_api.maintenance_routes import cleanup_key_from_environment, maintenance_routes
 from flowpilot_api.membership_service import (
     InvitationConflict,
     InvitationInfo,
@@ -260,6 +261,7 @@ def create_workspace_app(
     slack: Callable[[Engine], SlackConnectionService] | None = None,
     write_limits: WriteLimits | None = None,
     write_clock: Callable[[], datetime] | None = None,
+    cleanup_key: str | None = None,
 ) -> FastAPI:
     """Build the workspace API. ``write_clock`` is for tests only."""
     if hosted is None:
@@ -324,6 +326,7 @@ def create_workspace_app(
     )(engine)
     # Invalid limit settings fail here, at startup.
     limiter = WriteLimiter(engine, write_limits or WriteLimits.from_environment(), write_clock)
+    cleanup_key = cleanup_key or cleanup_key_from_environment()
     service = WorkService(engine)
     memberships = MembershipService(engine)
     inbox = InboxService(engine)
@@ -1091,6 +1094,8 @@ def create_workspace_app(
     )
     app.include_router(feedback_routes(FeedbackService(engine), read_identity, write_identity))
     app.include_router(ai_routes(ai_service, read_identity, write_identity))
+    if cleanup_key is not None:
+        app.include_router(maintenance_routes(cleanup_key, engine, slack_service))
     if browser is not None:
         app.include_router(
             browser.routes(bearer_identity, lambda user: limiter.admit(user.principal))

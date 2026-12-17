@@ -326,6 +326,20 @@ rules and errors as Gmail's, except:
 
 The download has a `slack` object with `connections`, `events` and `imported_messages`.
 
+### Scheduled cleanup (increment 0120)
+
+`POST /api/v2/maintenance/cleanup` exists only when `FLOWPILOT_CLEANUP_KEY` is set. It
+takes `Authorization: Bearer <key>` and no body, and ignores cookies and user tokens.
+
+| Status | `result` | Meaning |
+| --- | --- | --- |
+| 200 | `finished` | Everything done |
+| 424 | `partial` | At least one Slack connection was not checked |
+| 409 | `running` | Another run is going |
+| 429, with `Retry-After` | `too_soon` | Less than 60 seconds since the last run |
+| 503 | `failed` | The database failed |
+| 401 | none | Missing or wrong key |
+
 ## Optional browser session contract (increment 0012)
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET

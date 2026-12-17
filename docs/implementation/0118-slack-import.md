@@ -64,8 +64,8 @@ as evidence, or in a workspace where the person can no longer write, cannot be d
 so its summary, excerpt and reference are replaced. A suggestion made from it starts as a
 copy of the message, so its title is replaced too, and an unreviewed one is dismissed.
 
-**Nothing runs `purge_expired` automatically.** While Slack is on, the operator must run
-it at least every two weeks.
+**`purge_expired` must run at least every two weeks while Slack is on.** A
+[weekly job](0120-scheduled-cleanup.md) can start it, once it is set up.
 
 ## Why it is structured this way
 
