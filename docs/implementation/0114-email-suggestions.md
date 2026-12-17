@@ -50,7 +50,8 @@ row says `discarded`. The call still counts toward the limits, because it was pa
   someone else's email is different, so they are asked again. The Gmail disclosure also
   says when an email leaves FlowPilot.
 - **Checking a lost answer never sends the email again.** The page keeps the request's ID
-  until it knows how the request ended. While the model is still working, the server
+  until it knows how the request ended, also while
+  the person looks at another view. While the model is still working, the server
   answers 409 with `Retry-After` and the page says so. Afterwards a 409 means it is over,
   and the saved suggestions are shown. If nothing was found, the person may ask again.
 
@@ -81,7 +82,7 @@ over, and neither loses data.
 ## Limitations
 
 - **Two separate requests can both send the email.** Asking in two tabs at once, or
-  reloading the page while a request runs and asking again, makes a new request. Only one
+  reloading the page or signing in again while a request runs, makes a new request. Only one
   set of suggestions is kept, but both calls are paid for and count toward the limits.
 - **Rolling back.** The release before this one expects at most one suggestion per
   source. Once an email has several, that release fails when someone asks for a

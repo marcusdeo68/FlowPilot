@@ -57,6 +57,10 @@ class StaleDisclosure(Exception):
     pass
 
 
+class AlreadyConnected(Exception):
+    """This provider's active connection must be ended before connecting again."""
+
+
 class GrantRefused(Exception):
     """The provider answered, but the grant cannot be used. ``reason`` is a fixed label."""
 
@@ -269,6 +273,15 @@ class ConnectionService(ABC, Generic[C]):
         try:
             with self.engine.begin() as c:
                 user_id = self._user_id(c, principal, lock=True)
+                if (
+                    not self.spec.replaceable
+                    and c.execute(
+                        text("""SELECT 1 FROM provider_connections
+                        WHERE user_id=:user AND provider=:provider AND status='active'"""),
+                        {"user": user_id, "provider": self.spec.name},
+                    ).first()
+                ):
+                    raise AlreadyConnected  # Before the person is asked for consent.
                 # Only the newest pending connection of an account and provider can finish.
                 c.execute(
                     text("""UPDATE gmail_connect_transactions SET consumed_at=clock_timestamp()

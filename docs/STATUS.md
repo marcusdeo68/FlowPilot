@@ -13,6 +13,10 @@ verification for each revision. Update this file when an item's state changes.
   Slack returns full message text with only `reactions:read`. Open gaps: the whole flow
   has not run against real Slack, and `purge_expired` must run at least every two weeks
   while Slack is on, but nothing schedules it.
+- Follow-ups from the audits of #124 to #127: an email is not sent again after a change
+  of view or a proxy timeout, a provider's long wait is not slept through, half-typed
+  dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
+  twice, and the same encryption key under two IDs is refused at startup.
 - [0114](implementation/0114-email-suggestions.md) suggests tasks from one imported
   email when the person chooses **Suggest tasks with AI** (decision 0060, migration
   0030). Up to five suggestions belong to the email's source and are reviewed one by

@@ -298,8 +298,16 @@ class CalendarImportService:
             return None
         if not isinstance(current.data, Event):
             return None
+        # An import that overlapped this one may have changed the event, or replaced it.
+        version = c.execute(
+            text("""SELECT work_version FROM calendar_imported_events
+            WHERE user_id=:user AND event_id=:event AND work_id=:work FOR UPDATE"""),
+            {"user": member.user_id, "event": event_id, "work": row["work_id"]},
+        ).scalar_one_or_none()
+        if version is None:
+            return None
         untouched = (
-            current.version == row["work_version"]
+            current.version == version
             and current.creator_id == member.user_id
             and current.visibility == Visibility.PRIVATE
         )

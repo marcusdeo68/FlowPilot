@@ -29,6 +29,7 @@ TIMEOUT_SECONDS = 20.0
 # One retry at most: each attempt can be billed, and the reservation covers
 # MODEL_ATTEMPTS attempts.
 MAX_RETRIES = MODEL_ATTEMPTS - 1
+MAX_RETRY_WAIT_SECONDS = 10.0
 _SDK_LOGGERS = ("anthropic", "httpx2", "httpcore2")
 
 
@@ -59,6 +60,24 @@ def _silence_sdk_debug() -> None:
             logger.setLevel(logging.INFO)
 
 
+def _no_long_waits(response: Any) -> None:
+    """Stop the SDK from retrying when the provider asks for a long wait.
+
+    The SDK would sleep for as long as it is told, while a person waits for the answer.
+    """
+    headers = response.headers
+    for name, scale in (("retry-after-ms", 1000), ("retry-after", 1)):
+        value = headers.get(name)
+        if value is None:
+            continue
+        try:
+            short = 0 <= float(value) / scale <= MAX_RETRY_WAIT_SECONDS
+        except ValueError:  # A date, or nonsense.
+            short = False
+        if not short:
+            headers["x-should-retry"] = "false"
+
+
 class AnthropicModelClient:
     def __init__(self, settings: AiSettings, *, transport: Any = None):
         if "ANTHROPIC_CUSTOM_HEADERS" in os.environ:
@@ -70,6 +89,7 @@ class AnthropicModelClient:
             "trust_env": False,  # No HTTP(S)_PROXY, ALL_PROXY, SSL_CERT_FILE or netrc.
             "follow_redirects": False,
             "timeout": TIMEOUT_SECONDS,
+            "event_hooks": {"response": [_no_long_waits]},
         }
         if transport is not None:  # Tests pass httpx2.MockTransport; nothing else does.
             options["transport"] = transport
@@ -78,7 +98,7 @@ class AnthropicModelClient:
             api_key=settings.api_key,
             base_url=API_URL,
             timeout=TIMEOUT_SECONDS,
-            max_retries=MAX_RETRIES,  # The SDK's backoff honours Retry-After.
+            max_retries=MAX_RETRIES,  # The SDK honours a short Retry-After.
             http_client=anthropic.DefaultHttpxClient(**options),
             open_telemetry=False,
         )

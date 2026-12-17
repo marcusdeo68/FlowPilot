@@ -97,3 +97,9 @@ def test_empty_or_oversized_tokens_are_not_sealed():
     for token in ("", "x" * 2049):
         with pytest.raises(ValueError):
             keys.seal(token, aad())
+
+
+def test_one_key_under_two_ids_is_refused_without_showing_it():
+    with pytest.raises(ValueError, match="same key under two IDs") as caught:
+        TokenKeys.parse("k2:" + "A" * 43 + ",k1:" + "A" * 43)
+    assert "AAAA" not in str(caught.value)
