@@ -83,7 +83,7 @@ def watch_csp(page):
 def open_inbox(page, origin, provider, name="AI workspace"):
     lb.open_workspace(page, origin, provider)
     workspace = lb.create_workspace_in_browser(page, origin, name)
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    mobile.view(page, "Private inbox")
     page.locator("#inbox-status").filter(has_not_text="Loading").wait_for()
     return workspace
 
@@ -162,7 +162,7 @@ def test_consent_suggest_review_accept_and_turn_off(ai_browser, pg):
     with pg[0].connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM work_items")).scalar_one() == 1
 
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    mobile.view(page, "Private inbox")
     page.get_by_role("button", name="Turn off AI suggestions", exact=True).click()
     expect(page.locator("#ai-status")).to_have_text("AI suggestions are off. Nothing more is sent.")
     expect(page.locator("#ai-form")).to_be_hidden()

@@ -56,6 +56,7 @@ def test_reload_reopens_the_last_workspace_view_and_filters(login_browser):
 
     page.get_by_role("button", name="Work items", exact=True).click()
     workspace.select_option(alpha)
+    lb.open_work_tools(page)
     page.get_by_label("Task status", exact=True).select_option("")
     page.get_by_label("Priority filter", exact=True).select_option("high")
     page.get_by_label("Sort by", exact=True).select_option("due")
@@ -64,6 +65,7 @@ def test_reload_reopens_the_last_workspace_view_and_filters(login_browser):
     assert "priority=high" in first.value.url and "sort=due" in first.value.url
     assert "task_status" not in first.value.url
     expect(workspace).to_have_value(alpha)
+    lb.open_work_tools(page)
     expect(page.get_by_label("Task status", exact=True)).to_have_value("")
     expect(page.get_by_label("Priority filter", exact=True)).to_have_value("high")
     expect(page.get_by_label("Sort by", exact=True)).to_have_value("due")
@@ -94,6 +96,7 @@ def test_access_and_data_views_are_never_where_flowpilot_reopens(login_browser):
     page, _, origin, provider, _, _ = login_browser
     two_workspaces(page, origin, provider)
     page.get_by_role("button", name="Notes", exact=True).click()
+    lb.open_settings(page)
     page.get_by_role("button", name="Your data", exact=True).click()
     reload(page)
     expect(page.get_by_role("button", name="Notes", exact=True)).to_have_attribute(
@@ -131,6 +134,7 @@ def test_tampered_or_stale_places_fall_back_to_defaults(login_browser, raw):
         "aria-pressed", "true"
     )
     expect(page.get_by_label("Work view", exact=True)).to_have_value("all")
+    lb.open_work_tools(page)
     expect(page.get_by_label("Task status", exact=True)).to_have_value("unfinished_work")
     expect(page.get_by_label("Sort by", exact=True)).to_have_value("")
     assert probes == [] and errors == []
@@ -149,6 +153,7 @@ def test_sign_out_forgets_the_place_and_another_tab_stops_saving(login_browser):
     expect(page.get_by_text("You are signed out.", exact=True)).to_be_visible()
     assert places(page) == {}
     # The other tab learns of the sign-out and does not write the place back.
+    lb.open_work_tools(stale)
     stale.get_by_label("Priority filter", exact=True).select_option("low")
     stale.wait_for_timeout(500)
     assert places(stale) == {}

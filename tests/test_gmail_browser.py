@@ -93,9 +93,10 @@ def test_connect_finish_and_disconnect(gmail_browser):
     assert google.exchanges == []
     page.get_by_role("button", name="Finish connecting Gmail", exact=True).click()
     page.wait_for_url(origin + "/api/v2/workspace")
+    lb.wait_for_workspace_list(page)
     assert len(google.exchanges) == 1
 
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    mobile.view(page, "Private inbox")
     state = page.locator("#gmail-state")
     expect(state).to_have_text('Connected as <b onclick="x">mail</b>@example.com.')
     assert page.locator("#gmail-panel b").count() == 0
@@ -138,7 +139,8 @@ def test_gmail_panel_fits_phones_and_passes_axe(gmail_browser, login_browser_con
     mobile.check(page, "Finish connecting Gmail", width)
     page.get_by_role("button", name="Finish connecting Gmail", exact=True).click()
     page.wait_for_url(origin + "/api/v2/workspace")
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    lb.wait_for_workspace_list(page)
+    mobile.view(page, "Private inbox")
     expect(page.locator("#gmail-state")).to_contain_text("Connected as")
     page.get_by_role("button", name="Import labelled emails", exact=True).click()
     expect(page.locator("#gmail-import-status")).to_have_text("No new emails labelled FlowPilot.")
@@ -156,7 +158,8 @@ def connect(page, origin, provider, name="Gmail workspace"):
     page.get_by_role("link", name="Allow").click()
     page.get_by_role("button", name="Finish connecting Gmail", exact=True).click()
     page.wait_for_url(origin + "/api/v2/workspace")
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    lb.wait_for_workspace_list(page)
+    mobile.view(page, "Private inbox")
     page.locator("#inbox-status").filter(has_not_text="Loading").wait_for()
 
 
@@ -190,8 +193,9 @@ def test_import_shows_email_as_text_and_deletes_for_good(gmail_browser):
     assert page.locator("#inbox-panel img").count() == 0
 
     page.locator("#delete-source").click()
-    expect(page.locator("#source-delete-prompt")).to_contain_text(
-        "The email stays in Gmail, and FlowPilot will not import it again."
+    expect(page.locator("#source-delete-prompt")).to_have_text(
+        "Delete this source permanently? This cannot be undone. "
+        "The email stays in Gmail, and FlowPilot will not import it again for at least a year."
     )
     page.get_by_role("group").get_by_role("button", name="Delete source", exact=True).click()
     expect(page.locator("#inbox-feedback")).to_have_text("Source deleted.")

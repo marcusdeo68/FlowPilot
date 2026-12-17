@@ -1,5 +1,12 @@
 # Learning guide for the current foundation
 
+## Revealing controls on demand
+
+In Work items, open Filters & search using the keyboard and select High
+priority. Close the section, then inspect the selected option and the text
+in the summary. Explain why closing a native disclosure leaves the filter
+active. See [0110b](implementation/0110b-jade-workspace.md).
+
 ## Liveness and readiness in a packaged deployment
 
 Run the hosted image rehearsal and compare the probe responses before and after
@@ -824,3 +831,53 @@ fails. Explain why the source cannot simply be deleted there, and what another m
 sees on the task before and after. Then describe how FlowPilot learns that someone
 removed the app in Slack, and what would happen if nobody ran `purge_expired` for a
 month.
+## Design tokens and the cascade
+
+Read [0109a](implementation/0109a-design-foundation.md) and
+`web/workspace.css`. Change `--fp-button-bg` in the dark block only and
+predict which buttons change in each color scheme. Then explain why
+`#workspace-views [aria-pressed="true"] .icon` needs the ID in its selector
+(compare its specificity with `#show-work .icon`), and what a browser without
+`:has()` shows at 1280 px.
+
+## Visually hidden is not aria-hidden
+
+Read [0109b](implementation/0109b-work-cards.md). In DevTools, compare a work
+card's `.chips` `textContent` and `innerText`. Then set one `.visually-hidden`
+separator to `display: none` and inspect the accessible text again. Explain why
+the separators are clipped instead of hidden, and why the checklist
+`<progress>` gets `aria-hidden="true"`.
+
+## Preserving disclosure state
+
+Open Task details in [0110d](implementation/0110d-sand-workspace.md) and
+complete a checklist step. Compare replacing the contents of a chip group
+with replacing the entire details element. Which one preserves the open
+state, and why?
+
+## Nested disclosures and focus
+
+In the [compact list](implementation/0110e-compact-work-list.md), open a
+sharing review, collapse the whole item and close the review. Which
+summary gets focus? Repeat with just More actions collapsed. Explain
+why the nearest closed ancestor alone cannot always restore focus.
+
+## Filtering an ordered page
+
+In [the mint workspace](implementation/0110f-mint-workspace.md), create
+20 tasks due this week and a later one. Explain why Due soon requests
+21 rows and uses the last displayed task as its cursor when a 21st task
+is inside the date window.
+
+## Combining a palette with the device theme
+
+In [0110g](implementation/0110g-workspace-palettes.md), choose Coastal blue
+and inspect the header color token in DevTools. Switch the device theme
+without reloading. Explain how the root palette selector and the media
+query combine, and what happens when the saved option ID is unknown.
+
+## 0110h Calendar boundaries
+
+Pick a week containing a daylight saving change. Compare the two local
+midnights a week apart in UTC. Why would adding 168 hours miss or repeat
+part of a day? Trace the answer in the [calendar note](implementation/0110h-workspace-calendar.md).

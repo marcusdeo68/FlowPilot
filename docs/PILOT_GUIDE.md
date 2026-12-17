@@ -20,7 +20,7 @@ is due. Add work with **New task** or **New event**, and keep loose text in
 **Notes** or **Private inbox**. FlowPilot reopens where you left off.
 
 **FlowPilot keeps no backups.** Anything can be lost if the database fails.
-Under **Your data**, choose **Download my data** for anything you want to keep.
+Open **Settings**, then **Your data**. Choose **Download my data** for anything you want to keep.
 
 Choose **Help** at the top of FlowPilot to open this page again.
 
@@ -44,6 +44,12 @@ On your first visit, FlowPilot suggests a workspace called **My workspace**.
 Rename it if you like, then choose **Create workspace**. Only you can see it
 unless you invite someone.
 
+Choose **New workspace** to create another one. Open **Filters & search**
+in Work items to find work by title or narrow the list by status, priority
+or project. Closing the controls keeps those choices active. Choose a task or event to see its details.
+Open **More actions** for available editing, status, checklist, sharing and
+cancellation options.
+
 FlowPilot reopens where you left off in this browser: the same workspace,
 view and Work items choices. **Sign out** forgets it.
 
@@ -52,6 +58,11 @@ creates the next one, due one step later, with its checklist unchecked.
 
 Completed something by mistake? Choose **Undo completion**, or filter Work
 items by Completed and choose **Reopen task**.
+
+On a phone, open **Menu** to switch views or access **Invitations** and
+**Settings**. In Work items, **Due soon** shows unfinished tasks due from
+today through the next six local dates. **High priority** shows unfinished
+high-priority tasks.
 
 Work items starts on **Unfinished** in **Task status**: open, active and
 blocked tasks and upcoming events. Finished work moves out of the list; choose
@@ -76,6 +87,18 @@ undone. A source that a task uses as evidence cannot be deleted until that task
 is canceled and deleted. Each AI suggestion keeps its own copy of the pasted
 text, so delete each one you want gone.
 
+Open **Calendar** in the sidebar, or choose **Menu** on a phone.
+Select a date to see events and unfinished tasks due that day in your
+time zone. Choose a title to open it. **New event** starts on the selected
+day. Check the times before saving. Use **Today** to return to the current
+date. A plus sign after a count means that day may have more items.
+
+If connections are enabled, open **Private inbox** to connect Gmail,
+Google Calendar or Slack. Import emails labelled FlowPilot, the next
+14 days of calendar events or Slack messages you marked with the inbox
+tray reaction. Imports run when you choose them. Imported events appear
+in Calendar. Saving an event here does not change Google Calendar.
+
 To see your week at a glance, choose **Schedule** in **Work view**, then
 **Week**. Each day lists its events (in your time zone) and the unfinished
 tasks due that day; use **Previous week** and **Next week** to move, and choose
@@ -83,7 +106,7 @@ a title to open it.
 
 ### Join a shared workspace
 
-1. Under **Invitations**, at the bottom of the page, choose **Copy user ID** and send the ID to the
+1. Under **Invitations**, in the workspace bar (inside Menu on phones), choose **Copy user ID** and send the ID to the
    workspace owner. It is not a password. It only lets them offer you an
    invitation.
 2. When they say it is sent, reload FlowPilot or choose **Refresh
@@ -93,7 +116,7 @@ a title to open it.
 
 ### Your data
 
-Under **Your data**, choose **Download my data** for a copy of what you can
+Open **Settings**, then **Your data**. Choose **Download my data** for a copy of what you can
 see in the selected workspace. **Leave workspace…** is permanent: your
 private notes, items, and sources there are deleted, and shared items you
 added stay with the workspace. You cannot rejoin. The only owner of a
@@ -107,7 +130,7 @@ want to keep.
 
 ### Reminders
 
-Choose **In-app reminders** to see tasks due today and events starting soon.
+Open **Settings** in the workspace bar and choose **In-app reminders** to see tasks due today and events starting soon.
 Under **Reminder settings**, choose tasks, events or both, a priority, how long
 before an event to remind you, and how long **Snooze** lasts. **Remind about
 due tasks** can start a task's reminder the day before, 2 days before or a week

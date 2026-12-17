@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import test_login_browser as lb
-from test_reminder_persistence_browser import PREFIX, controls, is_poll, saved, seed_event
+from test_reminder_persistence_browser import PREFIX, is_poll, open_controls, saved, seed_event
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
@@ -100,7 +100,7 @@ def opt_in(page):
     """Turn on reminders and background notifications; wait for the worker."""
     from playwright.sync_api import expect
 
-    c = controls(page)
+    c = open_controls(page)
     focus(page, True)
     with page.expect_response(is_poll):
         c["toggle"].click()
@@ -270,7 +270,7 @@ def test_blocked_or_missing_notifications_keep_in_app_reminders(login_browser):
           Notification.requestPermission = async () => "denied";
         }"""
     )
-    c = controls(page)
+    c = open_controls(page)
     with page.expect_response(is_poll):
         c["toggle"].click()
     c["settings"].click()
@@ -285,10 +285,11 @@ def test_blocked_or_missing_notifications_keep_in_app_reminders(login_browser):
     page.add_init_script("delete window.Notification;")
     with page.expect_response(is_poll):
         page.reload()
+    lb.open_settings(page)
     page.get_by_text("Reminder settings", exact=True).click()
     notify = page.get_by_role("button", name="Background notifications", exact=True)
     expect(notify).to_be_disabled()
-    expect(controls(page)["popup"].get_by_text("Synthetic yoga", exact=True)).to_be_visible()
+    expect(c["popup"].get_by_text("Synthetic yoga", exact=True)).to_be_visible()
 
 
 def test_hidden_tab_wakes_past_events_already_under_way(login_browser):

@@ -1,10 +1,28 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-14 UTC. This file records implementation evidence, known issues, and
+Updated: 2026-12-16 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0110h](implementation/0110h-workspace-calendar.md) combines the local frontend
+  with 0118 and 0119. Calendar uses scoped week reads. Desktop navigation is
+  vertical and Settings contains Your data. All 38 focused calendar, preview,
+  theme and Help tests passed. The independent default run passed 1,036
+  checks with 988 service cases skipped. Broader service checks are running.
+  Docker, hosted CI and live accounts are unverified.
+  FP-0110H-01 affected the accessible name of a date with a count. Select a
+  busy date on a phone and run axe to reproduce the mismatch. Rendering the
+  count as a decorative badge while announcing the total in the button label
+  passed the three phone checks. Closed.
+  FP-0110H-02 affected the mobile provider test after OAuth. Returning before
+  the workspace list was restored could leave Menu closed. Wait for the list
+  before opening the inbox. Eight mobile variants passed on retry. Closed.
+  FP-0110H-03 covered a failed weekly read masking lost access in another
+  week. A 503 followed by 401 or 403 must clear the session or workspace
+  view. Prioritize access failures across all settled reads. Both Chromium
+  regressions passed. Closed.
 
 - [0118](implementation/0118-slack-import.md) connects one fixed Slack workspace and
   imports messages the person marked 📥 when they click **Import marked messages**
@@ -54,6 +72,76 @@ verification for each revision. Update this file when an item's state changes.
   $0.10/$0.50 per million tokens, with a $2 monthly budget and 20 requests per
   person per day. A smoke call from inside the container returned two
   candidates.
+- [0110g](implementation/0110g-workspace-palettes.md) restores a more
+  visible rose cloud and adds four color schemes in Settings. Each
+  follows the device theme and is saved in the browser. All 29 focused
+  contrast and browser checks passed. FP-0110G-01 covered release overlap
+  where a previous workspace page has no palette selector. The new script
+  skips chooser setup in that case. Verify workspace startup with the
+  older markup. This passed in Chromium. The broad run passed 1,394
+  cases and reported three failures. All three passed on the final
+  retry. The original run used an earlier test callback and had two
+  loading timeouts. WebKit smoke and the package build passed. Firefox
+  failed before navigation. Docker and hosted CI are unverified.
+
+- [0110f](implementation/0110f-mint-workspace.md) moves navigation and
+  invitations above the list, adds Due soon and High priority, and holds
+  item metadata until the row opens. On phones, Menu contains workspace
+  and account controls. FP-0110F-01 was found in the UX review. The open
+  desktop invitation panel could cover controls after Tab. The panel now
+  starts below navigation and closes when focus leaves the workspace bar.
+  The desktop Escape and forward Tab check passed. FP-0110F-02 concerns
+  dismissing a reminder with Menu closed at phone width. Focus now returns
+  to Menu when the reminder settings control is hidden. The full PostgreSQL
+  and Chromium suite passed all 1,380 collected cases. The new closed-menu
+  reminder case passed separately. Both WebKit smoke cases passed. Firefox
+  failed before navigation. Docker and hosted CI remain unverified.
+
+- [0110e](implementation/0110e-compact-work-list.md) condenses Today and
+  Work items, groups controls under More actions and moves reminders into
+  sidebar Settings. The final local PostgreSQL and Chromium suite passed
+  all 1,377 tests. The independent rerun passed 30 focused cases. Both
+  WebKit smoke tests passed. Firefox crashed before page load, Docker
+  was unavailable and the local revision has no hosted CI result.
+  FP-0110E-01 surfaced in review. Collapsing a canceled item with a delete
+  prompt could hide the Keep action and leave navigation locked. Closing a
+  row now clears an unanswered prompt. Verify by reopening the row,
+  checking that the prompt is gone and that a sent delete still settles.
+  FP-0110E-02 extends that case to a pending request. Hold a deletion,
+  collapse the row and return 429. The refused write used to leave its
+  prompt hidden and block navigation. The refusal now clears that prompt
+  if hidden. Verify keyboard focus and a fresh retry with a delayed 429.
+
+- [0110d](implementation/0110d-sand-workspace.md) gives Today and Work items
+  a sand and dark jade layout with expandable details. Browser review caught
+  FP-0110D-01. Opening Task details moved the toggle away from the pointer.
+  The overview now reserves space for it. Chromium checks its position before
+  and after expansion. The sand run passed 1,370 cases. Three phone tests
+  had collected the old project label before the prefix changed. All 14
+  independently recollected card and recovery tests passed. The new row
+  replaces the original Task details control.
+
+- [0110c](implementation/0110c-task-editor.md) groups optional task fields
+  behind Project, priority & repeat. Desktop and phone screenshots were
+  captured with synthetic data. The independent run passed 1,372 tests.
+  All five recurrence cases passed separately, including the added case.
+  Firefox setup, container checks and hosted CI remain unverified.
+
+- [0110b](implementation/0110b-jade-workspace.md) revises the initial color
+  scheme and puts filtering, project creation, adding another workspace, and
+  secondary card actions behind explicit controls. The independent PostgreSQL
+  and Chromium suite passed 1,372 tests. Six setup tests passed after the
+  final first-workspace refresh correction. Firefox startup, Docker image
+  smoke and hosted CI are still verification gaps.
+
+- The frontend first pass is in progress on `0110-mint-workspace`. The
+  workspace palette and navigation have been revised, and Today uses two
+  summary columns when there is space. The independent full run passed 1,370
+  tests with real Chromium and PostgreSQL while final refinements were underway.
+  The final candidate passed 33 focused checks, the package build, and two WebKit
+  smoke cases. Firefox startup and Docker image smoke remain local verification
+  gaps. See [0110](implementation/0110-workspace-visual-pass.md).
+
 - Live pilot check on 2026-12-14 (two test accounts on Railway and Auth0, PILOT_CHECKLIST §3):
   sign-in, a 20-minute idle session, Sign out then a password prompt, privacy
   between accounts (a direct export request for the other account's workspace
@@ -64,6 +152,17 @@ verification for each revision. Update this file when an item's state changes.
   **Sign out** stays visible when signed out, because it also ends the Auth0
   session (0058), and Auth0's logout confirmation remains because FlowPilot
   requests no ID token ([0058](implementation/0058-provider-sign-out-and-account.md)).
+- [0109b](implementation/0109b-work-cards.md) turns work rows into cards:
+  a priority or event edge, colored chips for status, priority, due and
+  visibility (the row's text is unchanged; separators are visually hidden),
+  a hidden checklist progress bar, and button roles (one filled status
+  action per card, outlined secondary, red danger) across all views.
+- [0109a](implementation/0109a-design-foundation.md) starts the redesign:
+  a violet and indigo "Flight Deck" palette in light and dark, one accent
+  per view with a route stripe under the header, pill buttons with
+  secondary and danger roles, and a sidebar for the workspace switcher and
+  views on wide screens (one column on phones). Markup changes are wrappers
+  and hidden icons; every ID, role and accessible name is unchanged.
 - [0107b](implementation/0107b-first-run-guidance.md) shows a notice under
   **Choose a workspace** when an invitation is waiting, with **Go to
   invitations**; the first-run welcome points to **Help**; and a refused
@@ -1158,6 +1257,9 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-083 | When another tab created the first workspace, refreshing left the creation form open with the automatic suggestion. The chooser now distinguishes the untouched suggestion from user input. | The independent audit reproduced this on first run. `tests/test_login_browser.py::test_single_workspace_is_selected_on_load` now checks the collapsed form and blank name after refresh. |
+| FP-082 | Closing a sharing review after collapsing More actions tried to focus the hidden Share button. [0110b](implementation/0110b-jade-workspace.md) returns focus to the visible summary in that case and retains the Retry path for uncertain writes. | The independent Chromium audit reproduced focus falling to the page body. `tests/test_recovery_focus_browser.py::test_close_sharing_returns_focus_to_collapsed_actions` and both uncertain-write cases passed with the fix. |
+| FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_in_a_sidebar` passed with static positioning during first run and sticky positioning after creation. |
 | FP-044 | Railway idle usage was unmeasured. A second reading at 2026-12-14 02:16 UTC (`railway usage --json`, same billing period start 2026-11-30T04:42:59Z as the 2026-12-03 baseline) shows the FlowPilot project at $0.2252 after 13.9 days: about $0.016 per day against $0.0185 at the baseline, nearly all memory, with egress at $0.0005. Railway estimates $0.24 for the period, so idle use with App Sleeping is small and steady. | Readings in `.tools/coordination/` (untracked): `FP-044-usage-baseline.json` and `FP-044-usage-reading-2026-12-13.json`. |
 | FP-082 | Found while building 0117: an event with the time zone `America` (a folder in the time zone database, not a zone) caused a 500, because `ZoneInfo` raises `OSError` for it. `known_zone` now refuses it like any unknown zone. | The `America` case in `tests/test_manual_events.py::test_manual_event_auth_and_wall_time_validation` expects a 422. |
 | FP-080 | Found by the 2026-12-14 live pilot check: after accepting an invitation and then leaving that workspace, "Invitation accepted." stayed next to "You left the workspace…". `workspaceRemoved` now clears the Invitations message. | `tests/test_invitation_notice_browser.py::test_leaving_an_accepted_workspace_clears_the_accepted_message` fails on 698b32c and passes after the change. |

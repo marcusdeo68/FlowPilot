@@ -143,7 +143,8 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
     const target = opener;
     dismiss();
     if (!paused) feedback.textContent = "";
-    if (target?.isConnected) (paused ? document.querySelector("#retry-work") : target).focus();
+    if (!target?.isConnected) return;
+    (paused ? document.querySelector("#retry-work") : visibleWorkControl(target)).focus();
   });
 
   return {

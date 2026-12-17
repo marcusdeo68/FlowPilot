@@ -66,7 +66,8 @@ def saved(page):
     )
 
 
-def controls(page):
+def open_controls(page):
+    lb.open_settings(page)
     return {
         "toggle": page.get_by_role("button", name="In-app reminders"),
         "settings": page.get_by_text("Reminder settings", exact=True),
@@ -83,6 +84,42 @@ def is_poll(response):
     return "/reminders?" in response.url and response.request.method == "GET"
 
 
+@pytest.mark.parametrize(("width", "close_menu"), [(320, False), (320, True), (1280, False)])
+def test_sidebar_settings_and_collapsed_popup_focus(login_browser, width, close_menu):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    page.set_viewport_size({"width": width, "height": 900})
+    lb.open_workspace(page, origin, provider)
+    lb.wait_for_workspace_list(page)
+    summary = page.locator(".app-sidebar #sidebar-settings > summary")
+    expect(summary).to_be_hidden()
+    workspace = lb.create_workspace_in_browser(page, origin, "Sidebar reminders")
+    lb.seed_browser_work(page, workspace, ["Collect books"], due_date=page.evaluate("localDate()"))
+    lb.open_navigation(page)
+    expect(summary).to_be_visible()
+    expect(summary).to_have_text("Settings")
+    expect(page.locator("#toggle-reminders")).to_be_hidden()
+    summary.press("Enter")
+    expect(page.locator(".app-sidebar")).to_have_css("position", "static")
+    page.locator("#reminder-settings > summary").press("Space")
+    expect(page.get_by_label("Remind me about")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="In-app reminders").click()
+    summary.press("Enter")
+    menu = page.locator("#workspace-menu")
+    if close_menu:
+        menu.press("Enter")
+        expect(summary).to_be_hidden()
+    dismiss = page.get_by_role("button", name="Dismiss reminders", exact=True)
+    dismiss.press("Enter")
+    expect(page.locator("#reminder-popup")).to_be_hidden()
+    focus_target = menu if close_menu else summary
+    expect(focus_target).to_be_focused()
+    expect(focus_target).to_be_in_viewport()
+    expect(page.locator("#toggle-reminders")).to_be_hidden()
+
+
 def test_reminder_choices_and_acknowledgements_survive_reload(login_browser):
     from playwright.sync_api import expect
 
@@ -91,7 +128,7 @@ def test_reminder_choices_and_acknowledgements_survive_reload(login_browser):
     day = page.evaluate("() => localDate()")
     lb.seed_browser_work(page, workspace, ["Water plants", "Call the plumber"], due_date=day)
     seed_event(page, workspace, "Standup soon", 10)
-    c = controls(page)
+    c = open_controls(page)
     popup = c["popup"]
     c["settings"].click()
     c["duration"].select_option("15")
@@ -113,7 +150,7 @@ def test_reminder_choices_and_acknowledgements_survive_reload(login_browser):
 
     with page.expect_response(is_poll):
         page.reload()
-    c = controls(page)
+    c = open_controls(page)
     popup = c["popup"]
     expect(c["toggle"]).to_have_attribute("aria-pressed", "true")
     c["settings"].click()
@@ -144,7 +181,7 @@ def test_dismiss_snooze_and_settings_sync_across_tabs(login_browser):
     other.get_by_label("Workspace", exact=True).select_option(workspace)
     assert page.evaluate("() => document.hidden") is False
     assert other.evaluate("() => document.hidden") is False
-    first, second = controls(page), controls(other)
+    first, second = open_controls(page), open_controls(other)
 
     # Turning reminders on in one tab turns them on in the other.
     with other.expect_response(is_poll):
@@ -188,7 +225,7 @@ def test_sign_out_forgets_reminder_storage_but_expiry_keeps_it(login_browser):
     workspace = start(page, context, origin, provider, "Sign out reminders")
     day = page.evaluate("() => localDate()")
     lb.seed_browser_work(page, workspace, ["Renew passport", "Buy stamps"], due_date=day)
-    c = controls(page)
+    c = open_controls(page)
     with page.expect_response(is_poll):
         c["toggle"].click()
     c["popup"].get_by_role("button", name="Dismiss Renew passport").click()
@@ -206,7 +243,7 @@ def test_sign_out_forgets_reminder_storage_but_expiry_keeps_it(login_browser):
     assert key in saved(page)
     with page.expect_response(is_poll):
         page.reload()
-    c = controls(page)
+    c = open_controls(page)
     expect(c["toggle"]).to_have_attribute("aria-pressed", "true")
     expect(c["popup"].get_by_text("Buy stamps", exact=True)).to_be_visible()
     expect(c["popup"].get_by_text("Renew passport", exact=True)).to_have_count(0)
@@ -223,7 +260,7 @@ def test_sign_out_forgets_reminder_storage_but_expiry_keeps_it(login_browser):
     sign_in.click()
     lb.open_workspace(page, origin, provider)
     page.get_by_label("Workspace", exact=True).select_option(workspace)
-    c = controls(page)
+    c = open_controls(page)
     expect(c["toggle"]).to_have_attribute("aria-pressed", "false")
     with page.expect_response(is_poll):
         c["toggle"].click()
@@ -277,7 +314,7 @@ def test_untrusted_reminder_storage_fails_safe(login_browser, case):
     page.evaluate("([key, value]) => localStorage.setItem(key, value)", [key, value])
     page.reload()
     lb.wait_for_workspace_list(page)
-    c = controls(page)
+    c = open_controls(page)
     expect(c["toggle"]).to_have_attribute("aria-pressed", "false")
     c["settings"].click()
     expect(c["category"]).to_have_value("both")
@@ -306,7 +343,7 @@ def test_far_future_snooze_is_clamped(login_browser):
     workspace = start(page, context, origin, provider, "Clamped snooze")
     day = page.evaluate("() => localDate()")
     lb.seed_browser_work(page, workspace, ["Return library books"], due_date=day)
-    c = controls(page)
+    c = open_controls(page)
     with page.expect_response(is_poll):
         c["toggle"].click()
     row = c["popup"].locator("li").filter(has_text="Return library books")
@@ -317,7 +354,7 @@ def test_far_future_snooze_is_clamped(login_browser):
     page.evaluate("([key, value]) => localStorage.setItem(key, value)", [key, json.dumps(stored)])
     with page.expect_response(is_poll):
         page.reload()
-    c = controls(page)
+    c = open_controls(page)
     expect(c["popup"].get_by_text("Return library books", exact=True)).to_have_count(0)
     # A snooze never lasts longer than the longest choice, 30 minutes.
     with page.expect_response(is_poll):
@@ -338,7 +375,7 @@ def test_reminders_work_when_browser_storage_fails(login_browser):
     workspace = start(page, context, origin, provider, "No storage")
     day = page.evaluate("() => localDate()")
     lb.seed_browser_work(page, workspace, ["Water the garden", "Sweep the porch"], due_date=day)
-    c = controls(page)
+    c = open_controls(page)
     with page.expect_response(is_poll):
         c["toggle"].click()
     expect(c["popup"].get_by_text("Water the garden", exact=True)).to_be_visible()
@@ -363,7 +400,7 @@ def test_other_tab_sign_out_stops_saving_and_keeps_focus(login_browser):
     other.goto(origin + "/api/v2/workspace")
     lb.wait_for_workspace_list(other)
     other.get_by_label("Workspace", exact=True).select_option(workspace)
-    first = controls(page)
+    first = open_controls(page)
     with page.expect_response(is_poll):
         first["toggle"].click()
     dismiss = first["popup"].get_by_role("button", name="Dismiss Check the mail")

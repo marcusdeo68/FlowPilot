@@ -1,4 +1,4 @@
-"""Dark mode color tokens and WCAG AA contrast for both schemes (0072)."""
+"""Workspace palette tokens and WCAG AA contrast in light and dark modes."""
 
 import re
 from pathlib import Path
@@ -10,7 +10,10 @@ WEB = Path(flowpilot_api.__file__).with_name("web")
 CSS = (WEB / "workspace.css").read_text(encoding="utf-8")
 HTML = (WEB / "workspace.html").read_text(encoding="utf-8")
 DARK_MEDIA = "@media (prefers-color-scheme: dark)"
+PALETTES = ("rose-mint", "coastal", "lavender", "sand")
 TOKEN = re.compile(r"(--fp-[a-z-]+)\s*:\s*(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})\s*;")
+ROOT_RULE = re.compile(r"(?m)^[ \t]*:root \{[^{}]*\}")
+PALETTE_RULE = re.compile(r'(?m)^[ \t]*:root\[data-palette="([a-z-]+)"\] \{[^{}]*\}')
 COLOR_LITERAL = re.compile(
     r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|"
     r"\b(?:white|black|red|green|blue|gray|grey|silver|transparent|currentcolor)\b",
@@ -18,6 +21,9 @@ COLOR_LITERAL = re.compile(
 )
 
 TEXT_PAIRS = [
+    ("berry", "blush"),
+    ("text", "blush"),
+    ("accent", "blush"),
     ("text", "bg"),
     ("text", "surface"),
     ("muted", "surface"),
@@ -31,6 +37,18 @@ TEXT_PAIRS = [
     ("text", "note-bg"),
     ("text", "popup-bg"),
     ("header-text", "header-bg"),
+    ("text", "surface-alt"),
+    ("muted", "surface-alt"),
+    ("accent", "surface-alt"),
+    ("accent", "popup-bg"),
+    ("danger-text", "danger"),
+    ("tone-info-text", "tone-info-bg"),
+    ("tone-active-text", "tone-active-bg"),
+    ("tone-warn-text", "tone-warn-bg"),
+    ("tone-alert-text", "tone-alert-bg"),
+    ("tone-done-text", "tone-done-bg"),
+    ("tone-alert-text", "surface"),
+    ("muted", "surface-alt"),
 ]
 NON_TEXT_PAIRS = [
     ("focus", "bg"),
@@ -42,6 +60,11 @@ NON_TEXT_PAIRS = [
     ("control-border", "popup-bg"),
     ("header-focus", "header-bg"),
     ("header-border", "header-bg"),
+    ("focus", "surface-alt"),
+    ("control-border", "surface-alt"),
+    ("tone-alert-text", "surface"),
+    ("tone-info-text", "surface"),
+    ("view-data", "surface"),
 ]
 
 
@@ -57,18 +80,26 @@ def matching_brace(text, open_index):
     raise AssertionError("Unbalanced braces in workspace.css")
 
 
-def token_blocks():
-    """Return (light block, dark block, CSS with both blocks removed)."""
-    dark_start = CSS.index(DARK_MEDIA)
-    dark_end = matching_brace(CSS, CSS.index("{", dark_start))
-    dark = CSS[dark_start : dark_end + 1]
-    light_start = CSS.index(":root {")
-    assert light_start < dark_start, "Light tokens must come before the dark override"
-    light_end = matching_brace(CSS, CSS.index("{", light_start))
-    light = CSS[light_start : light_end + 1]
-    assert "--fp-" in light and light_end < dark_start
-    rest = CSS[:light_start] + CSS[light_end + 1 : dark_start] + CSS[dark_end + 1 :]
-    return light, dark, rest
+def token_blocks(css=CSS):
+    """Return the light and dark token rules and CSS with their tokens removed."""
+    dark_start = css.index(DARK_MEDIA)
+    dark_end = matching_brace(css, css.index("{", dark_start)) + 1
+    schemes = []
+    rest = []
+    for source in (css[:dark_start], css[dark_start:dark_end]):
+        root = ROOT_RULE.search(source)
+        assert root, "Expected a default palette rule in each color scheme"
+        overrides = list(PALETTE_RULE.finditer(source, root.end()))
+        assert sorted(rule[1] for rule in overrides) == sorted(PALETTES[1:])
+        schemes.append({PALETTES[0]: root[0], **{rule[1]: rule[0] for rule in overrides}})
+
+        # Exempt only the hex token declarations in these rules from the color check.
+        end = 0
+        for rule in (root, *overrides):
+            rest.extend((source[end : rule.start()], TOKEN.sub("", rule[0])))
+            end = rule.end()
+        rest.append(source[end:])
+    return *schemes, "".join(rest) + css[dark_end:]
 
 
 def tokens(block):
@@ -100,20 +131,25 @@ def assert_contrast(palette, pairs, minimum, scheme):
     assert not failures, f"{scheme} below {minimum}:1: {failures}"
 
 
-def schemes():
+def palette_tokens(scheme, palette):
     light, dark, _ = token_blocks()
-    light_tokens = tokens(light)
-    return {"light": light_tokens, "dark": {**light_tokens, **tokens(dark)}}
+    blocks = light if scheme == "light" else dark
+    default_tokens = tokens(blocks[PALETTES[0]])
+    override = tokens(blocks[palette])
+    assert override.keys() <= default_tokens.keys()
+    return default_tokens | override
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_text_pairs_meet_wcag_aa(scheme):
-    assert_contrast(schemes()[scheme], TEXT_PAIRS, 4.5, scheme)
+@pytest.mark.parametrize("palette", PALETTES)
+def test_text_pairs_meet_wcag_aa(scheme, palette):
+    assert_contrast(palette_tokens(scheme, palette), TEXT_PAIRS, 4.5, f"{palette} {scheme}")
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_focus_and_control_borders_meet_non_text_contrast(scheme):
-    assert_contrast(schemes()[scheme], NON_TEXT_PAIRS, 3, scheme)
+@pytest.mark.parametrize("palette", PALETTES)
+def test_focus_and_control_borders_meet_non_text_contrast(scheme, palette):
+    assert_contrast(palette_tokens(scheme, palette), NON_TEXT_PAIRS, 3, f"{palette} {scheme}")
 
 
 def test_contrast_helper_rejects_a_known_low_contrast_pair():
@@ -122,37 +158,62 @@ def test_contrast_helper_rejects_a_known_low_contrast_pair():
         assert_contrast({"muted": "#777777", "bg": "#888888"}, [("muted", "bg")], 4.5, "bad")
 
 
-def test_light_tokens_keep_the_existing_palette():
+def test_light_tokens_keep_the_design_palette():
+    """The workspace uses deep jade controls and soft sand grouping surfaces."""
     light, _, _ = token_blocks()
-    assert tokens(light) == {
-        "text": "#152924",
-        "bg": "#f3f6f4",
-        "header-bg": "#193a31",
-        "header-text": "#fff",
-        "header-border": "#bcd3c8",
-        "header-focus": "#fff",
-        "surface": "#fff",
-        "section-border": "#cddbd4",
-        "divider": "#d8e2dd",
-        "muted": "#456359",
-        "control-border": "#60796d",
-        "button-bg": "#275745",
-        "button-text": "#fff",
-        "accent": "#275745",
-        "link": "#1c5840",
-        "focus": "#007b60",
-        "note-bg": "#fff8d8",
-        "note-border": "#d8c886",
-        "popup-bg": "#eaf4ef",
+    assert tokens(light["rose-mint"]) == {
+        "text": "#183b33",
+        "bg": "#f3f6f0",
+        "rose": "#efa9be",
+        "peach": "#ffd7bc",
+        "blush": "#f9eef0",
+        "berry": "#823852",
+        "header-bg": "#e2efe6",
+        "header-text": "#244638",
+        "header-border": "#658173",
+        "header-focus": "#225746",
+        "surface": "#fffefa",
+        "surface-alt": "#e4eee4",
+        "section-border": "#cedccf",
+        "divider": "#dde8dd",
+        "muted": "#53584d",
+        "control-border": "#777565",
+        "button-bg": "#c4e2cf",
+        "button-text": "#244638",
+        "accent": "#0b5345",
+        "link": "#145748",
+        "focus": "#115748",
+        "danger-text": "#fff",
+        "danger": "#c0263a",
+        "shadow": "#91aa99",
+        "note-bg": "#fff4c7",
+        "note-border": "#e8cf6a",
+        "popup-bg": "#e7f2e6",
+        "view-today": "#196754",
+        "view-work": "#387260",
+        "view-inbox": "#49756b",
+        "view-notes": "#756647",
+        "view-access": "#49756b",
+        "view-data": "#5f6b7d",
+        "tone-info-text": "#235e56",
+        "tone-info-bg": "#e1f1ec",
+        "tone-active-text": "#175e4a",
+        "tone-active-bg": "#d8f3e6",
+        "tone-warn-text": "#8a4600",
+        "tone-warn-bg": "#fff0d6",
+        "tone-alert-text": "#a3182c",
+        "tone-alert-bg": "#ffe3e6",
+        "tone-done-text": "#166437",
+        "tone-done-bg": "#dcf5e6",
     }
 
 
 def test_dark_block_overrides_every_light_token():
     light, dark, _ = token_blocks()
-    assert set(tokens(dark)) == set(tokens(light))
-    assert ":root" in dark
+    for palette in PALETTES:
+        assert set(tokens(dark[palette])) == set(tokens(light[palette]))
     # The header focus ring stays white in both schemes.
-    assert tokens(dark)["header-focus"] == "#fff"
+    assert tokens(dark["rose-mint"])["header-focus"] == "#fff"
 
 
 COLOR_PROPERTY = re.compile(
@@ -196,16 +257,37 @@ def test_color_literal_check_catches_named_colors():
 
 
 def test_no_color_literal_outside_the_token_blocks():
-    _, _, rest = token_blocks()
+    light, _, rest = token_blocks()
     literals = color_literals(rest)
     assert not literals, literals
     used = set(re.findall(r"var\(--fp-([a-z-]+)\)", rest))
-    assert used == set(tokens(token_blocks()[0])), "Every token should be used"
+    assert used == set(tokens(light["rose-mint"])), "Every token should be used"
+
+
+def test_color_literal_check_covers_regular_rules_inside_dark_media():
+    sample = CSS.replace(f"{DARK_MEDIA} {{", f"{DARK_MEDIA} {{ p {{ color: red; }}", 1)
+    _, _, rest = token_blocks(sample)
+    assert color_literals(rest) == ["color: red"]
 
 
 def test_color_scheme_is_declared_in_css_and_html():
     light, _, _ = token_blocks()
-    assert "color-scheme: light dark;" in light
+    assert "color-scheme: light dark;" in light["rose-mint"]
     meta = '<meta name="color-scheme" content="light dark">'
     assert meta in HTML
     assert HTML.index(meta) < HTML.index('<link rel="stylesheet" href="/api/v2/workspace.css">')
+
+
+def test_motion_policy_and_no_external_assets():
+    """0109a: only box-shadow and opacity animate, reduced motion stops them, nothing is fetched."""
+    stripped = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    assert "@media (prefers-reduced-motion: reduce)" in stripped
+    for value in re.findall(r"transition\s*:\s*([^;]+);", stripped):
+        if "none" in value:
+            continue
+        properties = {part.split()[0] for part in value.split(",")}
+        assert properties <= {"box-shadow", "opacity"}, value
+    assert "url(" not in stripped and "@import" not in stripped
+    # Non-color design tokens use --ds-, so --fp- stays the color namespace.
+    values = re.findall(r"--fp-[a-z-]+\s*:\s*([^;]+);", stripped)
+    assert values and all(value.strip().startswith("#") for value in values)

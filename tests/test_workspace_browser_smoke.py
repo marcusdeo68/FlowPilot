@@ -27,7 +27,7 @@ def test_signed_in_task_persists_and_theme_follows_browser(login_browser):
     lb.open_workspace(page, origin, provider)
     workspace_id = lb.create_workspace_in_browser(page, origin, "Synthetic browser workspace")
     root = page.locator("html")
-    expect(root).to_have_css("background-color", "rgb(17, 26, 23)")
+    expect(root).to_have_css("background-color", "rgb(16, 29, 27)")
 
     title = "Prepare the synthetic agenda"
     page.get_by_role("button", name="New task", exact=True).click()
@@ -42,10 +42,10 @@ def test_signed_in_task_persists_and_theme_follows_browser(login_browser):
     expect(task).to_be_visible()
     page.reload()
     expect(task).to_be_visible()
-    expect(root).to_have_css("background-color", "rgb(17, 26, 23)")
+    expect(root).to_have_css("background-color", "rgb(16, 29, 27)")
 
     page.emulate_media(color_scheme="light")
-    expect(root).to_have_css("background-color", "rgb(243, 246, 244)")
+    expect(root).to_have_css("background-color", "rgb(243, 246, 240)")
 
 
 @pytest.mark.parametrize("login_browser_engine", ENGINES)
@@ -58,6 +58,7 @@ def test_stale_task_edit_recovers_by_keyboard(login_browser):
     path = f"/api/v2/workspaces/{workspace}/work"
     task = api(page, path, {"item": {"kind": "task", "title": "Original task"}})
     page.reload()
+    lb.open_more_actions(page.locator("#work-items > li").filter(has_text="Original task"))
     page.get_by_role("button", name="Edit task", exact=True).click()
     title = page.get_by_label("Task title", exact=True)
     title.fill("Local draft")

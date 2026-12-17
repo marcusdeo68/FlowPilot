@@ -1,5 +1,37 @@
 "use strict";
 
+const paletteControl = document.querySelector("#workspace-palette");
+// A cached shell from the previous release may not include the chooser yet.
+if (paletteControl) {
+  const paletteStorageKey = "flowpilot.appearance.palette";
+  const defaultPalette = "rose-mint";
+
+  function applyWorkspacePalette(value) {
+    const allowed = [...paletteControl.options].some(option => option.value === value);
+    const palette = allowed ? value : defaultPalette;
+    paletteControl.value = palette;
+    if (palette === defaultPalette) delete document.documentElement.dataset.palette;
+    else document.documentElement.dataset.palette = palette;
+  }
+
+  try {
+    applyWorkspacePalette(localStorage.getItem(paletteStorageKey));
+  } catch {
+    applyWorkspacePalette(defaultPalette);
+  }
+
+  paletteControl.addEventListener("change", () => {
+    applyWorkspacePalette(paletteControl.value);
+    try {
+      if (paletteControl.value === defaultPalette) localStorage.removeItem(paletteStorageKey);
+      else localStorage.setItem(paletteStorageKey, paletteControl.value);
+    } catch {
+      // Storage may be blocked. The chosen palette still works for this page.
+    }
+  });
+  paletteControl.closest(".appearance-setting").hidden = false;
+}
+
 const sessionStatus = document.querySelector("#session-status");
 const writeLimitStatus = document.querySelector("#write-limit-status");
 // The server's exact detail for the account-wide write limit (0077). Feedback
@@ -19,6 +51,9 @@ const select = document.querySelector("#workspace-select");
 const workspaceStatus = document.querySelector("#workspace-status");
 const refreshWorkspaces = document.querySelector("#refresh-workspaces");
 const form = document.querySelector("#create-workspace");
+const newWorkspace = document.querySelector("#new-workspace");
+const workTools = document.querySelector("#work-tools");
+const filterSummary = document.querySelector("#filter-summary");
 const nameInput = document.querySelector("#workspace-name");
 const createButton = form.querySelector("button");
 const createStatus = document.querySelector("#create-status");
@@ -27,6 +62,8 @@ const showWork = document.querySelector("#show-work");
 const showInbox = document.querySelector("#show-inbox");
 const showNotes = document.querySelector("#show-notes");
 const showAccess = document.querySelector("#show-access");
+const showCalendar = document.querySelector("#show-calendar");
+const monthToggle = document.querySelector("#schedule-month-toggle");
 const showData = document.querySelector("#show-data");
 const dataPanel = document.querySelector("#data-panel");
 const inboxPanel = document.querySelector("#inbox-panel");
@@ -63,6 +100,9 @@ const retryReviews = document.querySelector("#retry-today-reviews");
 const reviewInInbox = document.querySelector("#review-in-inbox");
 const workViewLabel = document.querySelector("#work-view-label");
 const workView = document.querySelector("#work-view");
+const workQuick = document.querySelector("#work-quick");
+const workQuickDue = document.querySelector("#work-quick-due");
+const workQuickPriority = document.querySelector("#work-quick-priority");
 const savedTaskOption = new Option("Saved task", "saved-task");
 const taskStatusFilter = document.querySelector("#task-status-filter");
 const workTaskStatus = document.querySelector("#work-task-status");
@@ -98,6 +138,8 @@ const taskDueDate = document.querySelector("#task-due-date");
 const taskProject = document.querySelector("#task-project");
 const taskPriority = document.querySelector("#task-priority");
 const taskRepeat = document.querySelector("#task-repeat");
+const taskOptions = document.querySelector("#task-options");
+const taskOptionsSummary = document.querySelector("#task-options-summary");
 const taskRepeatInterval = document.querySelector("#task-repeat-interval");
 const saveTask = document.querySelector("#save-task");
 const cancelTask = document.querySelector("#cancel-task");
@@ -127,6 +169,7 @@ let expiresTimer;
 let nextCursor;
 let loadingDueMore = false;
 let workQuery = "";
+let quickWorkView;
 let dueFilterDate = "";
 let ownId;
 let editingTask;
@@ -151,6 +194,7 @@ let workspaceSelectionBusy = false;
 // True until a load lists a workspace, and again after a load lists none or fails
 // (the select is then empty): the views stay hidden and only the setup shows (0079).
 let noWorkspaces = true;
+let suggestedWorkspaceName = false;
 let projects = [];
 let projectsWorkspace = "";
 let projectVersion = 0;
@@ -189,7 +233,14 @@ const events = createWorkspaceEvents({
     if (!canWriteWork() || workspaceSelectionBusy) return;
     return { path: "workspaces/" + encodeURIComponent(select.value), csrf: session.csrf_token };
   },
+  day: () => week.selectedDay(),
   reload(message, restoreFocus, finished) {
+    if (isAgendaView()) {
+      loadWorkView();
+      events.showFeedback(message);
+      workHeading.focus();
+      return;
+    }
     // A canceled event leaves the default list; say where it went (0105a).
     if (finished && selectedTaskStatus() === DEFAULT_TASK_STATUS) {
       message += " To see it, choose Any status in Task status.";
@@ -218,7 +269,7 @@ const week = createWorkspaceWeek({
   expired,
   context() {
     // Not gated on workspaceSelectionBusy: loadWorkspaces renders the new selection while busy.
-    if (!session || !select.value || !isWeekView()) return;
+    if (!session || !select.value || !isAgendaView()) return;
     return "workspaces/" + encodeURIComponent(select.value);
   },
   denied: clearDeniedFocus,
@@ -449,6 +500,8 @@ function closeTaskEditor() {
   taskOpener = undefined;
   loadedTitle = loadedDescription = undefined;
   taskEditor.reset();
+  taskOptionsSummary.textContent = "";
+  taskOptions.open = false;
   taskEditor.hidden = true;
   saveTask.disabled = false;
   cancelTask.disabled = false;
@@ -508,6 +561,10 @@ function clearSession() {
   workView.disabled = true;
   workspaceStatus.textContent = createStatus.textContent = "";
   form.reset();
+  workTools.open = false;
+  document.querySelector("#project-tools").open = false;
+  showWorkspaceForm(true);
+  newWorkspace.hidden = true;
   workspace.hidden = signOut.hidden = signIn.hidden = true;
   retrySession.hidden = resetSession.hidden = true;
   signedInAccount.hidden = true;
@@ -544,13 +601,13 @@ function syncWorkspaceNavigation() {
   notesPanel.hidden = noWorkspaces || workspaceView !== "notes";
   accessPanel.hidden = noWorkspaces || workspaceView !== "access";
   dataPanel.hidden = noWorkspaces || workspaceView !== "data";
-  workHeading.textContent = today ? "Today" : "Work items";
+  syncCalendarNavigation();
   todayReviews.hidden = !today;
   syncBlockedShortcut();
   todayEvents.hidden = !today;
   workViewLabel.hidden = workView.hidden = today;
   showToday.setAttribute("aria-pressed", String(today));
-  showWork.setAttribute("aria-pressed", String(workspaceView === "work"));
+
   showInbox.setAttribute("aria-pressed", String(workspaceView === "inbox"));
   showNotes.setAttribute("aria-pressed", String(workspaceView === "notes"));
   showAccess.setAttribute("aria-pressed", String(workspaceView === "access"));
@@ -626,19 +683,42 @@ function restorePlace(saved) {
 function switchWorkspaceView(view, review) {
   if (workspaceView === view) return;
   if (view !== "work") savedTaskOption.remove();
+  quickWorkView = undefined;
   workspaceView = view;
   syncWorkspaceNavigation();
   loadSelectedWorkspaceView(review);
 }
 
+function syncWorkTools() {
+  workTools.hidden = taskStatusFilter.hidden && workSearch.hidden;
+  const labels = [];
+  if (!taskStatusFilter.hidden) {
+    labels.push(workTaskStatus.selectedOptions[0].textContent);
+    if (workPriority.value) labels.push(workPriority.selectedOptions[0].textContent + " priority");
+    if (workSort.value) labels.push("By " + workSort.selectedOptions[0].textContent.toLowerCase());
+    if (workProject.value) labels.push(workProject.selectedOptions[0].textContent);
+  }
+  if (!workSearch.hidden && workQuery) labels.push("Search: " + workQuery);
+  filterSummary.textContent = labels.join(" \u00b7 ");
+}
+
+function syncCalendarNavigation() {
+  const month = isScheduleView() && scheduleLayout === "month";
+  workHeading.textContent = month ? "Calendar" : workspaceView === "today" ? "Today" : "Work items";
+  showWork.setAttribute("aria-pressed", String(workspaceView === "work" && !month));
+  showCalendar.setAttribute("aria-pressed", String(month));
+  monthToggle.setAttribute("aria-pressed", String(scheduleLayout === "month"));
+}
+
 function syncWorkControls() {
+  syncCalendarNavigation();
   const eventLocked = events.locked();
   const sharingLocked = sharing.locked();
   const editorOpen = !taskEditor.hidden || eventLocked || sharingLocked;
   const workspaceLocked = workspaceSelectionBusy || projectSaving || notesBusy || eventLocked || sharingLocked
     || accessSaving || invitationSaving || dataSaving;
   select.disabled = workspaceLocked || !select.options.length;
-  createButton.disabled = refreshWorkspaces.disabled = workspaceLocked;
+  newWorkspace.disabled = createButton.disabled = refreshWorkspaces.disabled = workspaceLocked;
   nameInput.disabled = notesBusy || eventLocked || sharingLocked || accessSaving || invitationSaving;
   notesPanel.inert = accessPanel.inert = dataPanel.inert = workspaceSelectionBusy || invitationSaving;
   inboxPanel.inert = workPanel.inert = invitationSaving;
@@ -650,8 +730,14 @@ function syncWorkControls() {
     || !select.value;
   const savedTask = workView.value === "saved-task";
   retryWork.textContent = savedTask ? "Retry " + savedItemNoun() : "Retry work list";
-  workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView() || savedTask;
-  scheduleEventsHeading.hidden = !isScheduleView() || isWeekView();
+  workQuick.hidden = workspaceView !== "work" || workView.value !== "all";
+  workQuickDue.disabled = workQuickPriority.disabled = workView.disabled || workspaceSelectionBusy
+    || Boolean(taskUpdate) || Boolean(deleteConfirm) || loadingDueMore;
+  workQuickDue.setAttribute("aria-pressed", String(quickWorkView?.kind === "due"));
+  workQuickPriority.setAttribute("aria-pressed", String(quickWorkView?.kind === "priority"));
+  workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView() || savedTask
+    || Boolean(quickWorkView);
+  scheduleEventsHeading.hidden = !isScheduleView() || isAgendaView();
   scheduleLayoutGroup.hidden = !isScheduleView();
   scheduleListButton.setAttribute("aria-pressed", String(scheduleLayout === "list"));
   scheduleWeekButton.setAttribute("aria-pressed", String(scheduleLayout === "week"));
@@ -661,6 +747,7 @@ function syncWorkControls() {
   dueFromDate.disabled = applyDueDate.disabled = clearDueDate.disabled =
     workView.disabled || workspaceSelectionBusy;
   taskStatusFilter.hidden = !supportsTaskStatus();
+  syncWorkTools();
   workTaskStatus.disabled = workPriority.disabled = workSort.disabled = submitWorkSearch.disabled;
   projectFilter.hidden = projectCreate.hidden = !supportsTaskStatus();
   createProject.hidden = !canWriteWork();
@@ -674,11 +761,11 @@ function syncWorkControls() {
   const navigationLocked = workView.disabled || inboxSaving || notesBusy || accessSaving || invitationSaving
     || dataSaving;
   showToday.disabled = showWork.disabled = showInbox.disabled = showNotes.disabled = navigationLocked;
-  showAccess.disabled = showData.disabled = navigationLocked;
+  showCalendar.disabled = showAccess.disabled = showData.disabled = navigationLocked;
   reviewInInbox.disabled = showInbox.disabled;
   for (const button of reviewItems.querySelectorAll("button")) button.disabled = navigationLocked;
   openEvents.disabled = openSchedule.disabled = navigationLocked;
-  scheduleListButton.disabled = scheduleWeekButton.disabled = navigationLocked;
+  monthToggle.disabled = scheduleListButton.disabled = scheduleWeekButton.disabled = navigationLocked;
   week.sync(navigationLocked);
   openDueTasks.disabled = navigationLocked || workspaceSelectionBusy;
   openBlockedTasks.disabled = navigationLocked || workspaceSelectionBusy;
@@ -688,7 +775,8 @@ function syncWorkControls() {
   undoTaskStatus.disabled = newTask.disabled || navigationLocked;
   events.disableCreate(newTask.disabled || workspaceSelectionBusy);
   retryWork.inert = eventLocked || sharingLocked;
-  more.inert = retryWork.inert || (isDueTasksView() && (editorOpen || Boolean(taskUpdate)));
+  more.inert = retryWork.inert || ((isDueTasksView() || quickWorkView?.kind === "due")
+    && (editorOpen || Boolean(taskUpdate)));
   for (const button of items.querySelectorAll("button")) {
     if (deleteConfirm?.group.contains(button)) {
       button.disabled = taskUpdate === "pending";
@@ -717,6 +805,8 @@ function openTaskEditor(task, opener = newTask) {
   taskPriority.value = task ? task.priority ?? "normal" : (selectedPriority() || "normal");
   taskRepeat.value = task?.repeat?.unit ?? "";
   taskRepeatInterval.value = String(task?.repeat?.interval ?? 1);
+  taskOptions.open = Boolean(task || taskProject.value || taskPriority.value !== "normal");
+  updateTaskOptions();
   // Textareas normalize line endings. Keep the saved text when it was left alone.
   loadedTitle = taskTitle.value;
   loadedDescription = taskDescription.value;
@@ -857,12 +947,13 @@ async function reopenTask() {
   }
 }
 
-function addTaskEvidence(row, workId) {
+function addTaskEvidence(row, workId, menu) {
   const actions = document.createElement("div");
   actions.className = "actions task-actions";
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "View source evidence";
+  button.className = "btn-secondary";
   button.setAttribute("aria-expanded", "false");
   const panel = document.createElement("div");
   panel.id = "task-evidence-" + workId;
@@ -874,7 +965,8 @@ function addTaskEvidence(row, workId) {
   evidence.setAttribute("aria-label", "Source evidence");
   panel.append(feedback, evidence);
   actions.append(button);
-  row.append(actions, panel);
+  menu.append(actions);
+  row.append(panel);
 
   let version = 0;
   button.addEventListener("click", async () => {
@@ -922,34 +1014,90 @@ function addTaskEvidence(row, workId) {
 function renderItem(item, today) {
   const row = document.createElement("li");
   row.dataset.workId = item.id;
+  row.dataset.kind = item.data.kind;
   const title = document.createElement("strong");
   const detail = document.createElement("span");
+  detail.className = "chips";
   title.textContent = item.data.title;
+  const statusTones = { active: "active", blocked: "warn", completed: "done", scheduled: "info" };
+  function renderFacts(container, entries) {
+    container.replaceChildren();
+    entries.forEach(([text, tone, kind], index) => {
+      if (index) {
+        const separator = document.createElement("span");
+        separator.className = "visually-hidden";
+        separator.textContent = " \u00b7 ";
+        container.append(separator);
+      }
+      const chip = document.createElement("span");
+      chip.className = tone ? "chip chip-" + tone : "chip";
+      chip.textContent = text;
+      if (kind === "checklist") {
+        const bar = document.createElement("progress");
+        bar.max = item.checklist_total;
+        bar.value = item.checklist_done ?? 0;
+        bar.setAttribute("aria-hidden", "true");
+        chip.append(bar);
+      }
+      container.append(chip);
+    });
+  }
+
+  const entry = document.createElement("details");
+  entry.className = "work-entry";
+  const summary = document.createElement("summary");
+  const kind = document.createElement("span");
+  kind.className = "entry-kind";
+  kind.textContent = item.data.kind === "event" ? "Event" : "Task";
+  summary.append(title);
+  const facts = document.createElement("div");
+  facts.className = "entry-details";
+  const secondary = document.createElement("div");
+  secondary.className = "chips item-facts";
+
+  // Keep the disclosure and its focus stable when a checklist update redraws the facts.
   const describe = () => {
-    const metadata = [item.data.kind, item.data.status];
-    if (item.priority === "high") metadata.push("High priority");
-    if (item.priority === "low") metadata.push("Low priority");
+    const primary = [[item.data.status, statusTones[item.data.status] ?? ""]];
+    const extra = [];
+    if (item.priority === "high") primary.push(["High priority", "alert"]);
+    if (item.priority === "low") extra.push(["Low priority", ""]);
     const project = projects.find(({ id }) => id === item.project_id);
-    if (project) metadata.push(project.name);
-    if (item.data.kind === "task" && item.data.due_date) {
-      if (today) metadata.push(item.data.due_date < today ? "Overdue" : "Due today");
-      metadata.push("Due " + item.data.due_date);
+    if (project) extra.push(["Project: " + project.name, ""]);
+    const due = item.data.kind === "task" && item.data.due_date;
+    if (due) {
+      if (today && due === today) primary.push(["Due today", "warn"]);
+      else if (today && due < today) primary.push(["Overdue " + due, "alert"]);
+      else primary.push(["Due " + due, ""]);
     }
-    if (item.repeat) metadata.push("Repeats " + repeatPhrase(item.repeat));
-    if (item.checklist_total) metadata.push(checklist.progress(item));
-    metadata.push(item.visibility === "private" ? "Private" : "Shared with workspace");
-    detail.textContent = metadata.join(" · ");
+    if (item.repeat) extra.push(["Repeats " + repeatPhrase(item.repeat), ""]);
+    if (item.checklist_total) primary.push([checklist.progress(item), "", "checklist"]);
+    if (item.visibility === "private") extra.push(["Private", ""]);
+    else primary.push(["Shared with workspace", "info"]);
+
+    renderFacts(detail, primary);
+    renderFacts(secondary, extra);
+    secondary.hidden = !extra.length;
   };
   describe();
-  row.append(title, detail);
-  if (item.data.kind === "event") renderEventTimes(row, item.data);
+  facts.append(kind, detail, secondary);
+  if (item.data.kind === "event") renderEventTimes(facts, item.data);
+  entry.append(summary, facts);
+  row.append(entry);
   if ((item.data.kind === "task" || item.data.kind === "event") && item.data.description) {
     const description = document.createElement("p");
     description.textContent = item.data.description;
-    row.append(description);
+    entry.append(description);
   }
+  const moreActions = document.createElement("details");
+  moreActions.className = "more-actions";
+  entry.addEventListener("toggle", () => {
+    if (entry.open) return;
+    moreActions.open = false;
+    // A hidden, unanswered confirmation must not leave the workspace locked.
+    if (deleteConfirm?.row === row && taskUpdate !== "pending") closeWorkDelete(false);
+  });
   if (item.data.kind === "event" && canWriteWork()) {
-    events.renderActions(row, item, item.creator_id === ownId);
+    events.renderActions(row, item, item.creator_id === ownId, moreActions);
   }
   if (item.data.kind === "task" && canWriteWork()) {
     const actions = document.createElement("div");
@@ -958,9 +1106,14 @@ function renderItem(item, today) {
       const edit = document.createElement("button");
       edit.type = "button";
       edit.textContent = "Edit task";
+      edit.className = "btn-secondary";
       edit.addEventListener("click", () => openTaskEditor(item, edit));
       actions.append(edit);
     }
+    // Status changes sit in their own tray after Edit, so DOM and focus order are unchanged.
+    const statusActions = document.createElement("div");
+    statusActions.className = "actions task-actions status-actions";
+    const roles = { canceled: "btn-danger", blocked: "btn-secondary" };
     const labels = {
       active: item.data.status === "blocked" ? "Resume task" : "Start task",
       blocked: "Block task",
@@ -972,10 +1125,13 @@ function renderItem(item, today) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = labels[target];
+      if (roles[target]) button.className = roles[target];
       button.addEventListener("click", () => changeTaskStatus(item, target, row));
-      actions.append(button);
+      if (target === "canceled") moreActions.append(button);
+      else statusActions.append(button);
     }
-    if (actions.childElementCount) row.append(actions);
+    if (actions.childElementCount) moreActions.prepend(actions);
+    if (statusActions.childElementCount) moreActions.append(statusActions);
   }
   if (workspaceView === "work" && canWriteWork() && item.creator_id === ownId
     && item.visibility === "private"
@@ -985,11 +1141,12 @@ function renderItem(item, today) {
     const share = document.createElement("button");
     share.type = "button";
     share.textContent = "Share with workspace";
+    share.className = "btn-secondary";
     share.addEventListener("click", () => {
       if (row.isConnected) void sharing.open(item.id, share);
     });
     actions.append(share);
-    row.append(actions);
+    moreActions.append(actions);
   }
   // Only the creator's own canceled private task or event can be deleted (0092).
   if (workspaceView === "work" && canWriteWork() && item.creator_id === ownId
@@ -1000,16 +1157,33 @@ function renderItem(item, today) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Delete permanently…";
+    remove.className = "btn-danger";
     remove.addEventListener("click", () => confirmWorkDelete(row, actions, item, remove));
     actions.append(remove);
-    row.append(actions);
+    moreActions.append(actions);
   }
   if (item.data.kind === "task") {
-    checklist.attach(row, item, describe);
+    checklist.attach(entry, item, describe, moreActions);
     // Only tasks with evidence this person may see (0084); a missing flag hides it.
-    if (item.has_evidence === true) addTaskEvidence(row, item.id);
+    if (item.has_evidence === true) addTaskEvidence(entry, item.id, moreActions);
+  }
+  if (moreActions.childElementCount) {
+    const menuTitle = document.createElement("summary");
+    menuTitle.textContent = "More actions";
+    moreActions.prepend(menuTitle);
+    // Keep destructive actions last and leave confirmation and checklist panels outside the menu.
+    const destructive = moreActions.querySelector(".btn-danger");
+    if (destructive) moreActions.append(destructive.closest(".actions") ?? destructive);
+    const panel = entry.querySelector(":scope > div:not(.item-facts)");
+    entry.insertBefore(moreActions, panel);
   }
   return row;
+}
+
+// The user can collapse either disclosure while an editor or review is open.
+function visibleWorkControl(trigger) {
+  const closed = trigger.closest(".work-entry:not([open])") ?? trigger.closest(".more-actions:not([open])");
+  return closed?.querySelector("summary") ?? trigger;
 }
 
 function closeWorkDelete(restoreFocus) {
@@ -1019,7 +1193,7 @@ function closeWorkDelete(restoreFocus) {
   group.remove();
   actions.hidden = false;
   syncWorkControls();
-  if (restoreFocus && opener.isConnected) opener.focus();
+  if (restoreFocus && opener.isConnected) visibleWorkControl(opener).focus();
 }
 
 function confirmWorkDelete(row, actions, item, opener) {
@@ -1040,18 +1214,20 @@ function confirmWorkDelete(row, actions, item, opener) {
   const confirm = document.createElement("button");
   confirm.type = "button";
   confirm.textContent = "Delete " + noun;
+  confirm.className = "btn-danger-solid";
   confirm.setAttribute("aria-describedby", prompt.id);
   confirm.addEventListener("click", () => void deleteWork(item, row, noun));
   const keep = document.createElement("button");
   keep.type = "button";
   keep.textContent = "Keep " + noun;
+  keep.className = "btn-secondary";
   keep.addEventListener("click", () => closeWorkDelete(true));
   group.addEventListener("keydown", event => {
     if (event.key === "Escape" && taskUpdate !== "pending") closeWorkDelete(true);
   });
   group.append(prompt, confirm, keep);
   actions.hidden = true;
-  row.append(group);
+  row.querySelector(".work-entry").append(group);
   deleteConfirm = { row, actions, group, opener };
   syncWorkControls();
   keep.focus();
@@ -1089,11 +1265,15 @@ async function deleteWork(item, row, noun) {
       return;
     }
     if (status === 429) {
-      // Nothing changed; keep the confirmation open to try again.
+      // The server refused the write. Never leave a hidden confirmation holding the lock.
       taskUpdate = undefined;
-      syncWorkControls();
       taskFeedback.textContent = "Not deleted yet. Wait a moment, then try again.";
-      deleteConfirm?.group.querySelector("button")?.focus();
+      if (!row.querySelector(".work-entry").open) {
+        closeWorkDelete(false);
+      } else {
+        syncWorkControls();
+        deleteConfirm?.group.querySelector("button")?.focus();
+      }
       return;
     }
     closeWorkDelete(false);
@@ -1108,7 +1288,7 @@ async function deleteWork(item, row, noun) {
 }
 
 function isDueView() {
-  return workspaceView === "today" || isDueTasksView();
+  return workspaceView === "today" || isDueTasksView() || quickWorkView?.kind === "due";
 }
 
 function isDueTasksView() {
@@ -1119,15 +1299,17 @@ function isScheduleView() {
   return workspaceView === "work" && workView.value === "schedule";
 }
 
-function isWeekView() {
-  return isScheduleView() && scheduleLayout === "week";
+function isAgendaView() {
+  return isScheduleView() && scheduleLayout !== "list";
 }
 
 function supportsTaskStatus() {
-  return workspaceView === "work" && !["due", "events", "schedule", "saved-task"].includes(workView.value);
+  return workspaceView === "work" && !quickWorkView
+    && !["due", "events", "schedule", "saved-task"].includes(workView.value);
 }
 
 function selectedTaskStatus() {
+  if (quickWorkView) return quickWorkView.kind === "priority" ? "unfinished" : "";
   return supportsTaskStatus() ? workTaskStatus.value : "";
 }
 
@@ -1182,6 +1364,15 @@ function outsideList(saved) {
     return "";
   }
   if (workspaceView !== "work") return "";
+  const unfinished = statusShown(saved.data.status, "unfinished");
+  if (quickWorkView?.kind === "due") {
+    return unfinished && due && quickWorkView.from <= due && due <= quickWorkView.through ? ""
+      : "It falls outside the Due soon date range. Turn off Due soon to see it.";
+  }
+  if (quickWorkView?.kind === "priority") {
+    return unfinished && saved.priority === "high" ? ""
+      : "It has a different priority. Turn off High priority to see it.";
+  }
   if (isDueTasksView()) {
     if (!due) return "It has no due date, so Due tasks doesn't list it. Find it in All work.";
     if (dueFilterDate && due < dueFilterDate) {
@@ -1207,6 +1398,7 @@ function selectedProject() {
 }
 
 function selectedPriority() {
+  if (quickWorkView?.kind === "priority") return "high";
   return supportsTaskStatus() ? workPriority.value : "";
 }
 
@@ -1232,6 +1424,7 @@ function showProjects(list) {
   taskProject.replaceChildren(new Option("No project", ""), ...list.map(p => new Option(p.name, p.id)));
   if (list.some(p => p.id === selected)) workProject.value = selected;
   if (editingTask?.project_id) selectTaskProject(editingTask.project_id);
+  if (!taskEditor.hidden) updateTaskOptions();
 }
 
 function clearProjectCatalog() {
@@ -1263,6 +1456,7 @@ function resetWorkSearch() {
 }
 
 function resetWorkFilters() {
+  quickWorkView = undefined;
   savedTaskOption.remove();
   resetWorkSearch();
   dueFilterDate = dueFromDate.value = "";
@@ -1275,18 +1469,18 @@ function resetWorkFilters() {
   createProject.reset();
 }
 
-function localDate() {
-  const now = new Date();
+function localDate(now = new Date()) {
   const parts = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
   return parts.map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join("-");
 }
 
 function loadWorkView() {
-  if (isWeekView()) {
+  if (isAgendaView()) {
     // Week layout replaces the event list and the deadline preview.
     clearWork();
     clearScheduleDeadlines();
-    void week.load();
+    void week.load(scheduleLayout);
+    events.showCreate(scheduleLayout === "month" && canWriteWork());
     return;
   }
   week.clear();
@@ -1334,7 +1528,7 @@ async function loadSavedTask(focusResult) {
 
 async function loadWork(append = false, savedMessage = "", eventMessage = "", shareMessage = "", focusResult) {
   // Week layout reads /work-week instead (workspace-week.js).
-  if (isWeekView()) return;
+  if (isAgendaView()) return;
   if (append && (!nextCursor || more.inert || more.disabled)) return;
   if (!append) {
     rememberPlace();
@@ -1350,13 +1544,15 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   // Keep the last answer while Today reloads, so the shortcut does not blink.
   if (today && !append) void loadBlockedShortcut();
   const dueOnly = isDueView();
-  const dueTasks = isDueTasksView();
-  const dueFrom = dueTasks ? dueFilterDate : "";
+  const quickDue = quickWorkView?.kind === "due" ? quickWorkView : undefined;
+  const quickPriority = quickWorkView?.kind === "priority";
+  const dueTasks = isDueTasksView() || Boolean(quickDue);
+  const dueFrom = quickDue?.from ?? (dueTasks ? dueFilterDate : "");
   const schedule = isScheduleView();
   const eventsOnly = schedule || (!dueOnly && workView.value === "events");
   const visibility = !dueOnly && ["private", "workspace"].includes(workView.value) ? workView.value : undefined;
   const sharedOnly = visibility === "workspace";
-  const titleQuery = dueOnly || schedule ? "" : workQuery;
+  const titleQuery = dueOnly || schedule || quickPriority ? "" : workQuery;
   const taskStatus = selectedTaskStatus();
   const projectId = selectedProject();
   const priority = selectedPriority();
@@ -1368,7 +1564,7 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   const path = "workspaces/" + encodeURIComponent(select.value)
     + (schedule ? "/work-schedule" : dueTasks ? "/work-due-page" : today ? "/work-due"
       : sort ? "/work-page/sorted" : "/work-page");
-  const query = { limit: today ? 21 : 20 };
+  const query = { limit: today || quickDue ? 21 : 20 };
   if (sort) query.sort = sort;
   if (dueFrom) query.from_date = dueFrom;
   if (eventsOnly && !schedule) query.kind = "event";
@@ -1399,23 +1595,37 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       return;
     }
     // The due endpoint sorts by date, so later rows cannot qualify after a future date.
-    const visible = today ? page.items.filter(item => item.data.due_date <= today) : page.items;
-    items.append(...visible.slice(0, 20).map(item => renderItem(item, today)));
+    const cutoff = today ?? quickDue?.through;
+    const visible = cutoff ? page.items.filter(item => item.data.due_date <= cutoff) : page.items;
+    const shown = visible.slice(0, 20);
+    items.append(...shown.map(item => renderItem(item, today ?? quickDue?.from)));
     newTask.hidden = !canWriteWork() || eventsOnly || sharedOnly;
     events.showCreate(!dueOnly && !sharedOnly && (!taskStatus || taskStatus === DEFAULT_TASK_STATUS)
       && !projectId && !priority && !sort
       && canWriteWork());
     loadingDueMore = false;
     syncWorkControls();
-    if (sort) nextCursor = page.next_cursor ? { cursor: page.next_cursor } : undefined;
+    if (quickDue) {
+      // The extra eligible row tells us to resume after the last one we showed.
+      const lastShown = shown.at(-1);
+      nextCursor = visible.length > shown.length
+        ? { after: lastShown.id, after_version: lastShown.version }
+        : undefined;
+    } else if (sort) nextCursor = page.next_cursor ? { cursor: page.next_cursor } : undefined;
     else nextCursor = page.next_after ? { after: page.next_after } : undefined;
-    if ((schedule || dueTasks) && nextCursor) nextCursor.after_version = page.items.at(-1).version;
+    if (!quickDue && (schedule || dueTasks) && nextCursor) nextCursor.after_version = page.items.at(-1).version;
     more.hidden = !nextCursor;
     more.disabled = false;
     if (today) {
       workStatus.textContent = visible.length > 20
         ? "Showing the 20 earliest tasks due by today. Open Work items to see more."
         : visible.length ? "" : "No tasks due today or overdue.";
+    } else if (quickDue) {
+      workStatus.textContent = items.childElementCount
+        ? "Unfinished tasks due in the next 7 days, including today."
+        : "No unfinished tasks due in the next 7 days, including today.";
+    } else if (quickPriority) {
+      workStatus.textContent = items.childElementCount ? "" : "No unfinished high-priority tasks.";
     } else if (dueTasks) {
       const empty = dueFrom ? "No unfinished tasks due from this date." : "No unfinished tasks with due dates.";
       workStatus.textContent = items.childElementCount ? "" : empty;
@@ -1501,7 +1711,7 @@ function syncBlockedShortcut() {
   const today = workspaceView === "today";
   const hide = !today || !blockedShortcut;
   // Hiding a focused button would drop focus to the page; keep it in Today.
-  if (hide && today && document.activeElement === openBlockedTasks) showToday.focus();
+  if (hide && today && document.activeElement === openBlockedTasks) focusWorkspaceDestination(showToday, workHeading);
   openBlockedTasks.hidden = hide;
 }
 
@@ -1559,14 +1769,24 @@ function focusLost() {
 function focusWorkResult(id) {
   if (!focusLost() || taskUpdate === "pending") return;
   const row = id ? Array.from(items.children).find(child => child.dataset.workId === id) : undefined;
-  (row?.querySelector("button:not(:disabled)") ?? workHeading).focus();
+  const entry = row?.querySelector(".work-entry");
+  const menu = entry?.querySelector(".more-actions");
+  if (entry && menu) {
+    entry.open = menu.open = true;
+    (menu.querySelector("button:not(:disabled)") ?? menu.querySelector("summary")).focus();
+  } else {
+    (entry?.querySelector("summary") ?? workHeading).focus();
+  }
 }
 
 // A denied change clears the list. If that removed or hid the focused control
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
-  if (focusLost()) (retryWork.hidden ? refreshWorkspaces : retryWork).focus();
+  if (!focusLost()) return;
+  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
+  const refreshControl = menuClosed ? workspaceMenu : refreshWorkspaces;
+  (retryWork.hidden ? refreshControl : retryWork).focus();
 }
 
 // A conflict or an unconfirmed change keeps the row but disables its buttons
@@ -1666,7 +1886,7 @@ function showDeadlineRetry(message) {
 }
 
 async function loadScheduleDeadlines(append = false) {
-  if (!isScheduleView() || isWeekView() || !session || !select.value) {
+  if (!isScheduleView() || isAgendaView() || !session || !select.value) {
     clearScheduleDeadlines();
     return;
   }
@@ -1796,11 +2016,19 @@ async function loadWorkspaces(created, preferredId, restore = false) {
     firstRun.hidden = !firstWorkspace;
     if (firstWorkspace && !nameInput.value && document.activeElement !== nameInput) {
       nameInput.value = "My workspace";
+      suggestedWorkspaceName = true;
     }
     if (options.length && !ownId) {
       workspaceStatus.textContent += " Could not load your profile. Refresh workspaces to edit tasks.";
     }
+    const firstSelection = noWorkspaces;
     noWorkspaces = !options.length;
+    newWorkspace.hidden = noWorkspaces;
+    if (noWorkspaces || created || firstSelection) {
+      const editing = !created && ((!suggestedWorkspaceName && nameInput.value) || form.contains(document.activeElement));
+      if (!noWorkspaces && !editing && suggestedWorkspaceName) form.reset();
+      showWorkspaceForm(noWorkspaces || Boolean(editing));
+    }
     // A later first workspace opens on Work items, not a view left over from before.
     if (noWorkspaces) workspaceView = "work";
     else if (reopen) restorePlace(reopen);
@@ -1812,6 +2040,8 @@ async function loadWorkspaces(created, preferredId, restore = false) {
     if (version !== sessionVersion || expired(status)) return;
     if (restore && !created && !preferredId) placePending = true;
     workspaceStatus.textContent = "Could not load workspaces.";
+    newWorkspace.hidden = true;
+    showWorkspaceForm(true);
     // The select is empty now: hide the views. Invitations keep their last state.
     noWorkspaces = true;
     syncWorkspaceNavigation();
@@ -1885,6 +2115,25 @@ async function endSession() {
   }
 }
 
+nameInput.addEventListener("input", () => { suggestedWorkspaceName = false; });
+form.addEventListener("reset", () => { suggestedWorkspaceName = false; });
+
+function showWorkspaceForm(show) {
+  form.hidden = !show;
+  newWorkspace.setAttribute("aria-expanded", String(show));
+  newWorkspace.textContent = show ? "Cancel new workspace" : "New workspace";
+}
+
+newWorkspace.addEventListener("click", () => {
+  showWorkspaceForm(form.hidden);
+  createStatus.textContent = "";
+  if (!form.hidden) {
+    nameInput.focus();
+  } else {
+    form.reset();
+  }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!session || createButton.disabled) return;
@@ -1945,6 +2194,8 @@ taskEditor.addEventListener("submit", async (event) => {
   const repeat = taskRepeat.value && details.due_date
     ? { unit: taskRepeat.value, interval } : null;
   if (repeat && !(Number.isInteger(interval) && interval >= 1 && interval <= 99)) {
+    taskOptions.open = true;
+    taskRepeatInterval.focus();
     taskFeedback.textContent = "Enter a repeat interval from 1 to 99.";
     return;
   }
@@ -1953,6 +2204,7 @@ taskEditor.addEventListener("submit", async (event) => {
   if (task && (repeat?.unit !== loadedRepeat?.unit || repeat?.interval !== loadedRepeat?.interval)) {
     details.repeat = repeat;
     if (repeat && ["completed", "canceled"].includes(task.data.status)) {
+      taskOptions.open = true;
       taskFeedback.textContent = "A finished task cannot start repeating. Choose Does not repeat.";
       return;
     }
@@ -2010,34 +2262,121 @@ taskEditor.addEventListener("submit", async (event) => {
   }
 });
 
+function updateTaskOptions() {
+  document.querySelector("#repeat-date-hint").hidden = Boolean(taskDueDate.value);
+  const labels = [];
+  if (taskProject.value) labels.push(taskProject.selectedOptions[0].textContent);
+  if (taskPriority.value !== "normal") labels.push(taskPriority.selectedOptions[0].textContent + " priority");
+  if (taskRepeat.value) {
+    const interval = Number(taskRepeatInterval.value);
+    labels.push(taskRepeatInterval.validity.valid && interval
+      ? "Repeats " + repeatPhrase({ unit: taskRepeat.value, interval })
+      : "Check repeat interval");
+  }
+  taskOptionsSummary.textContent = labels.join(" \u00b7 ");
+}
+
+taskOptions.addEventListener("input", updateTaskOptions);
+taskOptions.addEventListener("invalid", () => { taskOptions.open = true; }, true);
 newTask.addEventListener("click", () => openTaskEditor());
 taskDueDate.addEventListener("input", () => {
   if (!taskDueDate.value) {
     taskRepeat.value = "";
     taskRepeatInterval.value = "1";
   }
+  updateTaskOptions();
   syncWorkControls();
 });
 taskRepeat.addEventListener("change", syncWorkControls);
 cancelTask.addEventListener("click", () => {
   const opener = saveTask.disabled ? retryWork : taskOpener;
   closeTaskEditor();
-  if (opener?.isConnected) opener.focus();
+  if (opener?.isConnected) visibleWorkControl(opener).focus();
 });
 select.addEventListener("change", () => {
   placePending = false;
+  createStatus.textContent = "";
   resetWorkFilters();
   loadSelectedWorkspaceView();
 });
-showToday.addEventListener("click", () => switchWorkspaceView("today"));
-showWork.addEventListener("click", () => switchWorkspaceView("work"));
+const workspaceMenu = document.querySelector("#workspace-menu");
+const isPhone = window.matchMedia("(max-width: 40rem)");
+
+function closeWorkspaceMenu() {
+  workspaceMenu.setAttribute("aria-expanded", "false");
+}
+
+function focusWorkspaceDestination(button, heading) {
+  if (isPhone.matches) {
+    heading.tabIndex = -1;
+    heading.focus();
+  } else {
+    button.focus();
+  }
+}
+
+workspaceMenu.addEventListener("click", () => {
+  workspaceMenu.setAttribute("aria-expanded", String(workspaceMenu.getAttribute("aria-expanded") !== "true"));
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.defaultPrevented || !isPhone.matches
+    || workspaceMenu.getAttribute("aria-expanded") !== "true") return;
+  if (!event.target.closest("#workspace-menu-panel, #account-menu, #workspace-menu")) return;
+  closeWorkspaceMenu();
+  workspaceMenu.focus();
+});
+viewNav.addEventListener("click", event => {
+  const destination = event.target.closest("button[aria-pressed='true']");
+  if (!isPhone.matches || !destination) return;
+  closeWorkspaceMenu();
+  const headings = {
+    "show-today": "work-heading",
+    "show-work": "work-heading",
+    "show-inbox": "inbox-heading",
+    "show-notes": "notes-heading",
+    "show-access": "access-heading",
+    "show-calendar": "work-heading",
+  };
+  if (!destination.contains(document.activeElement) && document.activeElement !== document.body) return;
+  focusWorkspaceDestination(destination, document.getElementById(headings[destination.id]));
+});
+document.querySelector("#sign-out").addEventListener("click", closeWorkspaceMenu);
+
+function openWorkPanel(view) {
+  switchWorkspaceView(view);
+  if (window.matchMedia("(max-width: 40rem)").matches) {
+    workHeading.focus({ preventScroll: true });
+    workPanel.scrollIntoView({ block: "start" });
+  }
+}
+showToday.addEventListener("click", () => openWorkPanel("today"));
+showWork.addEventListener("click", () => {
+  if (workView.value === "schedule" && scheduleLayout === "month") {
+    workView.value = "all";
+    if (workspaceView === "work") loadWorkView();
+  }
+  openWorkPanel("work");
+});
+showCalendar.addEventListener("click", () => {
+  if (isScheduleView() && scheduleLayout === "month") return;
+  scheduleLayout = "month";
+  workView.value = "schedule";
+  quickWorkView = undefined;
+  resetWorkSearch();
+  if (workspaceView === "work") loadWorkView();
+  openWorkPanel("work");
+});
 showInbox.addEventListener("click", () => switchWorkspaceView("inbox"));
 showNotes.addEventListener("click", () => switchWorkspaceView("notes"));
 showAccess.addEventListener("click", () => switchWorkspaceView("access"));
-showData.addEventListener("click", () => switchWorkspaceView("data"));
+showData.addEventListener("click", () => {
+  switchWorkspaceView("data");
+  closeWorkspaceMenu();
+  focusWorkspaceDestination(showData, document.querySelector("#data-heading"));
+});
 reviewInInbox.addEventListener("click", () => {
   switchWorkspaceView("inbox");
-  showInbox.focus();
+  focusWorkspaceDestination(showInbox, document.querySelector("#inbox-heading"));
 });
 retryReviews.addEventListener("click", loadTodayReviews);
 retryEvents.addEventListener("click", loadTodayEvents);
@@ -2054,13 +2393,14 @@ function openWorkItems(status, workId) {
     workView.value = savedTaskOption.value;
   }
   switchWorkspaceView("work");
-  (workId ? workView : showWork).focus();
+  if (workId) workView.focus();
+  else focusWorkspaceDestination(showWork, workHeading);
 }
 openBlockedTasks.addEventListener("click", () => openWorkItems("blocked"));
 // Open one item from the week agenda with its usual actions. Schedule keeps the chosen week
 // and layout, so choosing Schedule again returns to the same week.
 function openSavedItem(id, kind) {
-  if (!session || !select.value || workView.disabled || !isWeekView()) return;
+  if (!session || !select.value || workView.disabled || !isAgendaView()) return;
   savedTaskOption.textContent = kind === "event" ? "Saved event" : "Saved task";
   savedTaskOption.dataset.kind = kind === "event" ? "event" : "task";
   savedTaskOption.dataset.workId = id;
@@ -2075,13 +2415,14 @@ function setScheduleLayout(layout) {
   syncWorkControls();
   loadWorkView();
 }
+monthToggle.addEventListener("click", () => setScheduleLayout("month"));
 scheduleListButton.addEventListener("click", () => setScheduleLayout("list"));
 scheduleWeekButton.addEventListener("click", () => setScheduleLayout("week"));
 function openEventView(view) {
   workView.value = view;
   resetWorkSearch();
   switchWorkspaceView("work");
-  showWork.focus();
+  focusWorkspaceDestination(showWork, workHeading);
 }
 openEvents.addEventListener("click", () => openEventView("events"));
 openSchedule.addEventListener("click", () => openEventView("schedule"));
@@ -2099,10 +2440,27 @@ openDueTasks.addEventListener("click", () => {
   workView.focus();
 });
 workView.addEventListener("change", () => {
+  quickWorkView = undefined;
   if (workView.value !== "saved-task") savedTaskOption.remove();
   dueFilterDate = dueFromDate.value = "";
   loadWorkView();
 });
+function toggleQuickWorkView(kind, button) {
+  if (button.disabled || workQuick.hidden) return;
+  if (quickWorkView?.kind === kind) {
+    quickWorkView = undefined;
+  } else if (kind === "due") {
+    const now = new Date();
+    const from = localDate(now);
+    now.setDate(now.getDate() + 6);
+    quickWorkView = { kind, from, through: localDate(now) };
+  } else {
+    quickWorkView = { kind };
+  }
+  loadWorkView();
+}
+workQuickDue.addEventListener("click", () => toggleQuickWorkView("due", workQuickDue));
+workQuickPriority.addEventListener("click", () => toggleQuickWorkView("priority", workQuickPriority));
 dueDateFilter.addEventListener("submit", event => {
   event.preventDefault();
   if (dueDateFilter.hidden || applyDueDate.disabled) return;
@@ -2178,7 +2536,14 @@ clearWorkSearch.addEventListener("click", () => {
   void loadWork();
 });
 more.addEventListener("click", () => loadWork(true));
-retryWork.addEventListener("click", () => loadWork(false, "", "", "", focusWorkResult));
+retryWork.addEventListener("click", () => {
+  if (isAgendaView()) {
+    loadWorkView();
+    workHeading.focus();
+  } else {
+    void loadWork(false, "", "", "", focusWorkResult);
+  }
+});
 undoTaskStatus.addEventListener("click", () => void reopenTask());
 refreshWorkspaces.addEventListener("click", () => loadWorkspaces());
 retrySession.addEventListener("click", start);

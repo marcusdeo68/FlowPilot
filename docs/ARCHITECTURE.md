@@ -179,6 +179,18 @@ The current SQLite database is appropriate only for local development with synth
 
 The first dashboard is a dependency-free static client served by the local FastAPI process. It reads and writes only the existing synthetic/manual commitment API. The task view uses DOM text nodes for API values and same-origin `fetch` requests; sample inbox and schedule content is presentation-only and is not persisted or connected to a provider. Keep this dashboard bound to loopback. Use the separate signed-in workspace for staging.
 
+## Workspace page styling
+
+`web/workspace.css` is a plain-CSS design system with no framework, build step,
+CDN, or web font ([decision 0052](DECISIONS.md)). Every color is a `--fp-`
+custom property with a dark override chosen by `prefers-color-scheme`;
+spacing, radii, and fonts are `--ds-` properties. On screens 64rem and wider,
+`#workspace:has(#workspace-views:not([hidden]))` becomes a two-column grid:
+the workspace switcher and views in `.app-sidebar`, panels in `.app-content`.
+Browsers without `:has()`, and narrower screens, keep one column. Tests read
+the tokens directly (`tests/test_dark_mode.py`) to check WCAG contrast. See
+[0109a](implementation/0109a-design-foundation.md).
+
 ## Hosted pilot architecture
 
 The planned Railway pilot uses one application container and its own PostgreSQL

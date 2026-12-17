@@ -91,6 +91,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
         const edit = document.createElement("button");
         edit.type = "button";
         edit.textContent = "Edit note";
+        edit.className = "btn-secondary";
         edit.addEventListener("click", () => openEditor(note));
         const review = document.createElement("button");
         review.type = "button";
@@ -101,6 +102,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
       const move = document.createElement("button");
       move.type = "button";
       move.textContent = note.archived ? "Restore note" : "Archive note";
+      move.className = "btn-secondary";
       move.addEventListener("click", () => changeNote(
         "/" + encodeURIComponent(note.id) + "/state",
         "POST",
@@ -113,6 +115,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "Delete permanently…";
+        remove.className = "btn-danger";
         remove.addEventListener("click", () => confirmDelete(card, actions, note, remove));
         actions.append(remove);
       }
@@ -144,6 +147,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.textContent = "Delete note";
+    confirm.className = "btn-danger-solid";
     confirm.setAttribute("aria-describedby", prompt.id);
     confirm.addEventListener("click", () => changeNote(
       "/" + encodeURIComponent(note.id) + "/delete",
@@ -160,6 +164,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
     const keep = document.createElement("button");
     keep.type = "button";
     keep.textContent = "Keep note";
+    keep.className = "btn-secondary";
     keep.addEventListener("click", () => closeConfirm(true));
     group.addEventListener("keydown", event => {
       if (event.key === "Escape" && !saving) closeConfirm(true);

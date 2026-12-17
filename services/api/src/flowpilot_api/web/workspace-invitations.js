@@ -10,12 +10,15 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   const feedback = document.querySelector("#invitation-feedback");
   const copy = document.querySelector("#copy-user-id");
   const copyStatus = document.querySelector("#copy-status");
-  // Invitations sit at the bottom of the page, so a notice near the top says one is
-  // waiting (0107b). It is not a live region: every workspace reload re-reads the list.
+  // Keep the pending notice visible while the invitations disclosure is closed.
   const notice = document.querySelector("#invitation-notice");
   const noticeText = document.querySelector("#invitation-notice-text");
   const goTo = document.querySelector("#go-to-invitations");
   const heading = document.querySelector("#invitations-heading");
+  const invitationTools = document.querySelector("#invitation-tools");
+  const invitationToggle = invitationTools.querySelector("summary");
+  const workspaceControls = document.querySelector("#workspace-menu-panel");
+  const desktop = matchMedia("(min-width: 40.01rem)");
   const pageLimit = 20;
   let copyVersion = 0;
   const labels = { owner: "Owner", member: "Member", observer: "Observer" };
@@ -29,8 +32,14 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     lockNavigation(value);
   }
 
+  function revealInvitations() {
+    document.querySelector("#workspace-menu").setAttribute("aria-expanded", "true");
+    invitationTools.open = true;
+    heading.focus();
+  }
+
   function showNotice(count) {
-    if (!count && notice.contains(document.activeElement)) heading.focus();
+    if (!count && notice.contains(document.activeElement)) revealInvitations();
     notice.hidden = !count;
     const quantity = count === pageLimit ? "at least " + count : count;
     noticeText.textContent = count === 1 ? "You have a pending invitation to a shared workspace."
@@ -63,6 +72,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = decision === "accept" ? "Accept invitation" : "Decline invitation";
+        if (decision !== "accept") button.className = "btn-secondary";
         button.addEventListener("click", () => void decide(invitation, decision));
         actions.append(button);
       }
@@ -159,7 +169,19 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   });
 
   refresh.addEventListener("click", () => void load());
-  goTo.addEventListener("click", () => heading.focus());
+  goTo.addEventListener("click", revealInvitations);
+  invitationTools.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !desktop.matches || !invitationTools.open) return;
+    event.preventDefault();
+    invitationTools.open = false;
+    invitationToggle.focus();
+  });
+  workspaceControls.addEventListener("focusout", event => {
+    // The desktop overlay can cover work controls. Close it before focus reaches them.
+    if (desktop.matches && event.relatedTarget && !workspaceControls.contains(event.relatedTarget)) {
+      invitationTools.open = false;
+    }
+  });
   return {
     clear,
     show(id, write, unregistered = false) {

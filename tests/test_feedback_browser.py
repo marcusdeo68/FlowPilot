@@ -27,6 +27,7 @@ def watch_csp(page):
 
 
 def open_feedback(page):
+    lb.open_navigation(page)
     from playwright.sync_api import expect
 
     opener = page.get_by_role("button", name="Feedback", exact=True)

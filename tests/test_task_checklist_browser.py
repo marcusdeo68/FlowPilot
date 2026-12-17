@@ -48,6 +48,7 @@ def own_task(page, origin, provider, title, steps=()):
     page.reload()
     row = page.locator("#work-items > li").filter(has_text=title)
     row.wait_for()
+    lb.open_more_actions(row)
     return workspace, task, row
 
 
@@ -147,6 +148,7 @@ def test_stale_checklist_offers_retry(login_browser):
     expect(retry).to_be_focused()
     page.keyboard.press("Enter")
     fresh = page.locator("#work-items > li").filter(has_text="Stale checklist task")
+    lb.open_more_actions(fresh)
     fresh.get_by_role("button", name="Checklist 0/2", exact=True).click()
     fresh.get_by_role("checkbox", name="First").check()
     expect(fresh.get_by_role("button", name="Checklist 1/2", exact=True)).to_be_visible()
@@ -245,6 +247,7 @@ def test_sharing_member_and_read_only_views(login_browser, pg):
     page.reload()
     page.get_by_label("Workspace", exact=True).select_option(str(team))
     team_row = page.locator("#work-items > li").filter(has_text="Team checklist task")
+    lb.open_more_actions(team_row)
     team_row.get_by_role("button", name="Checklist 0/2", exact=True).click()
     steps = team_row.get_by_role("list", name="Checklist steps")
     steps.get_by_role("checkbox", name="Owner step 2").check()
@@ -264,6 +267,7 @@ def test_sharing_member_and_read_only_views(login_browser, pg):
     assert exchanged["status"] == 201
     page.goto(origin + "/api/v2/workspace")
     page.get_by_label("Workspace", exact=True).select_option(str(team))
+    lb.open_more_actions(team_row)
     team_row.get_by_role("button", name="Checklist 1/2", exact=True).click()
     boxes = team_row.get_by_role("checkbox")
     expect(boxes).to_have_count(2)
@@ -332,6 +336,7 @@ def test_checklist_write_for_a_replaced_row_still_releases_the_list(login_browse
     expect(retry).to_be_visible()
     retry.click()
     fresh = page.locator("#work-items > li").filter(has_text="Detached task")
+    lb.open_more_actions(fresh)
     expect(fresh.locator(".checklist-actions > button")).to_have_text("Checklist 1/1")
     expect(page.locator("#new-task")).to_be_enabled()
     expect(fresh.get_by_role("button", name="Start task", exact=True)).to_be_enabled()

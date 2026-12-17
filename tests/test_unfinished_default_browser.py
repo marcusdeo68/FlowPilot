@@ -50,6 +50,7 @@ def test_default_lists_unfinished_tasks_and_events(login_browser):
     page.reload()
     lb.wait_for_workspace_list(page)
     page.get_by_label("Workspace", exact=True).select_option(workspace)
+    lb.open_work_tools(page)
     expect(status_filter(page)).to_have_value(DEFAULT)
     expect(row(page, "Synthetic open chore")).to_have_count(1)
     expect(row(page, "Synthetic dinner")).to_have_count(1)
@@ -85,6 +86,7 @@ def test_finishing_work_in_the_default_list_says_where_it_went(login_browser):
         any_status=False,
     )
     laundry = row(page, "Synthetic laundry")
+    lb.open_more_actions(laundry)
     laundry.get_by_role("button", name="Start task", exact=True).click()
     # Starting keeps the row in place under the default filter.
     expect(laundry).to_contain_text("active")
@@ -97,6 +99,7 @@ def test_finishing_work_in_the_default_list_says_where_it_went(login_browser):
     expect(row(page, "Synthetic laundry")).to_have_count(1)
 
     page.once("dialog", lambda dialog: dialog.accept())
+    lb.open_more_actions(row(page, "Synthetic recital"))
     row(page, "Synthetic recital").get_by_role("button", name="Cancel event").click()
     expect(row(page, "Synthetic recital")).to_have_count(0)
     expect(page.locator("#event-feedback")).to_have_text(
@@ -119,8 +122,10 @@ def test_only_finished_work_explains_the_empty_default(login_browser):
     expect(page.locator("#work-status")).to_have_text(
         "No unfinished work. Choose Any status in Task status to see completed and canceled items."
     )
+    lb.open_work_tools(page)
     status_filter(page).select_option("canceled")
     expect(row(page, "Synthetic old chore")).to_have_count(1)
+    lb.open_more_actions(row(page, "Synthetic old chore"))
     expect(
         row(page, "Synthetic old chore").get_by_role("button", name="Delete permanently…")
     ).to_be_visible()
@@ -134,6 +139,8 @@ def create_task(page, title, due=None, priority=None):
     if due is not None:
         page.get_by_label("Due date", exact=True).fill(due)
     if priority is not None:
+        if page.locator("#task-options").get_attribute("open") is None:
+            page.locator("#task-options summary").click()
         page.get_by_label("Task priority", exact=True).select_option(priority)
     page.get_by_role("button", name="Create task", exact=True).click()
     expect(page.locator("#task-feedback")).to_contain_text("Task created.")
@@ -177,6 +184,7 @@ def test_filtered_work_views_explain_a_hidden_new_task(login_browser):
 
     page, _, origin, provider, _, _ = login_browser
     setup_work(page, origin, provider, [], name="Filter hints", any_status=False)
+    lb.open_work_tools(page)
     page.get_by_label("Priority filter", exact=True).select_option("high")
     feedback = create_task(page, "Synthetic high errand")
     expect(feedback).to_have_text("Task created.")
@@ -198,6 +206,7 @@ def test_sorted_empty_default_tells_a_new_workspace_from_finished_work(login_bro
 
     page, _, origin, provider, _, _ = login_browser
     workspace, _ = setup_work(page, origin, provider, [], name="Sorted empty", any_status=False)
+    lb.open_work_tools(page)
     sort = page.get_by_label("Sort by", exact=True)
     sort.select_option("due")
     expect(page.locator("#work-status")).to_have_text("No tasks yet.")

@@ -12,20 +12,26 @@ login_browser_provider_logout = lb.login_browser_provider_logout
 login_browser_context = lb.login_browser_context
 
 DARK = {
-    "bg": "rgb(17, 26, 23)",
-    "surface": "rgb(26, 38, 34)",
-    "text": "rgb(228, 237, 233)",
-    "header": "rgb(13, 34, 28)",
-    "note": "rgb(53, 47, 23)",
-    "popup": "rgb(31, 51, 41)",
+    "bg": "rgb(16, 29, 27)",
+    "surface": "rgb(23, 38, 35)",
+    "sidebar": "rgb(23, 38, 35)",
+    "wash": "linear-gradient(155deg, rgb(48, 53, 44), rgb(23, 38, 35) 48%)",
+    "cloud": "rgb(101, 62, 83)",
+    "text": "rgb(230, 243, 238)",
+    "header": "rgb(11, 38, 33)",
+    "note": "rgb(58, 49, 21)",
+    "popup": "rgb(52, 53, 43)",
 }
 LIGHT = {
-    "bg": "rgb(243, 246, 244)",
-    "surface": "rgb(255, 255, 255)",
-    "text": "rgb(21, 41, 36)",
-    "header": "rgb(25, 58, 49)",
-    "note": "rgb(255, 248, 216)",
-    "popup": "rgb(234, 244, 239)",
+    "bg": "rgb(243, 246, 240)",
+    "surface": "rgb(255, 254, 250)",
+    "sidebar": "rgb(255, 254, 250)",
+    "wash": "linear-gradient(155deg, rgb(228, 238, 228), rgb(255, 254, 250) 48%)",
+    "cloud": "rgb(239, 169, 190)",
+    "text": "rgb(24, 59, 51)",
+    "header": "rgb(226, 239, 230)",
+    "note": "rgb(255, 244, 199)",
+    "popup": "rgb(231, 242, 230)",
 }
 
 
@@ -39,7 +45,11 @@ def colors(page):
                 bg: css(":root", "backgroundColor"),
                 text: css(":root", "color"),
                 header: css("header", "backgroundColor"),
-                surface: css("section:not([hidden])", "backgroundColor"),
+                // The sidebar blends a blush gradient over the same surface as the panels.
+                surface: css("#notes-panel", "backgroundColor"),
+                sidebar: css(".app-sidebar > section", "backgroundColor"),
+                wash: css(".app-sidebar > section", "backgroundImage"),
+                cloud: css(".sky .rose", "stopColor"),
                 note: css("#notes-items li", "backgroundColor"),
                 popup: css("#reminder-popup", "backgroundColor"),
             };
@@ -68,6 +78,7 @@ def test_workspace_follows_the_device_color_scheme(login_browser):
     page.locator("#notes-items").get_by_text("Night note", exact=True).wait_for()
 
     popup = page.get_by_role("complementary", name="Reminders")
+    lb.open_settings(page)
     page.get_by_role("button", name="In-app reminders").click()
     expect(popup.get_by_text("Due in the dark", exact=True)).to_be_visible()
 

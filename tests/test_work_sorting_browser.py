@@ -38,7 +38,7 @@ def task(title, due=None, priority=None, **extra):
 
 
 def titles(page):
-    return page.locator("#work-items > li > strong")
+    return page.locator("#work-items > li > details.work-entry > summary strong")
 
 
 def row(page, title):
@@ -84,6 +84,7 @@ def test_due_sort_orders_tasks_and_loads_more(login_browser):
     bodies += [task(f"Dated {i:02}", f"2027-01-{22 - i:02}") for i in range(1, 22)]
     seeded(page, origin, provider, "Due sort", *bodies)
     expect(titles(page).first).to_have_text("Dated 21")  # newest first by default
+    lb.open_work_tools(page)
     with page.expect_request("**/work-page/sorted?*") as sent:
         sort_control(page).select_option("due")
     assert sent.value.method == "GET"
@@ -133,6 +134,7 @@ def test_priority_sort_with_unfinished_project_and_search(login_browser):
     api(page, base + "/work", task("Trip elsewhere", "2027-01-01", "high"))
     page.reload()
     titles(page).first.wait_for()
+    lb.open_work_tools(page)
     page.get_by_label("Task status", exact=True).select_option("unfinished")
     expect(titles(page)).to_have_count(7)
     sort_control(page).select_option("priority")
@@ -181,10 +183,12 @@ def test_unfinished_due_sort_with_completion_and_undo(login_browser):
         task("Dropped chore", "2027-01-01"),
     )
     move(page, base, dropped, "canceled")
+    lb.open_work_tools(page)
     page.get_by_label("Task status", exact=True).select_option("unfinished")
     sort_control(page).select_option("due")
     expect(titles(page)).to_have_text(["First chore", "Second chore", "Third chore"])
     chore = row(page, "Second chore")
+    lb.open_more_actions(chore)
     chore.get_by_role("button", name="Start task", exact=True).click()
     expect(chore.get_by_role("button", name="Complete task", exact=True)).to_be_visible()
     with page.expect_request("**/work-page/sorted?*") as reloaded:
@@ -211,6 +215,7 @@ def test_repeated_or_refused_rows_restart_the_sorted_list(login_browser):
     page, _, origin, provider, _, _ = login_browser
     bodies = [task(f"Chore {i:02}", f"2027-01-{i:02}") for i in range(1, 22)]
     base, created = seeded(page, origin, provider, "Repeated rows", *bodies)
+    lb.open_work_tools(page)
     sort_control(page).select_option("due")
     expect(titles(page)).to_have_count(20)
     expect(titles(page).first).to_have_text("Chore 01")
@@ -275,6 +280,7 @@ def test_sort_visibility_persistence_and_reset(login_browser):
         )
     page.reload()
     titles(page).first.wait_for()
+    lb.open_work_tools(page)
     sort = sort_control(page)
     view = page.get_by_label("Work view", exact=True)
     sort.select_option("due")
@@ -353,9 +359,11 @@ def test_checklist_ticks_and_edits_in_a_sorted_list(login_browser):
     )
     page.reload()
     titles(page).first.wait_for()
+    lb.open_work_tools(page)
     sort_control(page).select_option("due")
     expect(titles(page)).to_have_text(["Alpha", "Bravo", "Charlie"])
     bravo = row(page, "Bravo")
+    lb.open_more_actions(bravo)
     bravo.locator(".checklist-actions > button").click()
     step = bravo.get_by_role("checkbox", name="Pack bag")
     with page.expect_response(lambda r: r.url.endswith("/check")) as ticked:
@@ -366,12 +374,14 @@ def test_checklist_ticks_and_edits_in_a_sorted_list(login_browser):
     expect(titles(page)).to_have_text(["Alpha", "Bravo", "Charlie"])
 
     # Editing a due date reloads page one with the task in its new place.
+    lb.open_more_actions(row(page, "Alpha"))
     row(page, "Alpha").get_by_role("button", name="Edit task", exact=True).click()
     page.get_by_label("Due date", exact=True).fill("2027-02-01")
     with page.expect_request("**/work-page/sorted?*"):
         page.get_by_role("button", name="Save changes", exact=True).click()
     expect(page.get_by_text("Task updated.", exact=True)).to_be_visible()
     expect(titles(page)).to_have_text(["Bravo", "Charlie", "Alpha"])
+    lb.open_more_actions(row(page, "Charlie"))
     for control in (
         sort_control(page),
         page.get_by_label("Task status", exact=True),
@@ -402,6 +412,7 @@ def test_sort_controls_fit_phones_and_work_by_keyboard(login_browser, login_brow
         task("Phone chore with a long synthetic title " + "x" * 120, "2027-01-02"),
         task("Earlier phone chore", "2027-01-01", "high"),
     )
+    lb.open_work_tools(page)
     sort = sort_control(page)
     sort.focus()
     with page.expect_request("**/work-page/sorted?*") as sent:
