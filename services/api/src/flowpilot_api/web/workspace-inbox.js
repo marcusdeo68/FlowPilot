@@ -143,7 +143,7 @@ function createWorkspaceInbox({
     save.disabled = saving || stale || invalidDate || !dirty;
     accept.disabled = dismiss.disabled = saving || stale || invalidDate || dirty;
     reloadSource.disabled = openSavedTask.disabled = returnToWork.disabled = saving;
-    suggest.disabled = saving || dirty;
+    suggest.disabled = saving || dirty || invalidDate;
     // Only a loaded source that no task uses can be deleted; the server re-checks (0095).
     const inUse = allSuggestions().some(proposal => proposal.state === "accepted" && proposal.work_id);
     const loaded = Boolean(context?.canWrite && opened?.loaded && !stale);
@@ -191,7 +191,7 @@ function createWorkspaceInbox({
       text += " Other suggestions from the same text keep their own copy.";
     }
     if (previewFields.reference.textContent.startsWith("gmail:")) {
-      text += " The email stays in Gmail, and FlowPilot will not import it again.";
+      text += " The email stays in Gmail, and FlowPilot will not import it again for at least a year.";
     }
     prompt.textContent = text;
     group.setAttribute("aria-labelledby", prompt.id);
@@ -456,7 +456,7 @@ function createWorkspaceInbox({
         + "check it without sending it twice.";
     } else if (answer.missing) {
       message = "This email is no longer available for AI suggestions. Refresh the inbox.";
-    } else if (answer.conflict && ai.emailState() !== "ready") {
+    } else if (answer.conflict && ai.emailState() === "consent") {
       message = "Turn on AI suggestions first.";
     } else if (answer.result && !answer.result.proposed) {
       message = answer.result.abstained
@@ -478,7 +478,11 @@ function createWorkspaceInbox({
           message = answer.result
             ? `${count} suggestion${count === 1 ? "" : "s"} added. Review each before it becomes a task.`
             : "This email already has AI suggestions. They are shown here.";
-        } else message = "That request was already handled and added nothing. You can ask again.";
+        } else {
+          message = ai.emailState() === "ready"
+            ? "That request was already handled and added nothing. You can ask again."
+            : "Could not check the AI setting. Refresh the inbox and try again.";
+        }
       } catch (status) {
         if (context !== active || opened !== selection || expired(status)) return;
         selection.needsReload = true;
@@ -547,6 +551,10 @@ function createWorkspaceInbox({
     let path, method, payload;
     if (operation === "suggest") {
       if (suggest.hidden) return;
+      if (hasChanges() || dueDate.validity.badInput) {
+        syncControls();
+        return;
+      }
       path = "/sources/" + encodeURIComponent(selection.source.entry.id) + "/task-proposal";
       method = "PUT";
     } else {
@@ -685,6 +693,10 @@ function createWorkspaceInbox({
 
   return {
     clear,
+    signedOut() {
+      clear();
+      ai.forget();
+    },
     // New emails arrived. Reloading closes the open source, so never drop a draft.
     reload() {
       const draft = hasChanges() || dueDate.validity.badInput;

@@ -218,6 +218,10 @@ def test_checking_a_running_request_never_sends_the_email_twice(email_browser, p
         ask_button(page).click()
         expect(status).to_contain_text("temporarily unavailable")
         page.unroute(pattern)
+        # Looking at another view does not forget the request.
+        page.get_by_role("button", name="Notes", exact=True).click()
+        page.get_by_role("button", name="Private inbox", exact=True).click()
+        page.locator("#source-items button").click()
         ask_button(page).click()
         expect(status).to_contain_text("Still working on this email.")
     finally:
@@ -291,3 +295,34 @@ def test_email_suggestions_fit_phones_and_pass_axe(email_browser, login_browser_
     ask_button(page).click()
     expect(choices(page).get_by_role("button")).to_have_count(2)
     mobile.check(page, "Email suggestions", width)
+
+
+def test_a_proxy_timeout_and_a_failed_settings_check_still_find_the_suggestions(email_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _, _, model = email_browser
+    import_one(page, origin, provider)
+    pattern = "**/ai/task-suggestions"
+
+    def time_out(route):
+        route.fetch()
+        route.fulfill(status=504, content_type="text/html", body="Gateway timeout")
+
+    page.route(pattern, time_out)
+    ask_button(page).click()
+    status = page.locator("#email-ai-status")
+    expect(status).to_contain_text("Could not get suggestions.")
+    page.unroute(pattern)
+    page.route("**/ai/settings", lambda route: route.abort())
+    ask_button(page).click()
+    expect(status).to_have_text("This email already has AI suggestions. They are shown here.")
+    expect(choices(page).get_by_role("button")).to_have_count(2)
+    assert len(model.requests) == 1
+
+    # Another suggestion must not replace a partly typed date either.
+    due = page.locator("#proposal-due-date")
+    due.evaluate("field => { field.value = ''; }")
+    due.focus()
+    page.keyboard.press("1")
+    assert due.evaluate("field => field.validity.badInput")
+    expect(page.get_by_role("button", name="Suggest task", exact=True)).to_be_disabled()

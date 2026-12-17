@@ -474,7 +474,7 @@ function clearSession() {
   noWorkspaces = true;
   writeLimitStatus.textContent = "";
   clearTimeout(expiresTimer);
-  inbox.clear();
+  inbox.signedOut();
   notes.clear();
   access.clear();
   data.clear();

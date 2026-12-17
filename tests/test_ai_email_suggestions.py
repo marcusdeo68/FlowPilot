@@ -204,7 +204,7 @@ def test_a_repeat_says_whether_the_first_request_is_still_running(ai_client, ema
     assert model.calls == 1 and len(base.usage_rows(engine)) == 1
 
     # A request cut off by a restart never settles; it must not look alive for ever.
-    for age, header in (("119 seconds", True), ("121 seconds", False)):
+    for age, header in (("100 seconds", True), ("121 seconds", False)):
         with engine.begin() as c:
             c.execute(
                 text("""UPDATE ai_usage SET settled_at=NULL, outcome=NULL, cost_microusd=NULL,

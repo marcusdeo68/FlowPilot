@@ -2,6 +2,7 @@
 
 import json
 import socket
+import time
 from datetime import date
 from decimal import Decimal
 
@@ -158,6 +159,25 @@ def test_retries_honour_the_sdk_policy():
     reply = client.complete(request())
     assert reply.tool_calls and reply.retries == 1
     assert len(seen) == 2
+
+
+@pytest.mark.parametrize(
+    ("headers", "attempts"),
+    [
+        ({"retry-after": "300"}, 1),
+        ({"retry-after-ms": "300000"}, 1),
+        ({"retry-after": "Wed, 16 Dec 2099 00:00:00 GMT"}, 1),
+        ({"retry-after": "nan"}, 1),
+        ({"retry-after": "0.001"}, 2),
+    ],
+)
+def test_a_long_wait_is_not_slept_through(headers, attempts):
+    client, seen = client_with(lambda _: httpx2.Response(429, json={}, headers=headers))
+    started = time.monotonic()
+    with pytest.raises(ModelUnavailable) as caught:
+        client.complete(request())
+    assert caught.value.reason == "status_429"
+    assert len(seen) == attempts and time.monotonic() - started < 5
 
 
 def test_at_most_one_retry_so_two_attempts_are_reserved():
