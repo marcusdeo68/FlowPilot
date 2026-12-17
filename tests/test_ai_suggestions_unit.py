@@ -30,6 +30,7 @@ DAY = date(2026, 12, 1)
 # the new pair here; never edit an existing entry.
 PINNED_PROMPTS = {
     "tasks-v1": "15b10bc40a4e2e551750e0cc8c7b278c39218d6d63ecbb6c62a904e22ed7f839",
+    "email-v1": "a15cb50f5631533a229cee4a512789b73f5393461b4c8452a915965d584b7757",
 }
 
 
@@ -56,7 +57,24 @@ def run(text, *candidates, existing=(), local=DAY):
 
 def test_prompt_version_is_pinned_to_prompt_and_schema():
     assert PINNED_PROMPTS[PROMPT_VERSION] == ai.prompt_fingerprint()
-    assert len(PROMPT_VERSION) <= 20
+    for prompt in (ai.TASKS, ai.EMAIL):
+        assert PINNED_PROMPTS[prompt.version] == ai.prompt_fingerprint(prompt)
+        assert len(prompt.version) <= 20
+
+
+def test_the_email_prompt_is_for_the_reader_and_shares_the_schema():
+    request = build_request("m", "From: a@example.com", DAY, ai.EMAIL)
+    assert "The reader's local date is 2026-12-01." in request.user_content
+    assert "The author's" not in request.user_content
+    assert "The user is the reader" in request.system.replace("\n", " ")
+
+    def shape(value):
+        if isinstance(value, dict):
+            return {k: shape(v) for k, v in value.items() if k != "description"}
+        return value
+
+    # Only descriptions differ, so one validator fits both, and TOOL was not changed.
+    assert shape(request.tool) == shape(TOOL) and request.tool != TOOL
 
 
 def test_tool_schema_is_closed_and_inlined():

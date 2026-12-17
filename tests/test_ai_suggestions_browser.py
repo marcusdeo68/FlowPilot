@@ -122,8 +122,10 @@ def test_consent_suggest_review_accept_and_turn_off(ai_browser, pg):
     panel = page.locator("#ai-panel")
     expect(panel).to_be_visible()
     expect(page.locator("#ai-disclosure")).to_have_text(
-        "Sends this text to Anthropic, the AI provider, to suggest tasks. "
-        "Nothing becomes a task until you accept it. Suggestions can be wrong."
+        "Sends the text you paste, or an imported email you choose, to Anthropic, the AI "
+        "provider, to suggest tasks. An email includes its sender, date and subject. Nothing "
+        "is sent until you choose to suggest tasks, and nothing becomes a task until you "
+        "accept it. Suggestions can be wrong."
     )
     expect(page.locator("#ai-form")).to_be_hidden()
     turn_on(page)

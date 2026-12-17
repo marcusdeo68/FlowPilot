@@ -262,13 +262,15 @@ suggestions are private sources with pending proposals in the caller's inbox.
 | `PUT /api/v2/ai/consent` | Write scope plus Origin and CSRF for cookies. Body `{disclosure_version}` (strict integer). 204. A version other than the current one is 409. Off: 404 |
 | `POST /api/v2/ai/consent/withdraw` | Write scope plus Origin and CSRF for cookies. 204, also when there was no consent. Off: 404 |
 | `POST /api/v2/workspaces/{workspace_id}/ai/task-suggestions` | Owner or member, write scope plus Origin and CSRF for cookies. Body `{text, local_date, request_id}`: `text` 1–2,000 code points, not blank, no NUL or lone surrogates (stored trimmed); `local_date` `YYYY-MM-DD` within one day of the server's UTC date; `request_id` a client UUID. 200 `{proposed, skipped_duplicate, skipped_ungrounded, skipped_not_task, abstained}` |
+| `POST /api/v2/workspaces/{workspace_id}/sources/{source_id}/ai/task-suggestions` | The same access, but for one email the caller imported (0114). Body `{local_date, request_id}`; the server reads the text itself. Same 200 body; the suggestions belong to that source |
+| `GET /api/v2/workspaces/{workspace_id}/sources/{source_id}/task-proposals` | Read scope. Every suggestion of one of the caller's own sources, ordered by `candidate`: 0 is the single manual suggestion, 1–5 come from AI. Works while AI is off |
 
 | Status | Meaning |
 | --- | --- |
 | 401 | No or invalid credentials, or a cookie settings read without CSRF |
 | 403 | Observer, read-only session, non-member, or membership revoked during the call (nothing saved) |
-| 404 | The feature is off |
-| 409 | Consent missing or for an older disclosure (`Turn on AI suggestions first`), or the `request_id` was already used (`This request was already sent`; no second model call) |
+| 404 | The feature is off, or the source is not an email the caller imported (also when it was deleted during the call; nothing saved) |
+| 409 | Consent missing or for an older disclosure (`Turn on AI suggestions first`), the email already has AI suggestions (`This email already has AI suggestions`), or the `request_id` was already used (`This request was already sent`; no second model call). While the first call with that ID is still running, the detail is `This request is still running` with `Retry-After`: keep the ID and ask again |
 | 422 | `Invalid AI suggestion request` for every invalid body, path ID, or local date; never echoes the text |
 | 429 | 20 requests per person in the rolling 24 hours; `Retry-After` in seconds (1–86400) |
 | 502 | The model's reply was unusable (truncated, refused, not exactly one tool call, schema failure) or the provider refused the request; nothing saved |

@@ -187,7 +187,7 @@ Emails, chat messages, notes, documents, links, and attachments are untrusted co
 ## AI task suggestions
 
 Optional and off by default (`FLOWPILOT_AI_SUGGESTIONS=0`). When the operator
-enables it, a person must opt in against disclosure version 1 and click
+enables it, a person must opt in against disclosure version 2 and click
 **Suggest tasks** for each request; only then is the pasted text (at most
 2,000 characters) and their local date sent to Anthropic. No user, workspace,
 or account identifier is sent, and the request sets no `metadata`. The text is
@@ -237,6 +237,15 @@ Provider error messages are never copied. A 422 never echoes the text. Tests
 never touch the network. When an account is removed, `python -m
 flowpilot_api.delete_ai_data --subject <id>` deletes its consent and usage
 rows. See [0068](implementation/0068-ai-task-suggestions.md).
+
+**Imported email ([0114](implementation/0114-email-suggestions.md)).** The same rules
+apply to an email the person imported and chose. The server reads the stored text, so
+the browser cannot substitute another, and only a source in the caller's own import
+ledger qualifies. The stored text is sent: sender, date, subject and body, at most 2,000
+characters. The email was written by someone else, who has not agreed to this, and it
+may try to instruct the model. The limits above hold: no tools that act, grounded
+titles only, and a person accepts each task. A convincing request in an email can still
+become a suggestion, so the person must judge it, as they would the email itself.
 
 ## External action approval
 
@@ -467,8 +476,14 @@ Importing labelled email (0113) adds the
   as HTML, and shown with `textContent`. Control characters, NUL, lone surrogates and
   direction overrides are removed. Response size, time, MIME depth, part count,
   header count and HTML length are all capped.
-- **Prompt injection.** Import makes no model call. The text becomes model input
-  only in 0114, which must treat it as untrusted.
+- **Prompt injection.** Import makes no model call. An email becomes model input only
+  if the person turns on AI suggestions and asks for tasks from that email (0114).
+- **Google's Limited Use rules.** Google's
+  [user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)
+  restricts passing Gmail data to others. FlowPilot passes an email to Anthropic only
+  for a feature the person can see, after their consent, and Anthropic's commercial
+  terms rule out training on it. Re-check both documents before any launch beyond the
+  invited test users.
 - **Expired access.** Only Google's `invalid_grant` deletes the stored token and
   marks the connection expired. Google's error text is never stored or returned.
 - **Races.** Nothing is stored if the person disconnected, switched account or
@@ -521,8 +536,9 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
 - **Minimum scope.** One API key in a dedicated Console workspace with a
   monthly spend limit; never an Admin key. It is stored only in the Railway
   variable `FLOWPILOT_ANTHROPIC_API_KEY`. Rotate it in the Console if exposed.
-- **Data sent.** The pasted text, the local date, the fixed system prompt and
-  tool schema. No identifiers.
+- **Data sent.** The pasted text or the chosen imported email (sender, date, subject
+  and text), the local date, the fixed system prompt and tool schema. No FlowPilot
+  identifiers.
 - **Retention and training (fetched 2026-12-01; the owner must re-check before
   enabling).** Anthropic's privacy center says that for its commercial
   products it automatically deletes API inputs and outputs within 30 days of

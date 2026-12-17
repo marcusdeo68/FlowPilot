@@ -154,6 +154,10 @@ You can make 20 requests a day. If a request seems lost, choose **Suggest
 tasks** again with the same text; FlowPilot will not add the suggestions twice.
 Choose **Turn off AI suggestions** to stop sending anything.
 
+If you import emails from Gmail, open one in **Private inbox** and choose **Suggest
+tasks with AI**. That sends this one email, with its sender, date and subject, to
+Anthropic. If it finds several tasks, choose each one under the email to review it.
+
 ## Owner runbook
 
 ### Add a friend
@@ -212,9 +216,13 @@ Set it in Railway's **Variables** page, never in chat, a file or a command.
 5. Remove the old key: `k2:…`. Deploy, then run the command once more. Expect
    `No other key is configured.`
 
-After step 4, don't roll back to a deployment from before step 2: it can't open the
-tokens. If both the key and a copy of the database may have leaked, also ask people to
-disconnect and connect again.
+From step 3 on, don't roll back to a deployment from before step 2: it can't open tokens
+sealed with the new key, and new connections use that key as soon as step 3 is live.
+Otherwise go back one step at a time. After a rollback to step 2, new tokens are sealed
+with the old key again, so repeat from step 3 before removing it.
+
+If both the key and a copy of the database may have leaked, also ask people to disconnect
+and connect again.
 
 ### Read feedback
 

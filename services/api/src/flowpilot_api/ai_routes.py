@@ -1,5 +1,6 @@
 """Signed-in entry points for AI task suggestions. Off unless FLOWPILOT_AI_SUGGESTIONS=1."""
 
+from collections.abc import Callable
 from typing import Annotated
 from uuid import UUID
 
@@ -15,12 +16,15 @@ from flowpilot_api.ai_suggestions import (
     AiRateLimited,
     AiSuggestionService,
     AiUnavailable,
+    AlreadySuggested,
     ConsentChange,
     ConsentRequired,
     DuplicateRequest,
+    EmailSuggestionRequest,
     InvalidLocalDate,
     InvalidModelOutput,
     ModelError,
+    RequestRunning,
     StaleDisclosure,
     SuggestionRequest,
     SuggestionResult,
@@ -89,22 +93,24 @@ def ai_routes(service: AiSuggestionService, read_identity, write_identity) -> AP
             raise not_found() from exc
         return Response(status_code=204)
 
-    @router.post("/workspaces/{workspace_id}/ai/task-suggestions")
-    def suggest(
-        workspace_id: UUID,
-        payload: SuggestionRequest,
-        user: Annotated[AccessIdentity, Depends(write_identity)],
-    ) -> SuggestionResult:
+    def answer(suggest: Callable[[], SuggestionResult]) -> SuggestionResult:
         try:
-            return service.suggest(user.principal, workspace_id, payload)
+            return suggest()
         except AiDisabled as exc:
             raise not_found() from exc
         except InvalidLocalDate as exc:
             raise HTTPException(422, INVALID) from exc
         except ConsentRequired as exc:
             raise HTTPException(409, "Turn on AI suggestions first") from exc
+        except RequestRunning as exc:
+            # The header tells the page to keep the request ID and ask again.
+            raise HTTPException(
+                409, "This request is still running", headers={"Retry-After": "5"}
+            ) from exc
         except DuplicateRequest as exc:
             raise HTTPException(409, "This request was already sent") from exc
+        except AlreadySuggested as exc:
+            raise HTTPException(409, "This email already has AI suggestions") from exc
         except AiRateLimited as exc:
             raise HTTPException(
                 429,
@@ -125,5 +131,24 @@ def ai_routes(service: AiSuggestionService, read_identity, write_identity) -> AP
             if exc.status == 503:
                 raise HTTPException(503, "AI suggestions are temporarily unavailable") from exc
             raise HTTPException(502, "The AI provider refused the request") from exc
+
+    @router.post("/workspaces/{workspace_id}/ai/task-suggestions")
+    def suggest(
+        workspace_id: UUID,
+        payload: SuggestionRequest,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ) -> SuggestionResult:
+        return answer(lambda: service.suggest(user.principal, workspace_id, payload))
+
+    @router.post("/workspaces/{workspace_id}/sources/{source_id}/ai/task-suggestions")
+    def suggest_from_email(
+        workspace_id: UUID,
+        source_id: UUID,
+        payload: EmailSuggestionRequest,
+        user: Annotated[AccessIdentity, Depends(write_identity)],
+    ) -> SuggestionResult:
+        return answer(
+            lambda: service.suggest_from_email(user.principal, workspace_id, source_id, payload)
+        )
 
     return router

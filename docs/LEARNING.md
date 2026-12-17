@@ -804,3 +804,14 @@ sealed by the other. Then skip the first deployment and find the moment an impor
 fail. Finally, add `version=version+1` to the update in `_reseal`, predict which case of
 `test_an_import_running_across_a_reseal_still_stores_and_can_expire` fails first, and
 explain why.
+
+## One source, several answers
+
+Read [0114](implementation/0114-email-suggestions.md). In `delete_source_rows`, replace
+the list of locked proposals with the earlier `.scalar_one_or_none()` and predict which
+tests in `tests/test_ai_email_suggestions.py` fail, and with what error. Then remove the
+`FOR NO KEY UPDATE` lock in `recheck` and run
+`test_two_requests_at_once_keep_one_set`: explain what the second request does now, and
+which database constraint still prevents duplicate rows. Finally, write an email in
+which the sender promises one thing and asks for another, and say what each of the two
+prompts should return.

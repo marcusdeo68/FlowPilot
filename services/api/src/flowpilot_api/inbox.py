@@ -57,8 +57,12 @@ class InboxService:
                 boundary = " AND (s.created_at, s.id) < (:pivot, :after)"
                 params.update(pivot=pivot, after=after)
             query = """SELECT s.id, s.summary, s.created_at, p.id AS proposal_id, p.state
-                FROM source_items s LEFT JOIN task_proposals p
-                    ON p.workspace_id=s.workspace_id AND p.source_id=s.id AND p.owner_id=s.owner_id
+                FROM source_items s LEFT JOIN LATERAL (
+                    -- An email can have several (0114): show one that still needs a review.
+                    SELECT t.id, t.state FROM task_proposals t
+                    WHERE t.workspace_id=s.workspace_id AND t.source_id=s.id
+                    AND t.owner_id=s.owner_id
+                    ORDER BY t.state='pending_review' DESC, t.candidate LIMIT 1) p ON true
                 WHERE s.workspace_id=:ws AND s.owner_id=:owner"""
             rows = (
                 c.execute(

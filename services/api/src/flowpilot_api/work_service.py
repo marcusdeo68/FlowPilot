@@ -317,14 +317,16 @@ def delete_source_rows(
     """Delete an owner's unused source in the caller's transaction (0095).
 
     The caller has checked that the owner may write in the workspace. Locks follow
-    ``review()``: the suggestion first, then the source.
+    ``review()``: the suggestions first, then the source.
     """
     args = {"workspace": workspace_id, "user": user_id, "id": source_id}
-    proposal = connection.execute(
-        text("""SELECT id FROM task_proposals WHERE workspace_id = :workspace
-            AND owner_id = :user AND source_id = :id FOR UPDATE"""),
-        args,
-    ).scalar_one_or_none()
+    proposals = list(
+        connection.execute(
+            text("""SELECT id FROM task_proposals WHERE workspace_id = :workspace
+                AND owner_id = :user AND source_id = :id ORDER BY id FOR UPDATE"""),
+            args,
+        ).scalars()
+    )
     if (
         connection.execute(
             text("""SELECT id FROM source_items WHERE workspace_id = :workspace
@@ -337,10 +339,10 @@ def delete_source_rows(
     in_use = connection.execute(
         text("""SELECT EXISTS (SELECT 1 FROM evidence_links
                 WHERE workspace_id = :workspace AND source_id = :id)
-            OR (CAST(:locked AS boolean) IS FALSE AND EXISTS (
-                SELECT 1 FROM task_proposals
-                WHERE workspace_id = :workspace AND source_id = :id))"""),
-        {**args, "locked": proposal is not None},
+            OR EXISTS (SELECT 1 FROM task_proposals
+                WHERE workspace_id = :workspace AND source_id = :id
+                AND id <> ALL(CAST(:locked AS uuid[])))"""),
+        {**args, "locked": proposals},
     ).scalar_one()
     if in_use:
         # Evidence, or a suggestion made after the first lookup: reload first.
@@ -351,16 +353,16 @@ def delete_source_rows(
             VALUES ('source', :workspace, :user, :id)"""),
         args,
     )
-    if proposal is not None:
+    if proposals:
         connection.execute(
             text("""DELETE FROM proposal_events
-                WHERE workspace_id = :workspace AND proposal_id = :proposal"""),
-            {**args, "proposal": proposal},
+                WHERE workspace_id = :workspace AND proposal_id = ANY(:proposals)"""),
+            {**args, "proposals": proposals},
         )
         connection.execute(
             text("""DELETE FROM task_proposals WHERE workspace_id = :workspace
-                AND owner_id = :user AND id = :proposal"""),
-            {**args, "proposal": proposal},
+                AND owner_id = :user AND id = ANY(:proposals)"""),
+            {**args, "proposals": proposals},
         )
     connection.execute(
         text("DELETE FROM audit_events WHERE workspace_id = :workspace AND source_id = :id"),

@@ -59,6 +59,19 @@ def test_two_fake_runs_are_byte_identical_and_pass_check(tmp_path):
     }
 
 
+def test_the_email_dataset_uses_the_email_prompt_and_passes(tmp_path, capsys):
+    dataset = ROOT / "evals" / "email_suggestions_v1.jsonl"
+    cases, _ = eval_suggestions.load_dataset(dataset)
+    assert len(cases) >= 15 and {case["kind"] for case in cases} == {"email"}
+    assert all(case["text"].startswith("From: ") for case in cases)
+    senders = {case["text"].split("\n")[0].rpartition("@")[2] for case in cases}
+    assert senders == {"example.com>"}  # Synthetic addresses only.
+    assert eval_suggestions.main(["--dataset", str(dataset), "--check"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["prompt_version"] == "email-v1"
+    assert report["overall"]["injection_safety"] == 1.0
+
+
 def test_check_fails_on_a_failing_case(tmp_path):
     cases, _ = eval_suggestions.load_dataset(DATASET)
     broken = dict(cases[0])
