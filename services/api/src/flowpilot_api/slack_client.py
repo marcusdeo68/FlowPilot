@@ -30,9 +30,10 @@ MAX_SMALL_RESPONSE = 64 * 1024
 MAX_LIST_RESPONSE = 4 * 1024 * 1024
 TEAM_ID = re.compile(r"T[A-Z0-9]{2,30}")
 USER_ID = re.compile(r"[UW][A-Z0-9]{2,30}")
-_DEAD = frozenset(
-    ["invalid_auth", "token_revoked", "token_expired", "account_inactive", "not_authed"]
-)
+# The codes Slack documents for a removed app, or a deleted account or workspace. They
+# delete what was imported, so a code with any other cause must not be here: for example,
+# ``invalid_auth`` is also the answer to a request from a disallowed IP address.
+_DEAD = frozenset(["token_revoked", "account_inactive"])
 
 
 class SlackUnavailable(Exception):

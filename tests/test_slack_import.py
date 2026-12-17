@@ -1,6 +1,7 @@
 """Connecting Slack and importing marked messages on PostgreSQL with a fake Slack (0118)."""
 
 import os
+import threading
 from contextlib import nullcontext
 from types import SimpleNamespace
 from uuid import uuid4
@@ -34,6 +35,7 @@ pytestmark = pytest.mark.postgres
 ORIGIN = gc.ORIGIN
 BASE = "/api/v2/connections/slack"
 SETTINGS = SlackSettings(True, "1.2", gc.SECRET, gc.SETTINGS.keys, "T0TEST")
+OFF = SlackSettings(enabled=False)
 rows = gc.rows
 
 
@@ -331,6 +333,52 @@ def test_messages_of_someone_who_cannot_write_are_emptied(env, connected):
     assert [p["title"] for p in rows(env, "SELECT title FROM task_proposals")] == ["(removed)"]
 
 
+def test_an_expiry_waits_for_a_running_import_and_deletes_it(env, connected, monkeypatch):
+    env.fake.reacted = [reacted(1)]
+    ended = []
+
+    def expire():
+        env.fake.identity_error = SlackTokenDead("token")
+        ended.append(expire_removed(service(env)))
+
+    thread = threading.Thread(target=expire)
+    insert = WorkService.insert_source
+
+    def overtaken(self, *args, **kwargs):
+        thread.start()
+        thread.join(1)
+        assert thread.is_alive() and ended == []
+        return insert(self, *args, **kwargs)
+
+    monkeypatch.setattr(WorkService, "insert_source", overtaken)
+    assert counts(run(env, connected)) == {"imported": 1}
+    thread.join(20)
+    assert ended == [(1, 0)]
+    assert sources(env) == [] and ledger(env) == []
+
+
+def test_a_doubtful_answer_never_deletes_anything(env, connected):
+    env.fake.reacted = [reacted(1)]
+    run(env, connected)
+    env.fake.identity_error = SlackRejected("refused")
+    assert expire_removed(service(env)) == (0, 1)
+    assert run(env, connected).status_code == 503
+    assert len(sources(env)) == len(ledger(env)) == 1
+
+
+def test_an_active_connection_is_not_replaced(env, connected):
+    env.fake.reacted = [reacted(1)]
+    run(env, connected)
+    client, headers = connected
+    refused = finish(client, begin(client, headers)[1]["state"])
+    assert refused.status_code == 400 and "already connected" in refused.text
+    assert len(sources(env)) == 1
+    env.fake.identity_error = SlackTokenDead("token")
+    assert run(env, connected).status_code == 409
+    env.fake.identity_error = None
+    assert finish(client, begin(client, headers)[1]["state"]).status_code == 303
+
+
 def test_the_operator_check_ends_only_removed_connections(env, connected):
     env.fake.reacted = [reacted(1)]
     run(env, connected)
@@ -413,9 +461,25 @@ def test_the_cleanup_command_reports_each_outcome(env, connected, operator, monk
         assert purge_expired.main([]) == 2
     shown = capsys.readouterr()  # What was already deleted is still reported.
     assert "sign-in record(s)" in shown.out and "Slack settings are invalid" in shown.err
+    monkeypatch.setattr(
+        SlackSettings, "from_environment", classmethod(lambda cls, environ=None: OFF)
+    )
+    assert purge_expired.main([]) == 1  # Off, but someone is still connected.
+    assert "Could not check 1 Slack connection(s)" in capsys.readouterr().err
+    monkeypatch.setattr(SlackSettings, "from_environment", classmethod(_settings))
     env.fake.identity_error = SlackTokenDead("token")
     assert purge_expired.main([]) == 0
     assert "Ended 1 Slack connection(s) removed in Slack" in capsys.readouterr().out
+    assert sources(env) == [] and ledger(env) == []
+
+
+def test_the_cleanup_command_deletes_leftovers(env, connected, operator, capsys):
+    env.fake.reacted = [reacted(1)]
+    run(env, connected)
+    with env.engine.begin() as c:  # As if the access had ended without the deletion.
+        c.execute(text("DELETE FROM provider_connections"))
+    assert purge_expired.main([]) == 0
+    assert "Deleted 1 Slack message(s) whose connection had" in capsys.readouterr().out
     assert sources(env) == [] and ledger(env) == []
 
 

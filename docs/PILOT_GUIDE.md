@@ -189,7 +189,8 @@ whose day window started more than 2 days ago and, if it deleted any, prints
 whether each person still allows FlowPilot, and deletes the imported messages of anyone
 who removed it. Slack requires that within 14 business days, and nothing runs the
 command for you. If it prints "Could not check N Slack connection(s)", run it again
-later ([0118](implementation/0118-slack-import.md)).
+later. Before you turn Slack import off, ask everyone to disconnect it, or run
+`delete_slack_data` for them ([0118](implementation/0118-slack-import.md)).
 
 If Gmail import is on, run this command at least once a month. It deletes
 imported emails that are older than 90 days and that no task uses, and prints

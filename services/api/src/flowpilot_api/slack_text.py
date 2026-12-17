@@ -15,6 +15,7 @@ MARK = "inbox_tray"
 SUMMARY_MAX = 200
 EXCERPT_MAX = 2000
 RAW_MAX = 20_000  # Far more than is kept; bounds the work on a hostile message.
+LABEL_MAX = 100  # A longer label could push the real address out of the kept text.
 SHORTENED = "\n(Shortened on import.)"
 NO_TEXT = "(This message has no text.)"
 _CHANNEL = re.compile(r"[CDG][A-Z0-9]{2,30}")
@@ -46,6 +47,10 @@ def is_marked(message: dict[str, Any], user_id: str) -> bool:
     )
 
 
+def _label(label: str) -> str:
+    return label if len(label) <= LABEL_MAX else label[:LABEL_MAX] + "…"
+
+
 def _markup(match: re.Match[str]) -> str:
     target, separator, label = match[1].partition("|")
     if target.startswith("@"):
@@ -55,10 +60,14 @@ def _markup(match: re.Match[str]) -> str:
     if target.startswith("!"):
         if target in ("!here", "!channel", "!everyone"):
             return "@" + target[1:]
+        # A date can carry a link after its time and format.
+        parts = target.split("^", 3)
+        if parts[0] == "!date" and len(parts) == 4:
+            return f"{_label(label or 'date')} ({parts[3]})"
         return label or "@group"  # A group's handle, or a date's readable form.
     if not separator or label == target or target == "mailto:" + label:
         return label or target
-    return f"{label} ({target})"
+    return f"{_label(label)} ({target})"
 
 
 def plain(value: str) -> str:

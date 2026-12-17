@@ -72,6 +72,7 @@ SLACK = ProviderSpec(
         " Tasks you made from them stay."
     ),
     pkce=False,
+    replaceable=False,
 )
 
 
@@ -156,14 +157,13 @@ def forget_messages(c: Connection, user_id: UUID) -> int:
         {"user": user_id},
     ).all()
     # Hold the memberships first, as leaving a workspace does before it deletes sources.
-    writable = set(
-        c.execute(
-            text("""SELECT workspace_id FROM memberships WHERE user_id=:user AND active
-            AND role IN ('owner', 'member') AND workspace_id = ANY(:workspaces)
-            ORDER BY workspace_id FOR SHARE"""),
-            {"user": user_id, "workspaces": list({row.workspace_id for row in rows})},
-        ).scalars()
-    )
+    memberships = c.execute(
+        text("""SELECT workspace_id, active AND role IN ('owner', 'member') AS writable
+        FROM memberships WHERE user_id=:user AND workspace_id = ANY(:workspaces)
+        ORDER BY workspace_id FOR SHARE"""),
+        {"user": user_id, "workspaces": list({row.workspace_id for row in rows})},
+    ).all()
+    writable = {row.workspace_id for row in memberships if row.writable}
     for workspace_id, source_id in rows:
         if workspace_id in writable:
             try:

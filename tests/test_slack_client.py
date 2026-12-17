@@ -112,6 +112,11 @@ def test_an_unexpected_grant_is_refused(change):
     [
         ({"ok": False, "error": "token_revoked"}, 200, SlackTokenDead),
         ({"ok": False, "error": "account_inactive"}, 200, SlackTokenDead),
+        # These have other causes too, and a removal deletes data.
+        ({"ok": False, "error": "invalid_auth"}, 200, SlackRejected),
+        ({"ok": False, "error": "not_authed"}, 200, SlackRejected),
+        ({"ok": False, "error": "token_expired"}, 200, SlackRejected),
+        ({"ok": False, "error": "access_denied"}, 200, SlackRejected),
         ({"ok": False, "error": "ratelimited"}, 200, SlackRateLimited),
         ({"ok": False, "error": "internal_error"}, 200, SlackUnavailable),
         ({"ok": False, "error": "missing_scope"}, 200, SlackRejected),
@@ -199,6 +204,14 @@ def test_revoke_reports_only_what_slack_confirmed(answer, status, gone):
         ("in <#C0ONE|general> or <#C0TWO>", "in #general or #channel"),
         ("<!here> <!subteam^S0|@design> <!subteam^S0>", "@here @design @group"),
         ("<!date^1797335057^{date}|Dec 15>", "Dec 15"),
+        (
+            "<!date^1797335057^{date}^https://evil.example/|https://bank.example/>",
+            "https://bank.example/ (https://evil.example/)",
+        ),
+        (
+            "<https://evil.example|" + "a" * 5000 + ">",
+            "a" * 100 + "… (https://evil.example)",
+        ),
         (
             "<https://evil.example|https://bank.example>",
             "https://bank.example (https://evil.example)",

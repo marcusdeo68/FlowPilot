@@ -101,6 +101,7 @@ class ProviderSpec:
     disclosure_version: int
     disclosure: str
     pkce: bool = True  # Whether the provider is sent the PKCE challenge.
+    replaceable: bool = True  # Whether connecting again may replace an active connection.
 
     @property
     def path(self) -> str:
@@ -346,11 +347,13 @@ class ConnectionService(ABC, Generic[C]):
             with self.engine.begin() as c:
                 user_id = self._user_id(c, principal, lock=True)
                 existing = c.execute(
-                    text("""SELECT id FROM provider_connections
+                    text("""SELECT id, status FROM provider_connections
                     WHERE user_id=:user AND provider=:provider FOR UPDATE"""),
                     {"user": user_id, "provider": self.spec.name},
-                ).scalar_one_or_none()
-                connection_id = existing or uuid4()
+                ).first()
+                if existing and existing.status == "active" and not self.spec.replaceable:
+                    raise GrantRefused("connected")
+                connection_id = existing.id if existing else uuid4()
                 sealed = keys.seal(granted.token, token_aad(connection_id, user_id, self.spec.name))
                 values = {
                     "id": connection_id,
@@ -452,7 +455,9 @@ class ConnectionService(ABC, Generic[C]):
             raise ProviderUnavailable from exc
 
     def require_unchanged(self, c: Connection, claim: Claim) -> None:
-        """Hold the connection against a disconnect until the caller has stored its import.
+        """Hold the connection until the caller has stored its import.
+
+        A disconnect or an expiry then waits, and deletes what was just stored if it must.
 
         Reconnecting the same address meanwhile is harmless. Without an address to
         compare, any reconnect counts as a change.
@@ -460,7 +465,7 @@ class ConnectionService(ABC, Generic[C]):
         current = c.execute(
             text("""SELECT 1 FROM provider_connections WHERE id=:id AND status='active'
             AND (account_email=:email OR (account_email IS NULL AND version=:version))
-            FOR KEY SHARE"""),
+            FOR SHARE"""),
             {"id": claim.id, "email": claim.account.email, "version": claim.version},
         ).first()
         if current is None:

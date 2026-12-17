@@ -200,6 +200,7 @@ const SLACK_WORDS = {
   result(result) {
     const parts = [];
     if (result.imported) parts.push(`Imported ${countOf(result.imported, "message")} into your Private inbox.`);
+    else if (result.more && !result.stopped) parts.push("No new messages marked 📥 among your recent reactions. FlowPilot does not look at older ones.");
     else if (!result.stopped) parts.push("No new messages marked 📥. In Slack, react to a message with :inbox_tray:, then import again.");
     if (result.stopped === "busy") parts.push("Slack asked FlowPilot to wait. Import again in a few minutes for the rest.");
     else if (result.stopped === "unavailable") parts.push("Slack stopped answering. Import again later for the rest.");

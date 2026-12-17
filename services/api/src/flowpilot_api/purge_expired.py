@@ -27,19 +27,27 @@ from flowpilot_api.gmail_import import purge_gmail_imports_all
 from flowpilot_api.provider_connections import purge_connection_records
 from flowpilot_api.retention import purge_ai_usage_all, purge_all, purge_write_limits_all
 from flowpilot_api.slack_connections import SLACK, SlackConnectionService
-from flowpilot_api.slack_import import expire_removed, purge_slack_imports_all
+from flowpilot_api.slack_import import (
+    count_active,
+    expire_removed,
+    forget_leftovers,
+    purge_slack_imports_all,
+)
 from flowpilot_api.storage import create_database_engine
 
 
 def _check_slack(engine: Engine) -> tuple[int, int] | None:
-    """Connections ended and not checked, or None when the Slack settings are invalid."""
+    """Connections ended and not checked, or None when the Slack settings are invalid.
+
+    With Slack off, every remaining connection counts as not checked.
+    """
     try:
         service = SlackConnectionService.from_environment(
             engine, os.environ.get("FLOWPILOT_BROWSER_ORIGIN")
         )
     except ValueError:
         return None
-    return expire_removed(service) if service.enabled else (0, 0)
+    return expire_removed(service) if service.enabled else (0, count_active(engine))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -62,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         slack = purge_connection_records(engine, SLACK.name)
         slack_imports = purge_slack_imports_all(engine)
         checked = _check_slack(engine)
+        leftovers = forget_leftovers(engine)
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -98,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
             f" event(s), {slack_imports['sources']} imported Slack source(s) and"
             f" {slack_imports['records']} Slack import record(s)."
         )
+    if leftovers:
+        print(f"Deleted {leftovers} Slack message(s) whose connection had already ended.")
     if checked is None:
         print("Slack settings are invalid; its connections were not checked.", file=sys.stderr)
         return 2
@@ -106,7 +117,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Ended {ended} Slack connection(s) removed in Slack and deleted their messages.")
     if unchecked:
         print(
-            f"Could not check {unchecked} Slack connection(s). Run this again later.",
+            f"Could not check {unchecked} Slack connection(s). Run this again later. If Slack"
+            " is turned off, remove each one with delete_slack_data.",
             file=sys.stderr,
         )
         return 1

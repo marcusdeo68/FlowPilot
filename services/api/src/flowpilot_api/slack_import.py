@@ -33,7 +33,7 @@ from flowpilot_api.slack_client import (
     SlackTooLarge,
     SlackUnavailable,
 )
-from flowpilot_api.slack_connections import SLACK, SlackConnectionService
+from flowpilot_api.slack_connections import SLACK, SlackConnectionService, forget_messages
 from flowpilot_api.slack_text import SlackMessage, reduce_item, to_source
 from flowpilot_api.token_crypto import Sealed
 from flowpilot_api.work_service import Principal, WorkService
@@ -236,6 +236,33 @@ def purge_slack_imports_all(engine: Engine) -> dict[str, int]:
         "sources": purge_imported_sources(engine, ledger="slack_imported_messages"),
         "records": purge_tombstones(engine, ledger="slack_imported_messages"),
     }
+
+
+def forget_leftovers(engine: Engine) -> int:
+    """Delete messages of people without an active connection. There should be none."""
+    without = """SELECT DISTINCT l.user_id FROM slack_imported_messages l
+        WHERE NOT EXISTS (SELECT 1 FROM provider_connections p
+            WHERE p.user_id=l.user_id AND p.provider='slack' AND p.status='active')"""
+    with engine.connect() as c:
+        users = c.execute(text(without)).scalars().all()
+    forgotten = 0
+    for user_id in users:
+        with engine.begin() as c:
+            # Connecting takes this lock too, so the second look is final.
+            c.execute(
+                text("SELECT 1 FROM users WHERE id=:user FOR NO KEY UPDATE"), {"user": user_id}
+            )
+            if c.execute(text(without + " AND l.user_id=:user"), {"user": user_id}).first():
+                forgotten += forget_messages(c, user_id)
+    return forgotten
+
+
+def count_active(engine: Engine) -> int:
+    with engine.connect() as c:
+        return c.execute(
+            text("""SELECT count(*) FROM provider_connections
+            WHERE provider='slack' AND status='active'""")
+        ).scalar_one()
 
 
 def expire_removed(service: SlackConnectionService) -> tuple[int, int]:
