@@ -146,7 +146,8 @@ def forget_messages(c: Connection, user_id: UUID) -> int:
     """Delete every imported Slack message of this person, in the caller's transaction.
 
     A source that a task uses as evidence, or in a workspace where the person can no
-    longer write, cannot be deleted, so its Slack text is removed instead.
+    longer write, cannot be deleted, so its Slack text is removed instead, also from its
+    suggestions. Tasks keep their titles.
     """
     rows = c.execute(
         text("""SELECT s.workspace_id, s.id FROM slack_imported_messages l
@@ -172,11 +173,29 @@ def forget_messages(c: Connection, user_id: UUID) -> int:
                 continue  # Deleted meanwhile.
             except SourceInUse:
                 pass
+        args = {"removed": REMOVED, "workspace": workspace_id, "id": source_id}
+        # A suggestion's title starts as a copy of the message. Suggestions are locked
+        # before the source, as in review().
+        c.execute(
+            text("""WITH closed AS (
+                UPDATE task_proposals SET title=:removed, state='dismissed',
+                    version=version+1, updated_at=now()
+                WHERE workspace_id=:workspace AND source_id=:id AND state='pending_review'
+                RETURNING workspace_id, id, owner_id, version)
+            INSERT INTO proposal_events (workspace_id, proposal_id, actor_id, version, operation)
+            SELECT workspace_id, id, owner_id, version, 'dismissed' FROM closed"""),
+            args,
+        )
+        c.execute(
+            text("""UPDATE task_proposals SET title=:removed
+            WHERE workspace_id=:workspace AND source_id=:id AND title<>:removed"""),
+            args,
+        )
         c.execute(
             text("""UPDATE source_items SET summary=:removed, excerpt=:removed,
             reference='removed-source:' || gen_random_uuid()::text
             WHERE workspace_id=:workspace AND id=:id"""),
-            {"removed": REMOVED, "workspace": workspace_id, "id": source_id},
+            args,
         )
     c.execute(text("DELETE FROM slack_imported_messages WHERE user_id=:user"), {"user": user_id})
     return len(rows)

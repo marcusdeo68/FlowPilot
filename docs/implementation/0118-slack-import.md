@@ -53,7 +53,8 @@ Calendar, imported messages are deleted when the connection ends (decision 0062)
 
 `forget_messages` deletes each unused source with its history. A source that a task uses
 as evidence, or in a workspace where the person can no longer write, cannot be deleted,
-so its summary, excerpt and reference are replaced.
+so its summary, excerpt and reference are replaced. A suggestion made from it starts as a
+copy of the message, so its title is replaced too, and an unreviewed one is dismissed.
 
 **Nothing runs `purge_expired` automatically.** While Slack is on, the operator must run
 it at least every two weeks.

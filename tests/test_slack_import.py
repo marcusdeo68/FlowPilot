@@ -279,9 +279,47 @@ def test_removing_the_app_in_slack_deletes_them_too(env, connected):
     assert_forgotten(env, work)
 
 
+def suggest(env, connected, source):
+    client, headers = connected
+    path = f"/api/v2/workspaces/{env.workspace}/sources/{source}/task-proposal"
+    answer = client.put(path, headers=headers)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_suggestions_keep_no_copy_of_a_removed_message(env, connected):
+    env.fake.reacted = [reacted(2, "SECRET two"), reacted(1, "SECRET one")]
+    run(env, connected)
+    first, second = sources(env)
+    link(env, first["id"])
+    suggest(env, connected, first["id"])
+    accepted = suggest(env, connected, second["id"])
+    client, headers = connected
+    review = f"/api/v2/workspaces/{env.workspace}/proposals/{accepted['id']}/review"
+    body = {"expected_version": accepted["version"], "decision": "accept"}
+    assert client.post(review, json=body, headers=headers).status_code == 200
+    assert client.post(BASE + "/disconnect", headers=headers).status_code == 200
+    proposals = rows(env, "SELECT * FROM task_proposals ORDER BY state")
+    assert [(p["state"], p["title"]) for p in proposals] == [
+        ("accepted", "(removed)"),
+        ("dismissed", "(removed)"),
+    ]
+    events = rows(env, "SELECT * FROM proposal_events ORDER BY created_at, version")
+    assert [e["operation"] for e in events if e["proposal_id"] == proposals[1]["id"]] == [
+        "suggested",
+        "dismissed",
+    ]
+    # The accepted task is the person's own work and keeps its title.
+    titles = {r["title"] for r in rows(env, "SELECT title FROM work_items")}
+    assert titles == {"Keep me", "SECRET two"}
+    kept = rows(env, "SELECT summary, excerpt, reference FROM source_items")
+    assert len(kept) == 2 and "SECRET" not in str(kept)
+
+
 def test_messages_of_someone_who_cannot_write_are_emptied(env, connected):
     env.fake.reacted = [reacted(1)]
     run(env, connected)
+    suggest(env, connected, sources(env)[0]["id"])
     with env.engine.begin() as c:
         c.execute(
             text("UPDATE memberships SET role='observer' WHERE user_id=:u"),
@@ -290,6 +328,7 @@ def test_messages_of_someone_who_cannot_write_are_emptied(env, connected):
         service(env)._forget(c, env.users["member"])
     (kept,) = sources(env)
     assert kept["excerpt"] == "(removed)" and ledger(env) == []
+    assert [p["title"] for p in rows(env, "SELECT title FROM task_proposals")] == ["(removed)"]
 
 
 def test_the_operator_check_ends_only_removed_connections(env, connected):
