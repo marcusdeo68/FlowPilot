@@ -30,6 +30,10 @@ def no_model_credentials(monkeypatch):
         "FLOWPILOT_CALENDAR",
         "FLOWPILOT_CALENDAR_CLIENT_ID",
         "FLOWPILOT_CALENDAR_CLIENT_SECRET",
+        "FLOWPILOT_SLACK",
+        "FLOWPILOT_SLACK_CLIENT_ID",
+        "FLOWPILOT_SLACK_CLIENT_SECRET",
+        "FLOWPILOT_SLACK_TEAM_ID",
         "FLOWPILOT_TOKEN_KEYS",
     ):
         monkeypatch.delenv(name, raising=False)

@@ -185,6 +185,13 @@ whose day window started more than 2 days ago and, if it deleted any, prints
 "Deleted N write-limit record(s)." Nothing else removes those counters
 ([0077](implementation/0077-write-rate-limits.md)).
 
+**If Slack import is on, run this command at least every two weeks.** It asks Slack
+whether each person still allows FlowPilot, and deletes the imported messages of anyone
+who removed it. Slack requires that within 14 business days, and nothing runs the
+command for you. If it prints "Could not check N Slack connection(s)", run it again
+later. Before you turn Slack import off, ask everyone to disconnect it, or run
+`delete_slack_data` for them ([0118](implementation/0118-slack-import.md)).
+
 If Gmail import is on, run this command at least once a month. It deletes
 imported emails that are older than 90 days and that no task uses, and prints
 "Deleted N imported Gmail source(s) and M Gmail import record(s)." Otherwise
@@ -285,6 +292,12 @@ To delete a person's account data:
    Expect `Deleted N Google Calendar connection(s), M pending connection(s), K
    connection event(s) and I imported-event record(s).` Events already imported are
    work items in their workspaces, which step 1 deletes.
+8. Do the same for Slack. This also deletes their imported messages:
+   ```
+   python -m flowpilot_api.delete_slack_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N Slack connection(s), M pending connection(s), K connection
+   event(s) and I imported-message record(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

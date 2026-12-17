@@ -24,6 +24,8 @@ from flowpilot_api.gmail_connections import GMAIL
 from flowpilot_api.gmail_import import export_imported
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.provider_connections import export_rows as export_connections
+from flowpilot_api.slack_connections import SLACK
+from flowpilot_api.slack_import import export_imported as export_slack_imported
 from flowpilot_api.work_service import (
     VISIBLE_EVIDENCE_SQL,
     VISIBLE_HISTORY_SQL,
@@ -241,6 +243,8 @@ class MyDataService:
         calendar["imported_events"] = export_calendar_imported(
             connection, member.user_id, WORK_LIMIT
         )
+        slack = export_connections(connection, member.user_id, SLACK.name, ROW_LIMIT)
+        slack["imported_messages"] = export_slack_imported(connection, member.user_id, ROW_LIMIT)
         return {
             "format_version": 1,
             "exported_at": datetime.now(UTC).isoformat(),
@@ -259,6 +263,7 @@ class MyDataService:
             "ai": ai,
             "gmail": gmail,
             "calendar": calendar,
+            "slack": slack,
         }
 
 

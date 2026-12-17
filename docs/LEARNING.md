@@ -815,3 +815,12 @@ tests in `tests/test_ai_email_suggestions.py` fail, and with what error. Then re
 which database constraint still prevents duplicate rows. Finally, write an email in
 which the sender promises one thing and asks for another, and say what each of the two
 prompts should return.
+
+## Deleting someone's data from places you cannot delete
+
+Read [0118](implementation/0118-slack-import.md). In `forget_messages`, remove the
+`UPDATE` and predict which assertion of `test_disconnecting_deletes_the_slack_messages`
+fails. Explain why the source cannot simply be deleted there, and what another member
+sees on the task before and after. Then describe how FlowPilot learns that someone
+removed the app in Slack, and what would happen if nobody ran `purge_expired` for a
+month.

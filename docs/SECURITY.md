@@ -519,6 +519,33 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
 - **Retention.** Imported events are the person's work and stay until deleted. Ledger
   rows for deleted events are removed after 365 days by `purge_expired`.
 
+### Slack API (read-only import, 0118)
+
+Connecting follows the [Gmail rules](#google-gmail-api-read-only-connection-0111): the
+same consent return, sealed tokens, expiry and disconnect. What differs:
+
+- **Minimum scope.** The user scope `reactions:read`, to which Slack adds `identify`. Any
+  other scope, a bot token or an organization-wide install is refused. The scope covers
+  every message the person reacted to, with text, in channels and direct messages;
+  FlowPilot's server keeps only those this person marked 📥.
+- **One workspace.** The grant and every import must name the workspace in
+  `FLOWPILOT_SLACK_TEAM_ID`.
+- **No PKCE, no token rotation.** Both are one-way settings in Slack. The long-lived token
+  is read-only, sealed like the others and revocable. The single-use state, the session
+  binding and the cookie still protect the return from consent. Unlike PKCE, they would not
+  stop someone who stole an unused code from using it in their own account.
+- **Data stored.** The message's text, date and link, at most 2,000 characters, as a source
+  only that person can see, and its channel and message IDs in a ledger. No author, no
+  names of mentioned people, no files. Messages are third-party personal data.
+- **Deletion.** Ending the access from either side deletes the imported messages (decision
+  0062). A removal in Slack is noticed at the next import or `purge_expired`, so the
+  operator must run that at least every two weeks. Only Slack's codes for a removed app or a
+  closed account count; any other failure keeps the data. Otherwise the Gmail retention rules
+  apply: 90 days unused, 365 days for the record.
+- **Hostile content.** Message text is untrusted: bounded, cleaned, shown with
+  `textContent`, and never sent to a model. A link's real address is shown beside
+  its label, which is cut at 100 characters, unless the message itself is shortened there. Slack's error text is never stored, returned or logged.
+
 ### Anthropic (model provider for AI task suggestions, 0068)
 
 - **API support.** The [Messages API](https://platform.claude.com/docs/en/api/messages)

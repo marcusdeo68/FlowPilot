@@ -1,7 +1,7 @@
 """What the operator's ``delete_gmail_data`` and ``delete_calendar_data`` share (0117).
 
 Rows are deleted first. When the provider is configured, the stored grant is then
-revoked at Google (best effort). Output never repeats the subject, an account or a
+revoked at the provider (best effort). Output never repeats the subject, an account or a
 token.
 """
 
@@ -37,6 +37,8 @@ def run(
     command: str,
     label: str,
     records: str,
+    company: str = "Google",
+    where: str = "their Google Account",
     load_settings: Callable[[], ProviderSettings],
     create_engine: Callable[[], Engine],
     delete: Callable[[Engine, str, str, ProviderSettings], Deleted],
@@ -79,9 +81,9 @@ def run(
     )
     if deleted.connections and settings.enabled:
         print(
-            "Google confirmed the access was revoked."
+            f"{company} confirmed the access was revoked."
             if deleted.revoked
-            else "Google did not confirm revocation; the person can remove FlowPilot in"
-            " their Google Account."
+            else f"{company} did not confirm revocation; the person can remove FlowPilot in"
+            f" {where}."
         )
     return 0

@@ -238,7 +238,7 @@ def test_an_import_never_discards_an_unsaved_suggestion(gmail_browser, pg):
         connection.execute(text("UPDATE provider_connections SET last_import_at=NULL"))
     google.messages["a2"] = message(part("text/plain", "Two"), Subject="Second") | {"id": "a2"}
     import_button(page).click()
-    expect(page.locator("#inbox-feedback")).to_have_text("Refresh the inbox to see the new emails.")
+    expect(page.locator("#inbox-feedback")).to_have_text("Refresh the inbox to see what changed.")
     expect(title).to_have_value("My draft")
 
 
@@ -260,5 +260,5 @@ def test_an_import_never_discards_a_half_typed_date(gmail_browser, pg):
         connection.execute(text("UPDATE provider_connections SET last_import_at=NULL"))
     google.messages["a2"] = message(part("text/plain", "Two"), Subject="Second") | {"id": "a2"}
     import_button(page).click()
-    expect(page.locator("#inbox-feedback")).to_have_text("Refresh the inbox to see the new emails.")
+    expect(page.locator("#inbox-feedback")).to_have_text("Refresh the inbox to see what changed.")
     assert due.evaluate("field => field.validity.badInput")

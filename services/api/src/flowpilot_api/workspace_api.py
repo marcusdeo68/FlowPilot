@@ -80,6 +80,8 @@ from flowpilot_api.provider_routes import provider_routes
 from flowpilot_api.repository import InvalidTransition, VersionConflict
 from flowpilot_api.request_limits import RequestBodyLimit
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
+from flowpilot_api.slack_connections import SlackConnectionService
+from flowpilot_api.slack_import import SlackImportService
 from flowpilot_api.storage import SCHEMA_REVISION, create_database_engine
 from flowpilot_api.work import (
     Event,
@@ -255,6 +257,7 @@ def create_workspace_app(
     ai: Callable[[Engine], AiSuggestionService] | None = None,
     gmail: Callable[[Engine], GmailConnectionService] | None = None,
     calendar: Callable[[Engine], CalendarConnectionService] | None = None,
+    slack: Callable[[Engine], SlackConnectionService] | None = None,
     write_limits: WriteLimits | None = None,
     write_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
@@ -307,6 +310,14 @@ def create_workspace_app(
         calendar
         or (
             lambda e: CalendarConnectionService.from_environment(
+                e, None if browser_config is None else browser_config.origin
+            )
+        )
+    )(engine)
+    slack_service = (
+        slack
+        or (
+            lambda e: SlackConnectionService.from_environment(
                 e, None if browser_config is None else browser_config.origin
             )
         )
@@ -1102,6 +1113,7 @@ def create_workspace_app(
         for provider, import_into in (
             (gmail_service, GmailImportService(gmail_service, service).import_labelled),
             (calendar_service, CalendarImportService(calendar_service, service).import_window),
+            (slack_service, SlackImportService(slack_service, service).import_marked),
         ):
             app.include_router(
                 provider_routes(

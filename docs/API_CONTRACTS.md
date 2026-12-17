@@ -312,6 +312,20 @@ the same rules and errors as Gmail's, except:
 The [download](implementation/0062a-export-and-leave.md) has a `calendar` object with
 `connections` and `imported_events`.
 
+### Slack connection and import (increment 0118)
+
+Off unless `FLOWPILOT_SLACK=1`. The routes under `/api/v2/connections/slack` have the same
+rules and errors as Gmail's, except:
+
+- The read returns the Slack workspace's name as `account_name`; `account_email` is null.
+- `POST …/import` returns `{imported, more, stopped}`. `more` means older reactions were
+  not looked at yet.
+- `POST …/disconnect`, and an import that finds the app removed in Slack (409, access
+  expired), delete the imported messages. Sources used as evidence stay with their text
+  replaced by `(removed)`.
+
+The download has a `slack` object with `connections`, `events` and `imported_messages`.
+
 ## Optional browser session contract (increment 0012)
 
 Opt-in browser login (0016) adds GET/POST `/api/v2/login`, GET

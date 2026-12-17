@@ -269,6 +269,8 @@ def provider_routes(
             reason = (
                 spec.scope_needed
                 if exc.reason == "scope"
+                else f"{label} is already connected. Disconnect it in FlowPilot first."
+                if exc.reason == "connected"
                 else f"{spec.company}'s answer could not be used. Nothing was connected."
             )
             return clear(page(not_connected + f"<p>{reason}</p>" + OPEN_FLOWPILOT, 400))

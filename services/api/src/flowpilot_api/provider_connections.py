@@ -100,6 +100,8 @@ class ProviderSpec:
     # Shown next to Connect; a start must name the version the person saw.
     disclosure_version: int
     disclosure: str
+    pkce: bool = True  # Whether the provider is sent the PKCE challenge.
+    replaceable: bool = True  # Whether connecting again may replace an active connection.
 
     @property
     def path(self) -> str:
@@ -199,6 +201,13 @@ class ConnectionService(ABC, Generic[C]):
         Raises ``GrantRefused`` or ``ProviderUnavailable``.
         """
 
+    def _authorize_extra(self) -> dict[str, str]:
+        """Consent-page parameters that depend on the settings."""
+        return {}
+
+    def _forget(self, c: Connection, user_id: UUID) -> None:  # noqa: B027
+        """Delete what was imported, when the access ends. Google's imports are kept."""
+
     @property
     def enabled(self) -> bool:
         return self.settings.enabled
@@ -289,10 +298,11 @@ class ConnectionService(ABC, Generic[C]):
             "client_id": self.settings.client_id,
             "redirect_uri": self.redirect,
             **dict(self.spec.authorize_params),
+            **self._authorize_extra(),
             "state": state,
-            "code_challenge": challenge(verifier),
-            "code_challenge_method": "S256",
         }
+        if self.spec.pkce:
+            query |= {"code_challenge": challenge(verifier), "code_challenge_method": "S256"}
         return PendingConnection(self.spec.authorize_url + "?" + urlencode(query), verifier)
 
     def consume(
@@ -337,11 +347,13 @@ class ConnectionService(ABC, Generic[C]):
             with self.engine.begin() as c:
                 user_id = self._user_id(c, principal, lock=True)
                 existing = c.execute(
-                    text("""SELECT id FROM provider_connections
+                    text("""SELECT id, status FROM provider_connections
                     WHERE user_id=:user AND provider=:provider FOR UPDATE"""),
                     {"user": user_id, "provider": self.spec.name},
-                ).scalar_one_or_none()
-                connection_id = existing or uuid4()
+                ).first()
+                if existing and existing.status == "active" and not self.spec.replaceable:
+                    raise GrantRefused("connected")
+                connection_id = existing.id if existing else uuid4()
                 sealed = keys.seal(granted.token, token_aad(connection_id, user_id, self.spec.name))
                 values = {
                     "id": connection_id,
@@ -433,14 +445,20 @@ class ConnectionService(ABC, Generic[C]):
         )
 
     def unseal(self, claim: Claim) -> str:
+        return self.unseal_stored(claim.id, claim.user_id, claim.sealed)
+
+    def unseal_stored(self, connection_id: UUID, user_id: UUID, sealed: Sealed) -> str:
         keys, _ = self.require()
         try:
-            return keys.unseal(claim.sealed, token_aad(claim.id, claim.user_id, self.spec.name))
+            return keys.unseal(sealed, token_aad(connection_id, user_id, self.spec.name))
         except TokenUnreadable as exc:
             raise ProviderUnavailable from exc
 
     def require_unchanged(self, c: Connection, claim: Claim) -> None:
-        """Hold the connection against a disconnect until the caller has stored its import.
+        """Hold the connection until the caller has stored its import.
+
+        A disconnect or an expiry then waits, and deletes what was just stored if it must.
+        Re-sealing the token does not have to wait.
 
         Reconnecting the same address meanwhile is harmless. Without an address to
         compare, any reconnect counts as a change.
@@ -457,6 +475,12 @@ class ConnectionService(ABC, Generic[C]):
     def mark_expired(self, connection_id: UUID, user_id: UUID, version: int) -> bool:
         """Drop a token the provider no longer accepts, unless the person reconnected since."""
         with self.engine.begin() as c:
+            # FOR UPDATE waits for an import that is storing (see require_unchanged); the
+            # update alone would not, and would miss what that import adds.
+            c.execute(
+                text("SELECT 1 FROM provider_connections WHERE id=:id FOR UPDATE"),
+                {"id": connection_id},
+            )
             changed = c.execute(
                 text("""UPDATE provider_connections SET status='expired', key_id=NULL,
                 token_nonce=NULL, token_ciphertext=NULL, version=version+1
@@ -465,6 +489,7 @@ class ConnectionService(ABC, Generic[C]):
             ).rowcount
             if changed:
                 self._event(c, user_id, connection_id, "expired")
+                self._forget(c, user_id)
         return bool(changed)
 
     def disconnect(self, principal: Principal) -> dict[str, bool]:
@@ -486,6 +511,7 @@ class ConnectionService(ABC, Generic[C]):
                 if row is None:
                     return {"disconnected": False, "revoked": False}
                 self._event(c, user_id, row["id"], "disconnected")
+                self._forget(c, user_id)
         except SQLAlchemyError as exc:
             raise ConnectionStorageUnavailable from exc
         revoked = _revoke(row, self.spec.name, keys, client)

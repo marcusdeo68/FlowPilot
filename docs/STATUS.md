@@ -6,6 +6,13 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0118](implementation/0118-slack-import.md) connects one fixed Slack workspace and
+  imports messages the person marked 📥 when they click **Import marked messages**
+  (decisions 0061 and 0062, migration 0031). Ending the access deletes the imported
+  messages. It is behind `FLOWPILOT_SLACK`. A live check on 2026-12-15 confirmed that
+  Slack returns full message text with only `reactions:read`. Open gaps: the whole flow
+  has not run against real Slack, and `purge_expired` must run at least every two weeks
+  while Slack is on, but nothing schedules it.
 - [0114](implementation/0114-email-suggestions.md) suggests tasks from one imported
   email when the person chooses **Suggest tasks with AI** (decision 0060, migration
   0030). Up to five suggestions belong to the email's source and are reviewed one by
