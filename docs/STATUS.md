@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- Follow-ups from the audits of #124 to #128: an email is not sent again after a change
+  of view or a proxy timeout, a provider's long wait is not slept through, half-typed
+  dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
+  twice, and the same encryption key under two IDs is refused at startup.
 - [0118](implementation/0118-slack-import.md) connects one fixed Slack workspace and
   imports messages the person marked 📥 when they click **Import marked messages**
   (decisions 0061 and 0062, migration 0031). Ending the access deletes the imported

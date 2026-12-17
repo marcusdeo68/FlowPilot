@@ -86,4 +86,9 @@ def run(
             else f"{company} did not confirm revocation; the person can remove FlowPilot in"
             f" {where}."
         )
+    elif deleted.connections:
+        print(
+            f"{label} is turned off here, so {company} was not asked to revoke the access. The"
+            f" person can remove FlowPilot in {where}."
+        )
     return 0

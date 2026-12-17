@@ -24,7 +24,8 @@ function createWorkspaceAi({
   let busy = false;
   let generation = 0;
   // Requests whose answer was lost: what was sent and its ID. A retry reuses the ID,
-  // so the server answers 409 instead of suggesting the same tasks twice.
+  // so the server answers 409 instead of suggesting the same tasks twice. They outlive a
+  // change of view, because the request does too, and are forgotten at sign-out.
   const unconfirmed = new Map();
 
   function localDate() {
@@ -141,9 +142,10 @@ function createWorkspaceAi({
   }
 
   // Sends one request and answers {result}, {lost}, {running}, {conflict}, {problem}, or
-  // undefined when the page moved on. `what` identifies the text or email.
-  async function send(path, what, body, sending) {
+  // undefined when the page moved on. `item` identifies the text or email.
+  async function send(path, item, body, sending) {
     const active = context;
+    const what = active.base + " " + item;
     const retried = unconfirmed.has(what);
     const requestId = unconfirmed.get(what) ?? crypto.randomUUID();
     unconfirmed.set(what, requestId);
@@ -168,9 +170,12 @@ function createWorkspaceAi({
     }
     if (owner !== generation) return undefined;
     const running = response.status === 409 && response.headers.has("Retry-After");
+    // FlowPilot answers with JSON and never with 504, so this came from a proxy that gave up.
+    const unknown = response.status === 504 || (response.status >= 500
+      && !response.headers.get("Content-Type")?.includes("json"));
     // A new request gets a new ID only once this one is known to be over. A refusal of a
     // retry (a limit, an outage) says nothing about the first try, which may still run.
-    if (!running && (!retried || response.ok || response.status === 409)) unconfirmed.delete(what);
+    if (!running && !unknown && (!retried || response.ok || response.status === 409)) unconfirmed.delete(what);
     // The caller shows what a finished request left behind, so it must not be able to
     // replace something typed while the settings load.
     if (response.status === 409 && !running) await loadSettings();
@@ -255,10 +260,12 @@ function createWorkspaceAi({
       sync();
       void loadSettings();
     },
+    forget() {
+      unconfirmed.clear();
+    },
     clear() {
       generation += 1;
       context = settings = undefined;
-      unconfirmed.clear();
       busy = false;
       form.reset();
       status.textContent = "";

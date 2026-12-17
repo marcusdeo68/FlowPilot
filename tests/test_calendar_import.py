@@ -486,6 +486,8 @@ def test_operator_deletion_and_retention(env, connected, monkeypatch, capsys):
     assert capsys.readouterr().out == (
         "Deleted 1 Google Calendar connection(s), 1 pending connection(s), 1 connection event(s)"
         " and 1 imported-event record(s).\n"
+        "Google Calendar is turned off here, so Google was not asked to revoke the access. The person can"
+        " remove FlowPilot in their Google Account.\n"
     )
     assert len(work(env)) == 2  # The events are the person's work and stay.
 
@@ -503,3 +505,23 @@ def test_migration_downgrade_refuses_while_calendar_records_exist(env, connected
         delete_for_subject(env.engine, env.issuer, "member")
     assert rows(env, "SELECT * FROM calendar_imported_events") == []
     assert isinstance(work(env)[0]["id"], UUID)
+
+
+def test_overlapping_imports_bring_a_returned_event_back_once(env, connected, monkeypatch):
+    env.fake.listing = [google_event(1)]
+    run(env, connected)
+    env.fake.listing = [google_event(1, status="cancelled")]
+    run(env, connected)
+    env.fake.listing = [google_event(1)]
+    real = calendar_import.CalendarImportService._refresh
+    stale = []
+
+    def overtaken(self, c, member, event_id, row, event, full):
+        # Another import that read the same ledger row gets there first.
+        stale.append(real(self, c, member, event_id, row, event, full))
+        return real(self, c, member, event_id, row, event, full)
+
+    monkeypatch.setattr(calendar_import.CalendarImportService, "_refresh", overtaken)
+    run(env, connected)
+    assert stale == ["added"]
+    assert sorted(w["status"] for w in work(env)) == ["canceled", "scheduled"]

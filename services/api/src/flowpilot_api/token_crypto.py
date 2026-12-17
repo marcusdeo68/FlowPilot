@@ -59,6 +59,8 @@ class TokenKeys:
         for key_id, key in self.keys:
             if not _KEY_ID.fullmatch(key_id) or len(key) != 32:
                 raise ValueError(f"Each {ENVIRONMENT_NAME} entry needs an ID and a 32-byte key")
+        if len({key for _, key in self.keys}) != len(self.keys):
+            raise ValueError(f"{ENVIRONMENT_NAME} lists the same key under two IDs")
 
     @classmethod
     def parse(cls, raw: str) -> "TokenKeys":

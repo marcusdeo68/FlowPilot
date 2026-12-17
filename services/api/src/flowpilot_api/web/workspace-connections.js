@@ -55,6 +55,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
   connect.addEventListener("click", async () => {
     if (busy || !current) return;
     const version = generation;
+    let problem;
     busy = true;
     render();
     state.textContent = `Opening ${words.company}…`;
@@ -63,7 +64,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ disclosure_version: current.disclosure_version }),
-      });
+      }, detail => { problem = detail; });
       // Signed out or switched while waiting: do not leave for the provider.
       if (version !== generation) return;
       window.location.assign(result.authorization_url);
@@ -72,8 +73,8 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       busy = false;
       if (expired(status)) return;
       render();
-      state.textContent = status === 409
-        ? `The ${label} notice changed. Reload the page and read it again.`
+      state.textContent = status === 409 && typeof problem === "string"
+        ? problem
         : `Could not start connecting ${label}. Try again.`;
     }
   });
@@ -113,7 +114,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       } else if (status === 429) {
         importStatus.textContent = "Nothing was imported. Wait a moment, then try again.";
       } else {
-        importStatus.textContent = `Could not reach ${label}. Try again in a minute.`;
+        importStatus.textContent = `Could not reach ${label}. Try again in a minute. If this keeps happening, disconnect and connect again.`;
       }
     }
   });
