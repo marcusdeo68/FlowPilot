@@ -10,8 +10,13 @@ verification for each revision. Update this file when an item's state changes.
   with 0118 and 0119. Calendar uses scoped week reads. Desktop navigation is
   vertical and Settings contains Your data. All 38 focused calendar, preview,
   theme and Help tests passed. The independent default run passed 1,036
-  checks with 988 service cases skipped. Broader service checks are running.
-  Docker, hosted CI and live accounts are unverified.
+  checks with 988 service cases skipped. The separate PostgreSQL run passed
+  633 and Chromium passed 365. A checklist token expired and one browser
+  launch timed out across a host clock jump. Both passed on isolated retry.
+  The 23 synthetic provider and 42 workspace checks passed. WebKit passed
+  both smoke cases. Firefox crashed even on a blank page. Docker, hosted CI
+  and live providers are unverified. The tested application is 4a58e19.
+  Ruff, Pyright, Node and the build passed. All 22 wheel assets matched.
   FP-0110H-01 affected the accessible name of a date with a count. Select a
   busy date on a phone and run axe to reproduce the mismatch. Rendering the
   count as a decorative badge while announcing the total in the button label

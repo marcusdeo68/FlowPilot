@@ -31,6 +31,8 @@ FlowPilot data, including events previously imported into this workspace.
 Local Chromium and PostgreSQL checks covered date rollover, leap day,
 cross-midnight events, retry, stale responses, capped weeks and phone
 accessibility. All eight month cases passed, including saving an event on a
-fall-back date and handling a failed read alongside a 401 or 403. Live provider connections and hosted deployment are outside
+fall-back date and handling a failed read alongside a 401 or 403. All 23
+connector cases passed with synthetic accounts. See the [verification record](../STATUS.md)
+for full runs, retries and the Firefox startup gap. Live provider connections and hosted deployment are outside
 this local check. The current month reads separate weekly snapshots.
 Measure performance on the pilot before considering a single month endpoint.
