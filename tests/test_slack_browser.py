@@ -60,8 +60,18 @@ def test_connect_import_and_disconnect(slack_browser, pg):
     ai.open_inbox(page, origin, provider, "Slack workspace")
     expect(page.locator("#gmail-panel")).to_be_hidden()
     expect(page.locator("#slack-disclosure")).to_contain_text("never posts or changes anything")
+    other = page.context.new_page()
+    other.goto(origin + "/api/v2/workspace")
+    other.get_by_role("button", name="Private inbox", exact=True).click()
+    late = other.get_by_role("button", name="Connect Slack", exact=True)
+    expect(late).to_be_visible()
     connect(page, origin)
     expect(page.locator("#slack-state")).to_have_text('Connected as <b onclick="x">Team</b>.')
+    # A tab from before the connection gets the reason and the button it names.
+    late.click()
+    expect(other.locator("#slack-state")).to_contain_text("already connected. Disconnect it first")
+    expect(other.get_by_role("button", name="Disconnect Slack", exact=True)).to_be_visible()
+    other.close()
     hostile = '&lt;img src=x onerror="document.title=1"&gt;Plan'
     slack.reacted = [reacted(2, hostile), reacted(1)]
     page.get_by_role("button", name="Import marked messages", exact=True).click()

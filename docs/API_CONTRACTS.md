@@ -317,6 +317,7 @@ The [download](implementation/0062a-export-and-leave.md) has a `calendar` object
 Off unless `FLOWPILOT_SLACK=1`. The routes under `/api/v2/connections/slack` have the same
 rules and errors as Gmail's, except:
 
+- `POST …/start` answers 409 while a connection is active: disconnect first.
 - The read returns the Slack workspace's name as `account_name`; `account_email` is null.
 - `POST …/import` returns `{imported, more, stopped}`. `more` means older reactions were
   not looked at yet.
