@@ -136,7 +136,7 @@ status line; styling belongs to the UI work.
   offered: the message ID format, newest-first listing, how body text and headers
   arrive encoded, and the scope in the refresh response.
 - Retention needs the person to be an active owner or member of the workspace, because
-  the database allows no one else to erase a source. Unused imports of someone who was
+  the cleanup erases a source in its owner's name. Unused imports of someone who was
   removed or became an observer stay until they regain access or the workspace is
   deleted.
 - Text hidden with CSS is imported as if it were visible. The person reads it as plain

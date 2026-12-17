@@ -69,7 +69,7 @@ WORST_INPUT_TOKENS = 1500 + 4 * 2000 + 500
 # request can be billed for up to two attempts; the reservation covers both.
 MODEL_ATTEMPTS = 2
 DAILY_WINDOW = timedelta(hours=24)
-# Well past both attempts and their timeouts. A request that is still unsettled after this
+# Past both attempts, their timeouts and the longest wait between them. A request that is still unsettled after this
 # was cut off by a restart and will never finish.
 RUNNING_LIMIT = timedelta(minutes=2)
 DUE_HORIZON_YEARS = 3

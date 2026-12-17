@@ -89,6 +89,9 @@ def test_html_keeps_only_visible_text():
         ("<script>if (a</b) '<p>'</SCRIPT >yes<style/>no</style>!", "yes!"),
         ("<head><title>no</title><meta charset=utf-8></head>yes", "yes"),
         ("<head><title>no</title><body>yes", "yes"),
+        ("<head><title>a <b>no</b> tag</title></head>yes", "yes"),
+        ("<svg><title/></svg><p>yes</p>", "yes"),
+        ("one<script\u00a0x>two", "onetwo"),
         # A browser ends an unclosed <head> at the first element that cannot be in one.
         ("<html><head><title>no</title><style>p{}</style><p>Dear Ana</p></html>", "Dear Ana"),
         ("<head><meta charset=utf-8><div>one</div></head><title>no</title>two", "one\ntwo"),

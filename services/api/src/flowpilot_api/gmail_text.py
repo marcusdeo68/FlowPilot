@@ -38,9 +38,11 @@ _HIDDEN = frozenset(["head", "title", "template", "noscript", "svg"])
 _HEAD_TAGS = frozenset(
     ["head", "title", "meta", "link", "base", "style", "script", "template", "noscript"]
 )
-# Inside these, only their own end tag is markup.
-_RAW_END = {n: re.compile(rf"</{n}(?=[\s/>])", re.IGNORECASE) for n in ("script", "style")}
-_TAG_NAME = re.compile(r"[a-zA-Z][^\s/>]{0,39}")
+# Inside these, only their own end tag is markup. The spaces are HTML's, not Unicode's.
+_RAW_END = {
+    n: re.compile(rf"</{n}(?=[ \t\n\f\r/>])", re.IGNORECASE) for n in ("script", "style", "title")
+}
+_TAG_NAME = re.compile(r"[a-zA-Z][^ \t\n\f\r/>]{0,39}")
 # One attribute, or the ``>`` that ends the tag (group 1, or 3 after an empty ``=``).
 # Group 2 opens a quoted value. An unquoted value is taken whole, so a quote inside it
 # is only text. The spaces are HTML's, not Unicode's.
@@ -129,7 +131,7 @@ def html_to_text(html: str) -> str:
         else:
             if name == "body" or (hidden == "head" and name not in _HEAD_TAGS):
                 hidden = ""  # An unclosed <head> must not swallow the message.
-            if name in _RAW_END:
+            if name in _RAW_END and (name != "title" or hidden != "svg"):
                 stop = _RAW_END[name].search(html, position)
                 if stop is None:
                     break
