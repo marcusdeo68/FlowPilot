@@ -27,6 +27,7 @@ from flowpilot_api.login import SIGN_IN_STYLE, SIGN_IN_STYLE_HASH
 from flowpilot_api.provider_connections import (
     PENDING_SECONDS,
     AccountNotRegistered,
+    AlreadyConnected,
     ConnectionChanged,
     ConnectionExpired,
     ConnectionService,
@@ -175,6 +176,10 @@ def provider_routes(
         credential = cookie_session(request)
         try:
             pending = service.start(user.principal, credential, payload.disclosure_version)
+        except AlreadyConnected as exc:
+            raise HTTPException(
+                409, f"{label} is already connected. Disconnect it first, then connect again."
+            ) from exc
         except StaleDisclosure as exc:
             raise HTTPException(
                 409, f"The {label} notice changed; reload and read it again"

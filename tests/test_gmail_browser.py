@@ -191,7 +191,7 @@ def test_import_shows_email_as_text_and_deletes_for_good(gmail_browser):
 
     page.locator("#delete-source").click()
     expect(page.locator("#source-delete-prompt")).to_contain_text(
-        "The email stays in Gmail, and FlowPilot will not import it again."
+        "will not import it again for a year after it was first imported."
     )
     page.get_by_role("group").get_by_role("button", name="Delete source", exact=True).click()
     expect(page.locator("#inbox-feedback")).to_have_text("Source deleted.")

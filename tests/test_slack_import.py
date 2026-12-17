@@ -25,7 +25,7 @@ from flowpilot_api.slack_connections import (
     delete_for_subject,
 )
 from flowpilot_api.slack_import import expire_removed, purge_slack_imports_all
-from flowpilot_api.work_service import WorkService
+from flowpilot_api.work_service import Principal, WorkService
 from flowpilot_api.workspace_api import create_workspace_app
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -370,13 +370,24 @@ def test_an_active_connection_is_not_replaced(env, connected):
     env.fake.reacted = [reacted(1)]
     run(env, connected)
     client, headers = connected
-    refused = finish(client, begin(client, headers)[1]["state"])
-    assert refused.status_code == 400 and "already connected" in refused.text
+    start = {"json": {"disclosure_version": 1}, "headers": headers}
+    refused = client.post(BASE + "/start", **start)
+    assert refused.status_code == 409 and "already connected" in refused.json()["detail"]
     assert len(sources(env)) == 1
     env.fake.identity_error = SlackTokenDead("token")
     assert run(env, connected).status_code == 409
     env.fake.identity_error = None
     assert finish(client, begin(client, headers)[1]["state"]).status_code == 303
+
+
+def test_a_grant_that_arrives_after_another_connection_is_refused(env):
+    client, headers = gc.browser(env)
+    state = begin(client, headers)[1]["state"]
+    service(env).finish(Principal(env.issuer, "member"), "code", "verifier")
+    before = rows(env, "SELECT * FROM provider_connections")
+    refused = finish(client, state)
+    assert refused.status_code == 400 and "already connected" in refused.text
+    assert rows(env, "SELECT * FROM provider_connections") == before
 
 
 def test_the_operator_check_ends_only_removed_connections(env, connected):
