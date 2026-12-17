@@ -458,6 +458,7 @@ class ConnectionService(ABC, Generic[C]):
         """Hold the connection until the caller has stored its import.
 
         A disconnect or an expiry then waits, and deletes what was just stored if it must.
+        Re-sealing the token does not have to wait.
 
         Reconnecting the same address meanwhile is harmless. Without an address to
         compare, any reconnect counts as a change.
@@ -465,7 +466,7 @@ class ConnectionService(ABC, Generic[C]):
         current = c.execute(
             text("""SELECT 1 FROM provider_connections WHERE id=:id AND status='active'
             AND (account_email=:email OR (account_email IS NULL AND version=:version))
-            FOR SHARE"""),
+            FOR KEY SHARE"""),
             {"id": claim.id, "email": claim.account.email, "version": claim.version},
         ).first()
         if current is None:
@@ -474,6 +475,12 @@ class ConnectionService(ABC, Generic[C]):
     def mark_expired(self, connection_id: UUID, user_id: UUID, version: int) -> bool:
         """Drop a token the provider no longer accepts, unless the person reconnected since."""
         with self.engine.begin() as c:
+            # FOR UPDATE waits for an import that is storing (see require_unchanged); the
+            # update alone would not, and would miss what that import adds.
+            c.execute(
+                text("SELECT 1 FROM provider_connections WHERE id=:id FOR UPDATE"),
+                {"id": connection_id},
+            )
             changed = c.execute(
                 text("""UPDATE provider_connections SET status='expired', key_id=NULL,
                 token_nonce=NULL, token_ciphertext=NULL, version=version+1
