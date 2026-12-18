@@ -21,6 +21,7 @@ from flowpilot_api.google_client import (
     MAX_LIST_RESPONSE,
     MAX_PROFILE_RESPONSE,
     TOTAL_SECONDS,
+    GoogleNotFound,
     GoogleRejected,
     GoogleUnavailable,
     HttpGoogleOAuth,
@@ -216,6 +217,7 @@ class FakeGmailDraftClient:
         self.threads: dict[str, str] = {}  # Thread to answer with, when it differs.
         self.page_size = 100
         self.hidden = False  # List only the extra drafts, as if Gmail lagged.
+        self.unreadable: set[str] = set()  # Listed, but reading answers 404.
         self.extra: list[tuple[CreatedDraft, str]] = []  # Other drafts, listed first.
 
     def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> TokenGrant:
@@ -262,4 +264,6 @@ class FakeGmailDraftClient:
         return DraftPage(tuple(listed[first:end]), str(end) if end < len(listed) else None)
 
     def draft_message_id(self, access_token: str, draft_id: str) -> str | None:
+        if draft_id in self.unreadable:
+            raise GoogleNotFound("gone")
         return next(m for d, m in self.extra + self.drafts if d.draft_id == draft_id)

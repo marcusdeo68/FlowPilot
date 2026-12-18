@@ -772,3 +772,25 @@ def test_a_year_old_absent_check_still_searches_before_saving_again(env, ready):
     view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
     assert save(ready, view).json()["state"] == "saved"
     assert env.drafts.creates == 1  # Found by the search, not created again.
+
+
+def test_a_listed_draft_that_cannot_be_read_is_not_checked(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    save(ready, view)
+    env.drafts.unreadable = {"r-1"}  # Ours, e.g. in Trash where reading may fail.
+    quiet = service(env, quiet_seconds=0)
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        quiet.verify(member(env), env.workspace, ready.source)
+    (row,) = rows(env, "SELECT state, checked_absent FROM reply_drafts")
+    assert row == {"state": "uncertain", "checked_absent": False}
+
+
+def test_an_incomplete_check_never_marks_the_reply_checked(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftUncertain("timeout")  # Nothing was created.
+    save(ready, view)
+    other_drafts(env, 40, "t9")
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert rows(env, "SELECT checked_absent FROM reply_drafts")[0]["checked_absent"] is False

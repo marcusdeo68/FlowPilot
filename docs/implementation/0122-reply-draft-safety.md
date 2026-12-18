@@ -28,7 +28,8 @@ might already be in Gmail, found by the #131 audit. Reply drafts are still off.
   (`reply_drafts.checked_absent`, migration 0033), because the yearly cleanup deletes
   events.
 - **Trash counts.** The search asks Gmail for drafts in Trash and Spam too
-  (`includeSpamTrash`): a draft the person trashed still exists.
+  (`includeSpamTrash`): a draft the person trashed still exists. A listed draft that cannot be read
+  (it answers 404) counts as not checked, so the search is then incomplete.
 
 ## Request path of the cleanup
 

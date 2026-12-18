@@ -671,7 +671,10 @@ class ReplyDraftService:
             try:
                 header = client.draft_message_id(token, draft.draft_id)
             except GoogleNotFound:
-                continue  # Deleted meanwhile.
+                # Listed but not readable (deleted meanwhile, or trashed): it was not
+                # checked, so the search cannot report the draft absent.
+                complete = False
+                continue
             if header is not None and header.strip() == marker:
                 return draft, True
         return None, complete
