@@ -664,3 +664,51 @@ def test_the_cleanup_waits_for_a_save_that_is_running(env, ready):
     source = rows(env, "SELECT workspace_id, owner_id, id FROM source_items")[0]
     assert _delete_old_source(env.engine, *source.values()) is False
     assert len(rows(env, "SELECT * FROM source_items")) == 1
+
+
+def test_the_cleanup_waits_for_a_save_starting_at_the_same_time(env, ready):
+    """A save's first step holds the source; the cleanup waits, then sees "saving"."""
+    view = approved(ready)
+    age(env, 91)
+    source = rows(env, "SELECT workspace_id, owner_id, id FROM source_items")[0]
+    results = []
+    with env.engine.connect() as save:
+        tx = save.begin()
+        save.execute(
+            text("SELECT 1 FROM source_items WHERE id=:id FOR KEY SHARE"), {"id": source["id"]}
+        )
+        save.execute(
+            text(
+                "UPDATE reply_drafts SET state='saving', attempts=1, "
+                "idempotency_key=gen_random_uuid(), attempt_started_at=now()"
+            )
+        )
+        cleanup = threading.Thread(
+            target=lambda: results.append(_delete_old_source(env.engine, *source.values()))
+        )
+        cleanup.start()
+        cleanup.join(1.5)
+        assert cleanup.is_alive() and results == []  # Waiting on the source lock.
+        tx.commit()
+    cleanup.join(20)
+    assert results == [False]
+    assert len(rows(env, "SELECT * FROM source_items")) == 1
+    assert view["state"] == "approved"  # The reply was approved before the save began.
+
+
+def test_thirty_drafts_are_checked_fully(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    save(ready, view)
+    other_drafts(env, 29, "t1")  # With ours, 30: ours is the last one checked.
+    quiet = service(env, quiet_seconds=0)
+    assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "saved"
+
+
+def test_a_complete_search_of_thirty_drafts_reports_absent(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftUncertain("timeout")  # Nothing was created.
+    save(ready, view)
+    other_drafts(env, 30, "t9")
+    quiet = service(env, quiet_seconds=0)
+    assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "failed"

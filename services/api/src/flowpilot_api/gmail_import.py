@@ -255,25 +255,9 @@ def _delete_old_source(engine: Engine, workspace_id: UUID, owner_id: UUID, sourc
         ).first()
         if member is None:
             return False
-        # Lock the source before checking its reply: a save locks the source first too
-        # (FOR KEY SHARE), so it cannot start between this check and the delete.
-        if (
-            c.execute(
-                text("SELECT 1 FROM source_items WHERE workspace_id=:w AND id=:s FOR UPDATE"),
-                {"w": workspace_id, "s": source_id},
-            ).first()
-            is None
-        ):
-            return False
-        # A reply that may be in Gmail keeps its email until it is resolved (FP-084).
-        if c.execute(
-            text("""SELECT 1 FROM reply_drafts WHERE workspace_id=:w AND source_id=:s
-            AND state IN ('saving', 'uncertain')"""),
-            {"w": workspace_id, "s": source_id},
-        ).first():
-            return False
         try:
-            delete_source_rows(c, workspace_id, owner_id, source_id)
+            # A reply that may be in Gmail keeps its email until resolved (FP-084).
+            delete_source_rows(c, workspace_id, owner_id, source_id, keep_unresolved_reply=True)
         except (SourceInUse, SourceNotFound):
             return False
     return True

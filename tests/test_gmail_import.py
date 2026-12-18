@@ -515,10 +515,10 @@ def test_a_source_that_changes_during_the_purge_is_passed_over(env, connected, m
     real = gmail_import.delete_source_rows
     (busy,) = rows(env, "SELECT id FROM source_items WHERE reference='gmail:a1'")
 
-    def deleting(c, workspace_id, owner_id, source_id):
+    def deleting(c, workspace_id, owner_id, source_id, **options):
         if source_id == busy["id"]:
             raise gmail_import.SourceInUse
-        real(c, workspace_id, owner_id, source_id)
+        real(c, workspace_id, owner_id, source_id, **options)
 
     monkeypatch.setattr(gmail_import, "delete_source_rows", deleting)
     assert purge_imported_sources(env.engine, batch=1) == 2
