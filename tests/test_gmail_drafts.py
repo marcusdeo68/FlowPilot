@@ -1,0 +1,464 @@
+"""Approved reply drafts on PostgreSQL with a fake Google (0121a). Nothing is sent."""
+
+import base64
+import email
+import threading
+import time
+from email.policy import default
+from types import SimpleNamespace
+from urllib.parse import urlencode
+from uuid import uuid4
+
+import pytest
+import test_gmail_connections as gc
+from flowpilot_api import delete_gmail_draft_data, purge_expired
+from flowpilot_api.gmail_connections import GmailConnectionService
+from flowpilot_api.gmail_draft_client import (
+    GMAIL_COMPOSE,
+    DraftRefused,
+    DraftUncertain,
+    FakeGmailDraftClient,
+)
+from flowpilot_api.gmail_drafts import GmailDraftConnectionService, GmailDraftSettings
+from flowpilot_api.google_client import (
+    GOOGLE_ISSUER,
+    FakeGoogleClient,
+    GoogleNotFound,
+    GoogleUnavailable,
+)
+from flowpilot_api.reply_drafts import ReplyConflict, ReplyDraftService
+from flowpilot_api.work_service import Principal
+from flowpilot_api.workspace_api import create_workspace_app
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from test_gmail_text import message, part
+
+pytestmark = pytest.mark.postgres
+
+ORIGIN = gc.ORIGIN
+DRAFTS = "/api/v2/connections/gmaildraft"
+DSETTINGS = GmailDraftSettings(True, gc.CLIENT_ID, gc.SECRET, gc.SETTINGS.keys)
+rows = gc.rows
+
+
+@pytest.fixture
+def env(setup, token_tools):
+    service, workspace, _, users = setup
+    config, verifier, sign = token_tools
+    engine = service.engine
+    with engine.begin() as c:
+        c.execute(text("UPDATE users SET issuer=:issuer"), {"issuer": config.issuer})
+    fake, drafts = FakeGoogleClient(), FakeGmailDraftClient()
+    fake.messages = {
+        "a1": message(
+            part("text/plain", "Can you send the plan?"),
+            Subject="Plans",
+            From="Ana <ana@example.com>",
+            **{"Message-ID": "<orig@mail.example>"},
+        )
+        | {"id": "a1", "threadId": "t1"}
+    }
+    app = create_workspace_app(
+        engine=engine,
+        verifier=verifier,
+        browser_origin=ORIGIN,
+        gmail=lambda e: GmailConnectionService(e, gc.SETTINGS, origin=ORIGIN, client=fake),
+        gmail_drafts=lambda e: GmailDraftConnectionService(
+            e, DSETTINGS, origin=ORIGIN, client=drafts
+        ),
+    )
+    return SimpleNamespace(
+        app=app,
+        engine=engine,
+        sign=sign,
+        fake=fake,
+        drafts=drafts,
+        users=users,
+        workspace=workspace,
+        issuer=config.issuer,
+    )
+
+
+def connect_drafts(client, headers):
+    started = client.post(DRAFTS + "/start", json={"disclosure_version": 1}, headers=headers)
+    assert started.status_code == 200, started.text
+    state = gc.parse_qs(gc.urlsplit(started.json()["authorization_url"]).query)["state"][0]
+    query = {"state": state, "code": gc.CODE, "scope": GMAIL_COMPOSE, "iss": GOOGLE_ISSUER}
+    page = client.get(DRAFTS + "/callback?" + urlencode(query))
+    assert page.status_code == 200, page.text
+    return client.post(
+        DRAFTS + "/complete",
+        data=gc.hidden(page),
+        headers={"Origin": ORIGIN},
+        follow_redirects=False,
+    )
+
+
+@pytest.fixture
+def ready(env):
+    """Both connections, and one imported email."""
+    client, headers = gc.browser(env)
+    assert gc.connect(client, headers).status_code == 303
+    assert connect_drafts(client, headers).status_code == 303
+    imported = client.post(
+        gc.BASE + "/import", json={"workspace_id": str(env.workspace)}, headers=headers
+    )
+    assert imported.json()["imported"] == 1, imported.text
+    (source,) = rows(env, "SELECT id FROM source_items")
+    path = f"/api/v2/workspaces/{env.workspace}/sources/{source['id']}/reply"
+    return SimpleNamespace(client=client, headers=headers, path=path, source=source["id"])
+
+
+def prepare(ready):
+    made = ready.client.post(ready.path, headers=ready.headers)
+    assert made.status_code == 201, made.text
+    return made.json()
+
+
+def write(ready, view, body="Here is the plan."):
+    edited = ready.client.put(
+        ready.path, json={"version": view["version"], "body": body}, headers=ready.headers
+    )
+    assert edited.status_code == 200, edited.text
+    return edited.json()
+
+
+def approve(ready, view):
+    body = {"version": view["version"], "payload_sha256": view["payload_sha256"]}
+    return ready.client.post(ready.path + "/approve", json=body, headers=ready.headers)
+
+
+def save(ready, view, request_id=None):
+    body = {
+        "version": view["version"],
+        "payload_sha256": view["payload_sha256"],
+        "request_id": str(request_id or uuid4()),
+    }
+    return ready.client.post(ready.path + "/save", json=body, headers=ready.headers)
+
+
+def approved(ready, body="Here is the plan."):
+    view = write(ready, prepare(ready), body)
+    answer = approve(ready, view)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def service(env, **options):
+    return ReplyDraftService(
+        env.engine,
+        GmailConnectionService(env.engine, gc.SETTINGS, origin=ORIGIN, client=env.fake),
+        GmailDraftConnectionService(env.engine, DSETTINGS, origin=ORIGIN, client=env.drafts),
+        **options,
+    )
+
+
+def member(env):
+    return Principal(env.issuer, "member")
+
+
+def operations(env):
+    return [
+        r["operation"]
+        for r in rows(env, "SELECT operation FROM reply_draft_events ORDER BY occurred_at")
+    ]
+
+
+def test_review_approve_and_save_exactly_one_draft(env, ready):
+    view = prepare(ready)
+    assert view | {"payload_sha256": None} == view | {
+        "state": "editing",
+        "version": 1,
+        "account_email": "gmail-test@example.com",
+        "to": "ana@example.com",
+        "reply_to_differs": False,
+        "subject": "Re: Plans",
+        "body": "",
+        "payload_sha256": None,
+    }
+    assert approve(ready, view).status_code == 409  # Nothing written yet.
+    view = write(ready, view, "Here is the plan.\nBcc: x@evil.example")
+    view = approve(ready, view).json()
+    assert view["state"] == "approved" and view["approval_expires_at"]
+    saved = save(ready, view)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["state"] == "saved" and saved.json()["threaded"] is True
+    ((created, header),) = env.drafts.drafts
+    parsed = email.message_from_bytes(base64.urlsafe_b64decode(env.drafts.raws[0]), policy=default)
+    assert parsed["To"] == "ana@example.com" and parsed["Bcc"] is None
+    assert parsed["In-Reply-To"] == "<orig@mail.example>" and created.thread_id == "t1"
+    assert "Bcc: x@evil.example" in parsed.get_content()
+    assert operations(env) == [
+        "prepared",
+        "edited",
+        "approved",
+        "save_started",
+        "saved",
+    ]
+    assert ready.client.get(ready.path, headers=ready.headers).json()["state"] == "saved"
+    assert write_status(ready, saved.json()) == 409  # A saved reply is final.
+
+
+def write_status(ready, view):
+    return ready.client.put(
+        ready.path, json={"version": view["version"], "body": "x"}, headers=ready.headers
+    ).status_code
+
+
+def test_an_edit_after_approval_needs_a_new_approval(env, ready):
+    view = approved(ready)
+    changed = write(ready, view, "Something else")
+    assert changed["state"] == "editing"
+    assert save(ready, view).status_code == 409
+    assert save(ready, changed).status_code == 409  # Not approved.
+    assert env.drafts.creates == 0
+    assert "approval_invalidated" in operations(env)
+
+
+def test_a_payload_that_differs_from_the_approval_is_refused(env, ready):
+    view = approved(ready)
+    forged = view | {"payload_sha256": "0" * 64}
+    assert save(ready, forged).status_code == 409
+    assert approve(ready, write(ready, view) | {"payload_sha256": "f" * 64}).status_code == 409
+    assert env.drafts.creates == 0
+
+
+def test_an_expired_approval_is_refused(env, ready):
+    view = write(ready, prepare(ready))
+    short = service(env, approval_seconds=1)
+    view = short.approve(
+        member(env), env.workspace, ready.source, view["version"], view["payload_sha256"]
+    )
+    time.sleep(1.2)
+    with pytest.raises(ReplyConflict, match="approval_expired"):
+        short.save(
+            member(env),
+            env.workspace,
+            ready.source,
+            view["version"],
+            view["payload_sha256"],
+            uuid4(),
+        )
+    assert env.drafts.creates == 0
+
+
+def test_the_same_request_again_never_calls_gmail_twice(env, ready):
+    view = approved(ready)
+    request_id = uuid4()
+    first = save(ready, view, request_id)
+    again = save(ready, view, request_id)
+    assert first.json() == again.json() and env.drafts.creates == 1
+    assert save(ready, view).status_code == 409  # Saved: a new request is refused.
+
+
+def test_two_saves_at_once_create_one_draft(env, ready):
+    view = approved(ready)
+    entered, release = threading.Event(), threading.Event()
+
+    def hold():
+        entered.set()
+        assert release.wait(20)
+
+    env.drafts.on_create = hold
+    results = []
+    thread = threading.Thread(target=lambda: results.append(save(ready, view).status_code))
+    thread.start()
+    try:
+        assert entered.wait(20)
+        second = save(ready, view)
+        assert second.status_code == 409 and second.headers["retry-after"] == "5"
+        assert write_status(ready, view) == 409  # No edit while saving.
+    finally:
+        release.set()
+        thread.join(20)
+    assert results == [200] and env.drafts.creates == 1
+
+
+def test_a_lost_answer_is_checked_in_gmail_not_repeated(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    lost = save(ready, view).json()
+    assert lost["state"] == "uncertain" and lost["retry_after"] > 0
+    early = ready.client.post(ready.path + "/verify", headers=ready.headers)
+    assert early.status_code == 409 and int(early.headers["retry-after"]) > 0
+    assert ready.client.delete(ready.path, headers=ready.headers).status_code == 409
+    found = service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert found["state"] == "saved" and env.drafts.creates == 1
+    assert operations(env)[-2:] == ["save_uncertain", "verified_present"]
+
+
+def test_a_draft_that_was_never_made_can_be_saved_again(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftUncertain("timeout")
+    assert save(ready, view).json()["state"] == "uncertain"
+    quiet = service(env, quiet_seconds=0)
+    assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "failed"
+    env.drafts.create_error = None
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    assert save(ready, view).json()["state"] == "saved"
+    assert env.drafts.creates == 2 and len(env.drafts.drafts) == 1
+
+
+def test_a_retry_finds_an_earlier_draft_instead_of_making_another(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    assert save(ready, view).json()["state"] == "uncertain"
+    env.drafts.lose_answer = False
+    with env.engine.begin() as c:  # As if a check had wrongly found nothing.
+        c.execute(text("UPDATE reply_drafts SET state='failed'"))
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    assert save(ready, view).json()["state"] == "saved"
+    assert env.drafts.creates == 1 and len(env.drafts.drafts) == 1
+
+
+def test_a_refusal_fails_and_an_unreachable_check_keeps_it_uncertain(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftRefused("status_400")
+    assert save(ready, view).json()["state"] == "failed"
+    env.drafts.create_error = DraftUncertain("timeout")
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    env.drafts.list_error = GoogleUnavailable("down")
+    assert save(ready, view).json()["state"] == "failed"  # The check before saving failed.
+    assert env.drafts.creates == 1
+
+
+def test_a_save_that_never_finished_becomes_uncertain(env, ready):
+    view = approved(ready)
+    with env.engine.begin() as c:
+        c.execute(
+            text("""UPDATE reply_drafts SET state='saving', attempts=1,
+            idempotency_key=gen_random_uuid(),
+            attempt_started_at=clock_timestamp() - interval '5 minutes'""")
+        )
+    assert ready.client.get(ready.path, headers=ready.headers).json()["state"] == "uncertain"
+    assert save(ready, view).status_code == 409
+
+
+def test_deleting_the_email_during_a_save_records_nothing(env, ready):
+    view = approved(ready)
+
+    def delete_source():
+        with env.engine.begin() as c:
+            c.execute(text("DELETE FROM reply_drafts"))
+
+    env.drafts.on_create = delete_source
+    assert save(ready, view).status_code == 404
+    assert rows(env, "SELECT * FROM reply_drafts") == []
+
+
+def test_only_the_owner_of_an_imported_email_can_reply(env, ready):
+    prepare(ready)
+    for subject in ("owner", "observer", "outsider"):
+        other, headers = gc.browser(env, subject)
+        assert other.get(ready.path, headers=headers).status_code in (403, 404)
+        assert other.post(ready.path, headers=headers).status_code in (403, 404)
+    with env.engine.begin() as c:  # A hand-made source that only looks imported.
+        source = c.execute(
+            text("""INSERT INTO source_items (id, workspace_id, owner_id, reference, summary,
+            excerpt) SELECT gen_random_uuid(), workspace_id, owner_id, 'gmail:a2', 'x', 'x'
+            FROM source_items RETURNING id"""),
+        ).scalar_one()
+    fake = ready.path.replace(str(ready.source), str(source))
+    assert ready.client.post(fake, headers=ready.headers).status_code == 404
+
+
+def test_each_way_preparing_can_be_refused(env, ready):
+    env.drafts.email = "someone-else@example.com"
+    client, headers = gc.browser(env)
+    client.post(DRAFTS + "/disconnect", headers=headers)
+    assert connect_drafts(client, headers).status_code == 303
+    refused = ready.client.post(ready.path, headers=ready.headers)
+    assert refused.status_code == 409 and "different accounts" in refused.json()["detail"]
+    env.drafts.email = "GMAIL-TEST@example.com"
+    client.post(DRAFTS + "/disconnect", headers=headers)
+    connect_drafts(client, headers)
+    env.fake.get_errors["a1"] = GoogleNotFound("gone")
+    assert ready.client.post(ready.path, headers=ready.headers).status_code == 409
+    env.fake.get_errors["a1"] = GoogleUnavailable("down")
+    assert ready.client.post(ready.path, headers=ready.headers).status_code == 503
+    del env.fake.get_errors["a1"]
+    env.fake.messages["a1"]["payload"]["headers"] = [
+        {"name": "From", "value": "a@x.example, b@y.example"}
+    ]
+    assert ready.client.post(ready.path, headers=ready.headers).status_code == 422
+    assert rows(env, "SELECT * FROM reply_drafts") == []
+
+
+def test_disconnecting_drafts_keeps_gmail_reading_and_saved_drafts(env, ready):
+    view = approved(ready)
+    assert save(ready, view).json()["state"] == "saved"
+    gone = ready.client.post(DRAFTS + "/disconnect", headers=ready.headers)
+    assert gone.json()["revoked"] is True
+    assert ready.client.get(gc.BASE, headers=ready.headers).json()["connected"] is True
+    assert len(env.drafts.drafts) == 1 and env.fake.revoked == []
+    assert ready.client.post(DRAFTS + "/import", json={}, headers=ready.headers).status_code in (
+        404,
+        405,
+    )
+
+
+def test_deleting_a_reply_forgets_it_but_not_the_gmail_draft(env, ready):
+    view = approved(ready)
+    save(ready, view)
+    assert ready.client.delete(ready.path, headers=ready.headers).status_code == 204
+    assert ready.client.get(ready.path, headers=ready.headers).status_code == 404
+    assert len(env.drafts.drafts) == 1
+    assert operations(env)[-1] == "deleted"
+    with pytest.raises(DBAPIError), env.engine.begin() as c:
+        c.execute(text("UPDATE reply_draft_events SET operation='saved'"))
+
+
+def test_export_and_operator_deletion(env, ready, monkeypatch, capsys):
+    view = approved(ready)
+    save(ready, view)
+    exported = ready.client.get(
+        f"/api/v2/workspaces/{env.workspace}/export", headers=ready.headers
+    ).json()["gmail_drafts"]
+    assert exported["connections"][0]["scopes"] == GMAIL_COMPOSE
+    (reply,) = exported["replies"]
+    assert reply["to_address"] == "ana@example.com" and "marker" not in reply
+    assert len(exported["approvals"]) == 1 and exported["events"]
+    assert "synthetic" not in str(exported)  # No token.
+    monkeypatch.setattr(
+        delete_gmail_draft_data, "create_database_engine", lambda: gc._Undisposed(env.engine)
+    )
+    monkeypatch.setattr(
+        GmailDraftSettings,
+        "from_environment",
+        classmethod(lambda cls, environ=None: GmailDraftSettings(enabled=False)),
+    )
+    for name, value in {
+        "FLOWPILOT_OIDC_ISSUER": env.issuer,
+        "FLOWPILOT_OIDC_AUDIENCE": "flowpilot-api",
+        "FLOWPILOT_OIDC_JWKS_URL": env.issuer + "/jwks",
+    }.items():
+        monkeypatch.setenv(name, value)
+    assert delete_gmail_draft_data.main(["--subject", "member"]) == 0
+    assert "Deleted 1 Gmail drafts connection(s)" in capsys.readouterr().out
+    assert rows(env, "SELECT * FROM reply_drafts") == []
+    assert rows(env, "SELECT * FROM reply_draft_events") == []
+    assert rows(env, "SELECT * FROM provider_connections WHERE provider='gmaildraft'") == []
+
+
+def test_off_unless_both_flags_are_on(env, token_tools, monkeypatch):
+    app = create_workspace_app(engine=env.engine, verifier=token_tools[1], browser_origin=ORIGIN)
+    env.app = app
+    client, headers = gc.browser(env)
+    path = f"/api/v2/workspaces/{env.workspace}/sources/{uuid4()}/reply"
+    assert client.get(path, headers=headers).status_code == 404
+    assert client.get(DRAFTS, headers=headers).status_code == 404
+    with pytest.raises(ValueError, match="FLOWPILOT_GMAIL=1"):
+        GmailDraftSettings.from_environment(
+            {
+                "FLOWPILOT_GMAIL_DRAFTS": "1",
+                "FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID": gc.CLIENT_ID,
+                "FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET": gc.SECRET,
+                "FLOWPILOT_TOKEN_KEYS": f"k1:{gc.KEY}",
+            }
+        )
+
+
+def test_the_cleanup_command_still_finishes(env, ready, monkeypatch, capsys):
+    monkeypatch.setattr(purge_expired, "create_database_engine", lambda: gc._Undisposed(env.engine))
+    assert purge_expired.main([]) == 0
+    assert "Gmail drafts" not in capsys.readouterr().out  # Nothing was old enough.

@@ -1,5 +1,18 @@
 # Architecture decisions
 
+## 0064 - Approved replies are saved as Gmail drafts, through a separate grant
+
+**Decision:** FlowPilot's first outside action saves a reply the person approved as a
+draft in their Gmail, through its own Google project with only `gmail.compose`. It never
+sends. An approval binds the version and a hash of the exact content and expires.
+
+**Why:** A draft can be checked and sent, or thrown away, by the person in Gmail. A
+separate project keeps reading and drafting independent: Google revokes per project.
+
+**Trade-off:** `gmail.compose` is restricted and would also allow sending, so "never
+sends" rests on FlowPilot's code. Gmail has no idempotency key for drafts, so a lost
+answer is resolved by looking for a marker, which leaves a small chance of two drafts.
+
 ## 0063 - GitHub Actions starts the cleanup every week
 
 **Decision:** A weekly GitHub Actions job sends one request to FlowPilot, with a key that

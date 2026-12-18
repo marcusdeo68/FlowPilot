@@ -33,6 +33,7 @@ MAX_MESSAGE_RESPONSE = 2 * 1024 * 1024
 MAX_HEADERS_RESPONSE = 64 * 1024
 _LABEL_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _MESSAGE_ID = re.compile(r"[A-Za-z0-9]{1,64}")
+REPLY_HEADERS = ("From", "Reply-To", "Subject", "Message-ID", "References")
 
 
 class GoogleUnavailable(Exception):
@@ -73,6 +74,14 @@ class MessagePage:
 
 
 @dataclass(frozen=True)
+class ReplyHeaders:
+    """What a reply needs from the original email (0121a)."""
+
+    thread_id: str
+    headers: list[dict[str, Any]]
+
+
+@dataclass(frozen=True)
 class TokenGrant:
     refresh_token: str | None = field(repr=False)
     access_token: str = field(repr=False)
@@ -98,6 +107,8 @@ class GoogleClient(Protocol):
     def get_message(
         self, access_token: str, message_id: str, *, headers_only: bool = False
     ) -> dict[str, Any]: ...
+
+    def reply_headers(self, access_token: str, message_id: str) -> ReplyHeaders: ...
 
 
 def _unique_object(pairs):
@@ -372,6 +383,27 @@ class HttpGoogleClient(HttpGoogleOAuth):
             raise GoogleRejected("invalid_response")
         return message
 
+    def reply_headers(self, access_token: str, message_id: str) -> ReplyHeaders:
+        """Read again at the moment of replying, which also proves the email is still there."""
+        params = [("format", "metadata")]
+        params += [("metadataHeaders", name) for name in REPLY_HEADERS]
+        params.append(("fields", "id,threadId,payload/headers"))
+        message = self._get(
+            access_token,
+            GMAIL_API + "/messages/" + quote(message_id, safe=""),
+            MAX_HEADERS_RESPONSE,
+            params,
+        )
+        try:
+            payload = message.get("payload")
+            if message.get("id") != message_id or not isinstance(payload, dict):
+                raise ValueError("Invalid message")
+            return ReplyHeaders(
+                _identifier(message.get("threadId"), _MESSAGE_ID), items(payload, "headers", 200)
+            )
+        except ValueError:
+            raise GoogleRejected("invalid_response") from None
+
 
 class FakeGoogleClient:
     """Synthetic Google for tests: records calls and returns scripted results."""
@@ -459,3 +491,13 @@ class FakeGoogleClient:
         if error is not None and not (headers_only and isinstance(error, GoogleTooLarge)):
             raise error
         return self.messages[message_id]
+
+    def reply_headers(self, access_token: str, message_id: str) -> ReplyHeaders:
+        self.fetched.append((message_id, True))
+        error = self.get_errors.get(message_id)
+        if error is not None:
+            raise error
+        message = self.messages[message_id]
+        return ReplyHeaders(
+            message.get("threadId", "t" + message_id), message["payload"].get("headers", [])
+        )

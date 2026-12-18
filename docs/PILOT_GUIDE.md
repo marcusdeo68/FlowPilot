@@ -322,6 +322,13 @@ To delete a person's account data:
    ```
    Expect `Deleted N Slack connection(s), M pending connection(s), K connection
    event(s) and I imported-message record(s).`
+9. Do the same for Gmail drafts. This also deletes their reply drafts in FlowPilot;
+   drafts already saved stay in their Gmail:
+   ```
+   python -m flowpilot_api.delete_gmail_draft_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N Gmail drafts connection(s), M pending connection(s), K
+   connection event(s) and I reply draft record(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

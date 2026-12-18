@@ -6,10 +6,14 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0121a](implementation/0121a-gmail-reply-drafts.md) saves a reply the person approved
+  as a draft in their Gmail, through a separate Gmail drafts connection (decision 0064,
+  migration 0032). Nothing is sent. Off unless `FLOWPILOT_GMAIL_DRAFTS=1`; no page yet.
+  Open verification gaps: never run against real Gmail, including whether Gmail keeps the
+  draft's Message-ID; the owner has not approved the connection notice yet.
 - [0120](implementation/0120-scheduled-cleanup.md) lets a weekly GitHub Actions job start
   the retention cleanup with a key that can do nothing else (decision 0063, no migration).
-  The route is off until the key is set; until both GitHub secrets exist, the Monday job
-  fails and GitHub emails the owner. Open verification gap: it has not run against the live site.
+  The key and both secrets are set, and the first manual run finished.
 - Follow-ups from the audits of #124 to #128: an email is not sent again after a change
   of view or a proxy timeout, a provider's long wait is not slept through, half-typed
   dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
@@ -19,7 +23,7 @@ verification for each revision. Update this file when an item's state changes.
   (decisions 0061 and 0062, migration 0031). Ending the access deletes the imported
   messages. It is behind `FLOWPILOT_SLACK`. A live check on 2026-12-15 confirmed that
   Slack returns full message text with only `reactions:read`. Open gaps: the whole flow
-  has not run against real Slack, and the weekly cleanup job (0120) is not set up yet.
+  has not run against real Slack.
 - [0114](implementation/0114-email-suggestions.md) suggests tasks from one imported
   email when the person chooses **Suggest tasks with AI** (decision 0060, migration
   0030). Up to five suggestions belong to the email's source and are reviewed one by
