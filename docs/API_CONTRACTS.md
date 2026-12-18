@@ -340,6 +340,7 @@ takes `Authorization: Bearer <key>` and no body, and ignores cookies and user to
 | 429, with `Retry-After` | `too_soon` | Less than 60 seconds since the last run |
 | 503 | `failed` | The database failed |
 | 401 | none | Missing or wrong key |
+| 500 | none | Another failure, such as invalid Slack settings |
 
 ## Optional browser session contract (increment 0012)
 

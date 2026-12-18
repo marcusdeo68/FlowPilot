@@ -8,7 +8,8 @@ verification for each revision. Update this file when an item's state changes.
 
 - [0120](implementation/0120-scheduled-cleanup.md) lets a weekly GitHub Actions job start
   the retention cleanup with a key that can do nothing else (decision 0063, no migration).
-  Off until the key is set. Open verification gap: it has not run against the live site.
+  The route is off until the key is set; until both GitHub secrets exist, the Monday job
+  fails and GitHub emails the owner. Open verification gap: it has not run against the live site.
 - Follow-ups from the audits of #124 to #128: an email is not sent again after a change
   of view or a proxy timeout, a provider's long wait is not slept through, half-typed
   dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
