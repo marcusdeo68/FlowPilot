@@ -106,10 +106,13 @@ deletion).
 - Deleting an uncertain reply without Check Gmail, then writing it again, can leave two
   drafts in Gmail if the first one was saved. The page must offer Check Gmail first.
 - The search looks only at drafts in the email's thread. If Gmail ever filed the draft
-  in another thread, Check Gmail would not find it.
+  in another thread, Check Gmail would record the reply as failed, and saving it again
+  would make a second draft (FP-083).
 - If the email is deleted, by the person or by the 90-day cleanup, while its reply is
   saving, the draft may still be created in Gmail but nothing is recorded, and the
-  request answers 404.
+  request answers 404. The 90-day cleanup also deletes a reply that is uncertain, so
+  it can no longer be checked; importing the email again and saving a new reply could
+  make a second draft (FP-084).
 - With more drafts than the search covers, a lost answer cannot be resolved in
   FlowPilot; the person checks Gmail and deletes the reply here.
 - `FLOWPILOT_GMAIL_DRAFTS=1` without `FLOWPILOT_GMAIL=1` stops start-up with an error
