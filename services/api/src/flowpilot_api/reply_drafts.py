@@ -13,6 +13,7 @@ the person checks Gmail for that marker.
 
 import secrets
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -29,7 +30,6 @@ from flowpilot_api.gmail_draft_client import (
 )
 from flowpilot_api.gmail_drafts import GmailDraftConnectionService
 from flowpilot_api.google_client import (
-    TOTAL_SECONDS,
     GoogleNotFound,
     GoogleRejected,
     GoogleUnavailable,
@@ -139,8 +139,11 @@ class ReplyDraftService:
         self.lease_seconds = lease_seconds
         self.quiet_seconds = quiet_seconds
         self.create_by_seconds = create_by_seconds
-        # A create starts by create_by_seconds and takes at most TOTAL_SECONDS more.
-        assert create_by_seconds + TOTAL_SECONDS < lease_seconds
+        # A create starts by create_by_seconds. Its request is bounded by the HTTP
+        # client's per-step timeouts plus the TOTAL_SECONDS read deadline, so it can
+        # outlast the lease (the reply then shows "uncertain" until the outcome is
+        # recorded), but it ends well inside the default quiet period.
+        assert create_by_seconds < lease_seconds
 
     @property
     def enabled(self) -> bool:
@@ -477,7 +480,13 @@ class ReplyDraftService:
         if isinstance(started, dict):
             return started
         user_id, reply, claim, retried = started
-        outcome, created = self._attempt(claim, reply, retried, clock)
+        try:
+            outcome, created = self._attempt(claim, reply, retried, clock)
+        except Exception:
+            # Unknown whether Gmail was reached: record it as uncertain, never failed.
+            with suppress(Exception):
+                self._finish(principal, workspace_id, source_id, request_id, "error", None)
+            raise
         return self._finish(principal, workspace_id, source_id, request_id, outcome, created)
 
     def _attempt(
@@ -526,7 +535,8 @@ class ReplyDraftService:
         outcome: str,
         created: CreatedDraft | None,
     ) -> dict[str, Any]:
-        state = "saved" if created else "uncertain" if outcome == "no_answer" else "failed"
+        unknown = outcome in ("no_answer", "error")
+        state = "saved" if created else "uncertain" if unknown else "failed"
         event = {"saved": "saved", "uncertain": "save_uncertain", "failed": "save_failed"}[state]
 
         def run():
@@ -708,7 +718,7 @@ def export_replies(
             {"workspace": workspace_id, "user": user_id, "limit": limit},
         ).mappings()
     ]
-    return {"replies": replies, "approvals": approvals, "events": events}
+    return {"replies": replies, "approvals": approvals, "reply_events": events}
 
 
 def purge_reply_events(engine: Engine, *, batch: int = 1000) -> int:

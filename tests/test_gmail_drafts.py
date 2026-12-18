@@ -422,7 +422,8 @@ def test_export_and_operator_deletion(env, ready, monkeypatch, capsys):
     assert exported["connections"][0]["scopes"] == GMAIL_COMPOSE
     (reply,) = exported["replies"]
     assert reply["to_address"] == "ana@example.com" and "marker" not in reply
-    assert len(exported["approvals"]) == 1 and exported["events"]
+    assert len(exported["approvals"]) == 1 and exported["reply_events"]
+    assert [e["operation"] for e in exported["events"]] == ["connected"]
     assert "synthetic" not in str(exported)  # No token.
     monkeypatch.setattr(
         delete_gmail_draft_data, "create_database_engine", lambda: gc._Undisposed(env.engine)
@@ -536,7 +537,7 @@ def test_a_create_never_starts_late_in_an_attempt(env, ready):
     )
     assert done["state"] == "failed" and env.drafts.creates == 0
     with pytest.raises(AssertionError):
-        service(env, create_by_seconds=50)  # Could still run when the lease ends.
+        service(env, create_by_seconds=60)  # Could start after the lease ended.
 
 
 def test_the_reply_body_limit_holds_through_the_route(env, ready):
@@ -562,7 +563,7 @@ def test_leaving_the_workspace_deletes_the_members_replies(env, ready):
     exported = ready.client.get(
         f"/api/v2/workspaces/{env.workspace}/export", headers=ready.headers
     ).json()["gmail_drafts"]
-    assert len(exported["events"]) == 5
+    assert len(exported["reply_events"]) == 5
     link(env, ready.source)  # A shared task keeps the email's source.
     left = ready.client.post(
         f"/api/v2/workspaces/{env.workspace}/leave",
@@ -593,3 +594,25 @@ def test_downgrade_refuses_while_reply_records_exist(env, ready, pg):
         assert c.execute(text("SELECT to_regclass('reply_drafts')")).scalar() is None
         command.upgrade(config, "head")
         assert c.execute(text("SELECT to_regclass('reply_drafts')")).scalar() is not None
+
+
+def test_an_unexpected_failure_while_saving_is_recorded_as_uncertain(env, ready):
+    view = approved(ready)
+
+    def broken():
+        raise RuntimeError("bug")
+
+    env.drafts.on_create = broken
+    with pytest.raises(RuntimeError):
+        service(env).save(
+            member(env),
+            env.workspace,
+            ready.source,
+            view["version"],
+            view["payload_sha256"],
+            uuid4(),
+        )
+    assert rows(env, "SELECT state, last_outcome FROM reply_drafts")[0] == {
+        "state": "uncertain",
+        "last_outcome": "error",
+    }

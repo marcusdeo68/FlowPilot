@@ -346,8 +346,8 @@ imported email with write access (anyone else gets 404):
 
 The reply has `state`, `version`, `account_email`, `to`, `reply_to_differs`, `subject`,
 `body`, `body_origin`, `payload_sha256`, `approval_expires_at`, `saved_at`, `threaded`
-and `retry_after`. The download has a `gmail_drafts` object with `connections`, `events`,
-`replies` and `approvals`.
+and `retry_after`. The download has a `gmail_drafts` object with `connections`, `events` (the
+connection's), `replies`, `approvals` and `reply_events`.
 
 ### Scheduled cleanup (increment 0120)
 

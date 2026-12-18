@@ -30,8 +30,9 @@ POST …/reply/save {version, payload_sha256, request_id}
      connection is still the same account; state → saving
   2. no transaction: refresh the token; after an earlier attempt, look for the
      draft first; otherwise users.drafts.create
-     (a create never starts more than 30 seconds into the attempt, so it is over
-     before the 60-second lease ends and well before anyone may check Gmail)
+     (a create never starts more than 30 seconds into the attempt; its request is
+     bounded by the HTTP client's timeouts, so it ends well inside the two minutes
+     before anyone may check Gmail, though it can outlast the 60-second lease)
   3. transaction: record saved, failed or uncertain, only if this request still owns it
 ```
 
@@ -61,7 +62,7 @@ POST …/reply/save {version, payload_sha256, request_id}
 | Any 4xx, even one too large to read | failed, approve again to retry |
 | Refreshing the access token failed, or access ended, before any create | failed |
 | The earlier-draft search could not finish, or the attempt was too slow to start a create | failed, nothing created |
-| 5xx, a timeout, or an unreadable 2xx | uncertain |
+| 5xx, a timeout, an unreadable 2xx, or an unexpected error | uncertain |
 | Still "saving" after 60 seconds | uncertain |
 
 The search for a marker is bounded (5 pages of 100 drafts, 20 drafts in the thread).
@@ -84,7 +85,8 @@ as saved. Nothing was created twice.
   when the workspace is deleted, or by `delete_gmail_draft_data`.
 - Leaving a workspace deletes the person's replies there, even when the email's source
   stays because a shared task uses it.
-- The download has a `gmail_drafts` object. `delete_gmail_draft_data` removes all of
+- The download has a `gmail_drafts` object: the connection and its `events`, and the
+  `replies`, `approvals` and `reply_events`. `delete_gmail_draft_data` removes all of
   it for one person.
 
 ## Validation
@@ -101,10 +103,17 @@ deletion).
   the draft's `Message-ID`, which the check for lost answers relies on.
 - A lost request that Google finishes more than two minutes later could still make a
   second draft. The person would see both in Gmail.
-- If the email is deleted while its reply is saving, the draft may still be created in
-  Gmail but nothing is recorded, and the request answers 404.
+- Deleting an uncertain reply without Check Gmail, then writing it again, can leave two
+  drafts in Gmail if the first one was saved. The page must offer Check Gmail first.
+- The search looks only at drafts in the email's thread. If Gmail ever filed the draft
+  in another thread, Check Gmail would not find it.
+- If the email is deleted, by the person or by the 90-day cleanup, while its reply is
+  saving, the draft may still be created in Gmail but nothing is recorded, and the
+  request answers 404.
 - With more drafts than the search covers, a lost answer cannot be resolved in
   FlowPilot; the person checks Gmail and deletes the reply here.
+- `FLOWPILOT_GMAIL_DRAFTS=1` without `FLOWPILOT_GMAIL=1` stops start-up with an error
+  rather than staying off, so a half configuration is noticed.
 - The reply body is limited to 5,000 characters so the request fits the 64 KB cap
   (0069).
 - In Google's testing mode, both Gmail connections expire after 7 days.

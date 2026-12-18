@@ -78,7 +78,7 @@ def reply_target(headers: list[dict]) -> ReplyTarget:
         differs = reply_to is not None and (sender is None or _address(sender) != to)
     except NoReplyAddress:
         differs = True
-    subject = " ".join(_CONTROL.sub(" ", _header(headers, "Subject") or "").split())
+    subject = " ".join(_CONTROL.sub(" ", _header(headers, "Subject", 128 * 1024) or "").split())
     if not subject.lower().startswith("re:"):
         subject = "Re: " + subject if subject else "Re:"
     subject = subject[:MAX_SUBJECT].rstrip()

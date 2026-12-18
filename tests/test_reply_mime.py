@@ -122,3 +122,8 @@ def test_the_hash_changes_with_every_part_and_the_version():
         )
         == 5
     )
+
+
+def test_a_very_long_subject_is_cut_not_refused():
+    target = reply_target(headers(From="ana@example.com", Subject="x" * 10_000))
+    assert target.subject.startswith("Re: x") and len(target.subject) <= 250
