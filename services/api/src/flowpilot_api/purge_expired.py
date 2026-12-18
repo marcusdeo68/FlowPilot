@@ -25,8 +25,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from flowpilot_api.calendar_connections import CALENDAR
 from flowpilot_api.calendar_import import purge_calendar_imports
 from flowpilot_api.gmail_connections import GMAIL
+from flowpilot_api.gmail_drafts import GMAIL_DRAFTS
 from flowpilot_api.gmail_import import purge_gmail_imports_all
 from flowpilot_api.provider_connections import purge_connection_records
+from flowpilot_api.reply_drafts import purge_reply_events
 from flowpilot_api.retention import purge_ai_usage_all, purge_all, purge_write_limits_all
 from flowpilot_api.slack_connections import SLACK, SlackConnectionService
 from flowpilot_api.slack_import import (
@@ -53,6 +55,8 @@ class CleanupReport:
     slack_imports: dict[str, int]
     checked: tuple[int, int] | None  # Slack connections ended, and not checked.
     leftovers: int
+    drafts: tuple[int, int] = (0, 0)
+    reply_events: int = 0
 
     @property
     def finished(self) -> bool:
@@ -86,6 +90,8 @@ def run_cleanup(
         if slack_service.enabled
         else (0, count_active(engine)),
         leftovers=forget_leftovers(engine),
+        drafts=purge_connection_records(engine, GMAIL_DRAFTS.name),
+        reply_events=purge_reply_events(engine),
     )
 
 
@@ -147,6 +153,11 @@ def main(argv: list[str] | None = None) -> int:
             f"Deleted {slack[0]} pending Slack connection(s), {slack[1]} Slack connection"
             f" event(s), {slack_imports['sources']} imported Slack source(s) and"
             f" {slack_imports['records']} Slack import record(s)."
+        )
+    if any(report.drafts) or report.reply_events:
+        print(
+            f"Deleted {report.drafts[0]} pending Gmail drafts connection(s), {report.drafts[1]}"
+            f" Gmail drafts connection event(s) and {report.reply_events} reply event(s)."
         )
     if report.leftovers:
         print(f"Deleted {report.leftovers} Slack message(s) whose connection had already ended.")

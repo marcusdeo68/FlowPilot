@@ -35,6 +35,7 @@ from flowpilot_api.checklists import ChecklistFull, ChecklistService, ChecklistS
 from flowpilot_api.feedback import FeedbackService
 from flowpilot_api.feedback_routes import feedback_routes
 from flowpilot_api.gmail_connections import GmailConnectionService
+from flowpilot_api.gmail_drafts import GmailDraftConnectionService
 from flowpilot_api.gmail_import import GmailImportService
 from flowpilot_api.identity import (
     AccessIdentity,
@@ -78,6 +79,8 @@ from flowpilot_api.notes_routes import notes_routes
 from flowpilot_api.proposal_routes import proposal_routes
 from flowpilot_api.proposals import ProposalNotFound, ProposalService, ReviewConflict
 from flowpilot_api.provider_routes import provider_routes
+from flowpilot_api.reply_drafts import ReplyDraftService
+from flowpilot_api.reply_routes import reply_routes
 from flowpilot_api.repository import InvalidTransition, VersionConflict
 from flowpilot_api.request_limits import RequestBodyLimit
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
@@ -259,6 +262,7 @@ def create_workspace_app(
     gmail: Callable[[Engine], GmailConnectionService] | None = None,
     calendar: Callable[[Engine], CalendarConnectionService] | None = None,
     slack: Callable[[Engine], SlackConnectionService] | None = None,
+    gmail_drafts: Callable[[Engine], GmailDraftConnectionService] | None = None,
     write_limits: WriteLimits | None = None,
     write_clock: Callable[[], datetime] | None = None,
     cleanup_key: str | None = None,
@@ -324,6 +328,15 @@ def create_workspace_app(
             )
         )
     )(engine)
+    drafts_service = (
+        gmail_drafts
+        or (
+            lambda e: GmailDraftConnectionService.from_environment(
+                e, None if browser_config is None else browser_config.origin
+            )
+        )
+    )(engine)
+    replies = ReplyDraftService(engine, gmail_service, drafts_service)
     # Invalid limit settings fail here, at startup.
     limiter = WriteLimiter(engine, write_limits or WriteLimits.from_environment(), write_clock)
     cleanup_key = cleanup_key or cleanup_key_from_environment()
@@ -1119,6 +1132,7 @@ def create_workspace_app(
             (gmail_service, GmailImportService(gmail_service, service).import_labelled),
             (calendar_service, CalendarImportService(calendar_service, service).import_window),
             (slack_service, SlackImportService(slack_service, service).import_marked),
+            (drafts_service, None),
         ):
             app.include_router(
                 provider_routes(
@@ -1130,6 +1144,7 @@ def create_workspace_app(
                     lambda user: limiter.admit(user.principal),
                 )
             )
+        app.include_router(reply_routes(replies, read_identity, write_identity))
     if proxy is not None:
         app.add_middleware(AuthenticatedIngress, config=proxy)
     if railway_edge and browser_config is not None:

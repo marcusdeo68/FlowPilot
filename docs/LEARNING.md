@@ -831,3 +831,11 @@ Read [0120](implementation/0120-scheduled-cleanup.md). In `maintenance_routes.py
 the advisory lock with `True` and predict which test in `tests/test_maintenance.py` fails.
 Then return 200 for a partial result and say who would notice, and when. Finally, list what
 someone could do with a leaked cleanup key, and compare that with a leaked database address.
+
+## Approving an exact action, and doing it once
+
+Read [0121a](implementation/0121a-gmail-reply-drafts.md). Remove `version` from
+`payload_hash` and describe an edit that an old approval would then still cover. Next, in
+`save`, skip the check for an earlier draft and predict which test in
+`tests/test_gmail_drafts.py` fails. Finally, explain why Gmail answering 500 makes the
+reply "uncertain" while answering 400 makes it "failed".

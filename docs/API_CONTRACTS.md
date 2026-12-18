@@ -327,6 +327,28 @@ rules and errors as Gmail's, except:
 
 The download has a `slack` object with `connections`, `events` and `imported_messages`.
 
+### Reply drafts (increment 0121a)
+
+Off unless Gmail and Gmail drafts are both on. `GET /api/v2/connections/gmaildraft` and
+its start, callback, complete and disconnect routes work like Gmail's; it has no import.
+Under `/api/v2/workspaces/{workspace_id}/sources/{source_id}/reply`, for the owner of an
+imported email with write access (anyone else gets 404):
+
+| Request | Body | Answer |
+| --- | --- | --- |
+| `GET` | | The reply |
+| `POST` | | 201 with the reply; 409 if one exists, a connection is missing, the accounts differ or the email is gone; 422 without one reply address; 503 |
+| `PUT` | `{version, body}` (at most 5,000 characters) | The reply; 409 if stale or being saved |
+| `POST /approve` | `{version, payload_sha256}` | The reply, `approval_expires_at` set |
+| `POST /save` | `{version, payload_sha256, request_id}` | `state` saved, failed or uncertain; 409 with `Retry-After` while running |
+| `POST /verify` | | saved or failed; 409 with `Retry-After` if too early, or when there are too many drafts to check; 503 keeps it uncertain |
+| `DELETE` | | 204; 409 with `Retry-After` while saving, or while uncertain during the two-minute wait |
+
+The reply has `state`, `version`, `account_email`, `to`, `reply_to_differs`, `subject`,
+`body`, `body_origin`, `payload_sha256`, `approval_expires_at`, `saved_at`, `threaded`
+and `retry_after`. The download has a `gmail_drafts` object with `connections`, `events` (the
+connection's), `replies`, `approvals` and `reply_events`.
+
 ### Scheduled cleanup (increment 0120)
 
 `POST /api/v2/maintenance/cleanup` exists only when `FLOWPILOT_CLEANUP_KEY` is set. It

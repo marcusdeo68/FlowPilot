@@ -282,10 +282,12 @@ def test_source_foreign_keys_are_all_handled(pg):
 
     # A new reference to these tables must be handled by delete_source. The Gmail
     # and Slack ledgers handle themselves: ON DELETE SET NULL leaves a tombstone (0113).
+    # A reply draft goes with its email (ON DELETE CASCADE); a draft in Gmail stays (0121a).
     assert referencing("source_items") == {
         "audit_events",
         "evidence_links",
         "gmail_imported_messages",
+        "reply_drafts",
         "slack_imported_messages",
         "task_proposals",
     }
@@ -639,4 +641,4 @@ def test_source_deletion_migration_roundtrip(pg):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
             SCHEMA_REVISION
         )
-    assert SCHEMA_REVISION == "0031_slack_imports"
+    assert SCHEMA_REVISION == "0032_reply_drafts"

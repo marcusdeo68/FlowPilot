@@ -457,6 +457,33 @@ class ConnectionService(ABC, Generic[C]):
             Sealed(row["key_id"], row["token_nonce"], row["token_ciphertext"]),
         )
 
+    def current(self, c: Connection, user_id: UUID) -> Claim:
+        """The active connection, without the import cooldown (0121a).
+
+        Raises ``NotConnected`` or ``ConnectionExpired``.
+        """
+        row = (
+            c.execute(
+                text("""SELECT id, version, status, account_email, account_name, key_id,
+                    token_nonce, token_ciphertext
+                FROM provider_connections WHERE user_id=:user AND provider=:provider"""),
+                {"user": user_id, "provider": self.spec.name},
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise NotConnected
+        if row["status"] != "active":
+            raise ConnectionExpired
+        return Claim(
+            row["id"],
+            user_id,
+            row["version"],
+            Account(row["account_email"], row["account_name"]),
+            Sealed(row["key_id"], row["token_nonce"], row["token_ciphertext"]),
+        )
+
     def unseal(self, claim: Claim) -> str:
         return self.unseal_stored(claim.id, claim.user_id, claim.sealed)
 

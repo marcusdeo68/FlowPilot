@@ -156,6 +156,9 @@ and Slack imports messages the person marked with an emoji
 - Editing after approval invalidates it; execution re-checks authorization and uses an idempotency key.
 - Record provider responses and verify whether the action happened before offering retries.
 
+- [x] Save a reply the person approved as a Gmail draft, bound to its version and content,
+  through a separate grant, never sending ([0121a](implementation/0121a-gmail-reply-drafts.md)).
+
 Gmail `gmail.send` is sensitive, while `gmail.compose` is a restricted scope; the appropriate scope depends on whether FlowPilot only saves drafts or sends email. App verification and any assessment obligations must be addressed before launch ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)).
 
 ## Stage 6 — Expand sources based on pilot value

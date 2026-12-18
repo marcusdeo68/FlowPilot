@@ -21,9 +21,11 @@ from flowpilot_api.calendar_import import export_imported as export_calendar_imp
 from flowpilot_api.erasure import preview_member
 from flowpilot_api.feedback import STORED_PER_USER
 from flowpilot_api.gmail_connections import GMAIL
+from flowpilot_api.gmail_drafts import GMAIL_DRAFTS
 from flowpilot_api.gmail_import import export_imported
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.provider_connections import export_rows as export_connections
+from flowpilot_api.reply_drafts import export_replies
 from flowpilot_api.slack_connections import SLACK
 from flowpilot_api.slack_import import export_imported as export_slack_imported
 from flowpilot_api.work_service import (
@@ -245,6 +247,9 @@ class MyDataService:
         )
         slack = export_connections(connection, member.user_id, SLACK.name, ROW_LIMIT)
         slack["imported_messages"] = export_slack_imported(connection, member.user_id, ROW_LIMIT)
+        # Reply drafts: this workspace's replies, and the account's drafts connection.
+        drafts = export_connections(connection, member.user_id, GMAIL_DRAFTS.name, ROW_LIMIT)
+        drafts |= export_replies(connection, workspace_id, member.user_id, ROW_LIMIT)
         return {
             "format_version": 1,
             "exported_at": datetime.now(UTC).isoformat(),
@@ -264,6 +269,7 @@ class MyDataService:
             "gmail": gmail,
             "calendar": calendar,
             "slack": slack,
+            "gmail_drafts": drafts,
         }
 
 

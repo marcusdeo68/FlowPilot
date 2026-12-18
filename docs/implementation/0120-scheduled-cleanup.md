@@ -54,8 +54,8 @@ stand-in for `curl` (on Linux). The existing tests of the command are unchanged.
 
 ## Limitations
 
-- It has not run against the live site.
-- Until both GitHub secrets exist, the job fails every Monday.
+- The secrets were set after this increment merged, and a manual run against the live
+  site finished. If a secret is removed, the job fails every Monday.
 - The two-minute limit covers only the Slack checks, and each container keeps its own
   60-second gap, so two containers during a deploy could each run once.
 - GitHub can start scheduled jobs late or skip one. A weekly job leaves room for one miss.
