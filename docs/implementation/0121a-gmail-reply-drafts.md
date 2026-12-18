@@ -65,7 +65,8 @@ POST …/reply/save {version, payload_sha256, request_id}
 | 5xx, a timeout, an unreadable 2xx, or an unexpected error | uncertain |
 | Still "saving" after 60 seconds | uncertain |
 
-The search for a marker is bounded (5 pages of 100 drafts, 20 drafts in the thread).
+The search for a marker is bounded (5 pages of 100 drafts, and 30 checks since
+[0122](0122-reply-draft-safety.md)).
 When it stops early without a match, FlowPilot never reports "absent": Check Gmail
 answers 409 and asks the person to look in Gmail, and a new save refuses to create.
 
@@ -105,14 +106,12 @@ deletion).
   second draft. The person would see both in Gmail.
 - Deleting an uncertain reply without Check Gmail, then writing it again, can leave two
   drafts in Gmail if the first one was saved. The page must offer Check Gmail first.
-- The search looks only at drafts in the email's thread. If Gmail ever filed the draft
-  in another thread, Check Gmail would record the reply as failed, and saving it again
-  would make a second draft (FP-083).
+- The search looked only at drafts in the email's thread (FP-083, fixed in
+  [0122](0122-reply-draft-safety.md)).
 - If the email is deleted, by the person or by the 90-day cleanup, while its reply is
   saving, the draft may still be created in Gmail but nothing is recorded, and the
-  request answers 404. The 90-day cleanup also deletes a reply that is uncertain, so
-  it can no longer be checked; importing the email again and saving a new reply could
-  make a second draft (FP-084).
+  request answers 404. The 90-day cleanup used to delete a reply that was uncertain
+  (FP-084, fixed in [0122](0122-reply-draft-safety.md)).
 - With more drafts than the search covers, a lost answer cannot be resolved in
   FlowPilot; the person checks Gmail and deletes the reply here.
 - `FLOWPILOT_GMAIL_DRAFTS=1` without `FLOWPILOT_GMAIL=1` stops start-up with an error

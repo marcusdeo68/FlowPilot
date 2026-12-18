@@ -57,7 +57,7 @@ LEASE_SECONDS = 60  # A save still "saving" after this is treated as uncertain.
 QUIET_SECONDS = 120  # How long Google may still finish a lost request.
 VERIFY_PAGES = 5
 CREATE_BY_SECONDS = 30  # No create starts later than this into an attempt.
-VERIFY_GETS = 20
+VERIFY_GETS = 30
 EDITABLE = ("editing", "approved", "failed")
 
 
@@ -473,7 +473,12 @@ class ReplyDraftService:
                     {"key": request_id, "id": r["id"]},
                 )
                 self._event(c, workspace_id, user_id, r["id"], "save_started")
-                return user_id, reply, claim, r["attempts"] > 0
+                # Every attempt that might have created a draft ends "uncertain", and an
+                # uncertain reply cannot be saved again until Check Gmail resolves it.
+                # So only a reply once checked and found absent can have a draft in
+                # Gmail now (if that check missed it): search before creating again.
+                # Kept on the row: events are deleted after a year (0122).
+                return user_id, reply, claim, r["checked_absent"]
 
         clock = time.monotonic()  # Starts after the database's attempt_started_at.
         started = self._storage(begin)
@@ -621,6 +626,11 @@ class ReplyDraftService:
                     "found" if found else "absent",
                     found,
                 )
+                if found is None:
+                    c.execute(
+                        text("UPDATE reply_drafts SET checked_absent=true WHERE id=:id"),
+                        {"id": r["id"]},
+                    )
                 self._event(
                     c,
                     workspace_id,
@@ -636,30 +646,38 @@ class ReplyDraftService:
     def _find(
         self, client: GmailDraftClient, token: str, reply: _Reply
     ) -> tuple[CreatedDraft | None, bool]:
-        """The draft carrying this reply's marker, among drafts in its thread.
+        """The draft carrying this reply's marker, and whether every draft was checked.
 
-        Also returns whether every draft was looked at; the search is bounded.
+        Drafts in the email's thread are checked first, then the rest: Gmail may file
+        a draft in another thread (FP-083). The search is bounded, and only a search
+        that checked every draft may report the draft absent. That needs Gmail's whole
+        list in one page: across pages, a draft added or deleted meanwhile can shift a
+        page boundary and hide another draft.
         """
-        marker = f"<{reply.row['marker']}@flowpilot.invalid>"
-        page_token, gets = None, 0
+        listed: list[CreatedDraft] = []
+        page_token, pages = None, 0
         for _ in range(VERIFY_PAGES):
             page = client.list_drafts(token, page_token)
-            for draft in page.drafts:
-                if draft.thread_id != reply.row["thread_id"]:
-                    continue
-                if gets >= VERIFY_GETS:
-                    return None, False
-                gets += 1
-                try:
-                    header = client.draft_message_id(token, draft.draft_id)
-                except GoogleNotFound:
-                    continue  # Deleted meanwhile.
-                if header is not None and header.strip() == marker:
-                    return draft, True
+            pages += 1
+            listed.extend(page.drafts)
             page_token = page.next_page_token
             if page_token is None:
-                return None, True
-        return None, False
+                break
+        complete = pages == 1 and page_token is None and len(listed) <= VERIFY_GETS
+        thread = reply.row["thread_id"]
+        ordered = sorted(listed, key=lambda draft: draft.thread_id != thread)
+        marker = f"<{reply.row['marker']}@flowpilot.invalid>"
+        for draft in ordered[:VERIFY_GETS]:
+            try:
+                header = client.draft_message_id(token, draft.draft_id)
+            except GoogleNotFound:
+                # Listed but not readable (deleted meanwhile, or trashed): it was not
+                # checked, so the search cannot report the draft absent.
+                complete = False
+                continue
+            if header is not None and header.strip() == marker:
+                return draft, True
+        return None, complete
 
     def delete(self, principal: Principal, workspace_id: UUID, source_id: UUID) -> None:
         """Forget FlowPilot's copy. A draft saved in Gmail stays there."""
@@ -692,7 +710,7 @@ def export_replies(
         dict(row)
         for row in c.execute(
             text("""SELECT id, source_id, account_email, to_address, reply_to_differs, subject,
-            body, body_origin, version, state, attempts, last_outcome, provider_draft_id,
+            body, body_origin, version, state, attempts, last_outcome, checked_absent, provider_draft_id,
             threaded, saved_at, created_at, updated_at FROM reply_drafts
             WHERE workspace_id=:workspace AND owner_id=:user ORDER BY created_at, id
             LIMIT :limit"""),

@@ -237,6 +237,8 @@ _OLD_SOURCES = """SELECT s.workspace_id, s.owner_id, s.id
     AND m.active AND m.role IN ('owner', 'member')
     AND NOT EXISTS (SELECT 1 FROM evidence_links e
         WHERE e.workspace_id=s.workspace_id AND e.source_id=s.id)
+    AND NOT EXISTS (SELECT 1 FROM reply_drafts r WHERE r.workspace_id=s.workspace_id
+        AND r.source_id=s.id AND r.state IN ('saving', 'uncertain'))
     AND s.id <> ALL(CAST(:passed AS uuid[]))
     ORDER BY g.imported_at LIMIT :batch"""
 
@@ -254,7 +256,8 @@ def _delete_old_source(engine: Engine, workspace_id: UUID, owner_id: UUID, sourc
         if member is None:
             return False
         try:
-            delete_source_rows(c, workspace_id, owner_id, source_id)
+            # A reply that may be in Gmail keeps its email until resolved (FP-084).
+            delete_source_rows(c, workspace_id, owner_id, source_id, keep_unresolved_reply=True)
         except (SourceInUse, SourceNotFound):
             return False
     return True

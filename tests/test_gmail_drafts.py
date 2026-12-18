@@ -22,6 +22,7 @@ from flowpilot_api.gmail_draft_client import (
     FakeGmailDraftClient,
 )
 from flowpilot_api.gmail_drafts import GmailDraftConnectionService, GmailDraftSettings
+from flowpilot_api.gmail_import import _delete_old_source, purge_imported_sources
 from flowpilot_api.google_client import (
     GOOGLE_ISSUER,
     FakeGoogleClient,
@@ -309,21 +310,41 @@ def test_a_retry_finds_an_earlier_draft_instead_of_making_another(env, ready):
     env.drafts.lose_answer = True
     assert save(ready, view).json()["state"] == "uncertain"
     env.drafts.lose_answer = False
-    with env.engine.begin() as c:  # As if a check had wrongly found nothing.
-        c.execute(text("UPDATE reply_drafts SET state='failed'"))
+    wrongly_absent(env)
     view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
     assert save(ready, view).json()["state"] == "saved"
     assert env.drafts.creates == 1 and len(env.drafts.drafts) == 1
 
 
-def test_a_refusal_fails_and_an_unreachable_check_keeps_it_uncertain(env, ready):
+def wrongly_absent(env):
+    """As if Check Gmail had searched everything and wrongly found nothing."""
+    with env.engine.begin() as c:
+        c.execute(
+            text("""UPDATE reply_drafts SET state='failed', last_outcome='absent',
+            checked_absent=true""")
+        )
+
+
+def test_a_refusal_fails_and_an_unreachable_check_fails_the_save(env, ready):
     view = approved(ready)
     env.drafts.create_error = DraftRefused("status_400")
     assert save(ready, view).json()["state"] == "failed"
+    wrongly_absent(env)  # A search runs before the next save.
     env.drafts.create_error = DraftUncertain("timeout")
     view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
     env.drafts.list_error = GoogleUnavailable("down")
     assert save(ready, view).json()["state"] == "failed"  # The check before saving failed.
+    assert env.drafts.creates == 1
+
+
+def test_a_failure_that_never_reached_gmail_saves_again_in_a_full_mailbox(env, ready):
+    view = approved(ready)
+    other_drafts(env, 40, "t9")  # Too many drafts for a complete search.
+    env.drafts.refresh_error = GoogleUnavailable("down")
+    assert save(ready, view).json()["state"] == "failed"
+    env.drafts.refresh_error = None
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    assert save(ready, view).json()["state"] == "saved"
     assert env.drafts.creates == 1
 
 
@@ -499,7 +520,7 @@ def other_drafts(env, count, thread="t1"):
     ]
 
 
-@pytest.mark.parametrize(("count", "thread"), [(21, "t1"), (500, "t9")])
+@pytest.mark.parametrize(("count", "thread"), [(30, "t1"), (500, "t9")])
 def test_a_partial_search_never_reports_the_draft_absent(env, ready, count, thread):
     view = approved(ready)
     env.drafts.lose_answer = True
@@ -509,8 +530,7 @@ def test_a_partial_search_never_reports_the_draft_absent(env, ready, count, thre
     with pytest.raises(ReplyConflict, match="search_incomplete"):
         quiet.verify(member(env), env.workspace, ready.source)
     assert quiet.get(member(env), env.workspace, ready.source)["state"] == "uncertain"
-    with env.engine.begin() as c:  # A failed check, then a new approval and save.
-        c.execute(text("UPDATE reply_drafts SET state='failed'"))
+    wrongly_absent(env)
     view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
     failed = save(ready, view).json()
     assert failed["state"] == "failed" and env.drafts.creates == 1  # check_incomplete
@@ -616,3 +636,161 @@ def test_an_unexpected_failure_while_saving_is_recorded_as_uncertain(env, ready)
         "state": "uncertain",
         "last_outcome": "error",
     }
+
+
+def test_a_draft_gmail_filed_in_another_thread_is_still_found(env, ready):
+    view = approved(ready)
+    env.drafts.threads = {"t1": "t7"}  # Gmail started a new thread.
+    env.drafts.lose_answer = True
+    assert save(ready, view).json()["state"] == "uncertain"
+    other_drafts(env, 10, "t1")  # In-thread drafts are checked first.
+    found = service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert found["state"] == "saved" and found["threaded"] is False
+    assert env.drafts.creates == 1
+
+
+def age(env, days):
+    with env.engine.begin() as c:
+        c.execute(
+            text(
+                "UPDATE gmail_imported_messages SET imported_at=now() - make_interval(days => :d)"
+            ),
+            {"d": days},
+        )
+
+
+def test_the_cleanup_keeps_an_email_while_its_reply_is_unresolved(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    assert save(ready, view).json()["state"] == "uncertain"
+    age(env, 91)
+    assert purge_imported_sources(env.engine) == 0
+    assert len(rows(env, "SELECT * FROM reply_drafts")) == 1
+    found = service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert found["state"] == "saved"
+    assert purge_imported_sources(env.engine) == 1  # Resolved: the usual rule applies.
+    assert rows(env, "SELECT * FROM reply_drafts") == []
+
+
+def test_the_cleanup_waits_for_a_save_that_is_running(env, ready):
+    approved(ready)
+    with env.engine.begin() as c:
+        c.execute(
+            text("""UPDATE reply_drafts SET state='saving', attempts=1,
+            idempotency_key=gen_random_uuid(), attempt_started_at=clock_timestamp()""")
+        )
+    age(env, 91)
+    source = rows(env, "SELECT workspace_id, owner_id, id FROM source_items")[0]
+    assert _delete_old_source(env.engine, *source.values()) is False
+    assert len(rows(env, "SELECT * FROM source_items")) == 1
+
+
+def test_the_cleanup_waits_for_a_save_starting_at_the_same_time(env, ready):
+    """A save's first step holds the source; the cleanup waits, then sees "saving"."""
+    view = approved(ready)
+    age(env, 91)
+    source = rows(env, "SELECT workspace_id, owner_id, id FROM source_items")[0]
+    results = []
+    with env.engine.connect() as save:
+        tx = save.begin()
+        save.execute(
+            text("SELECT 1 FROM source_items WHERE id=:id FOR KEY SHARE"), {"id": source["id"]}
+        )
+        save.execute(
+            text(
+                "UPDATE reply_drafts SET state='saving', attempts=1, "
+                "idempotency_key=gen_random_uuid(), attempt_started_at=now()"
+            )
+        )
+        cleanup = threading.Thread(
+            target=lambda: results.append(_delete_old_source(env.engine, *source.values()))
+        )
+        cleanup.start()
+        cleanup.join(1.5)
+        assert cleanup.is_alive() and results == []  # Waiting on the source lock.
+        tx.commit()
+    cleanup.join(20)
+    assert results == [False]
+    assert len(rows(env, "SELECT * FROM source_items")) == 1
+    assert view["state"] == "approved"  # The reply was approved before the save began.
+
+
+def test_thirty_drafts_are_checked_fully(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    save(ready, view)
+    other_drafts(env, 29, "t1")  # With ours, 30: ours is the last one checked.
+    quiet = service(env, quiet_seconds=0)
+    assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "saved"
+
+
+def test_a_complete_search_of_thirty_drafts_reports_absent(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftUncertain("timeout")  # Nothing was created.
+    save(ready, view)
+    other_drafts(env, 30, "t9")
+    quiet = service(env, quiet_seconds=0)
+    assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "failed"
+
+
+def test_a_list_over_several_pages_is_never_complete(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftUncertain("timeout")  # Nothing was created.
+    save(ready, view)
+    other_drafts(env, 15, "t9")
+    env.drafts.page_size = 10  # 15 drafts over two pages: a boundary could shift.
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    env.drafts.page_size = 100
+    assert (
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)["state"]
+        == "failed"
+    )
+
+
+def test_a_draft_in_another_thread_past_the_check_limit_stays_uncertain(env, ready):
+    view = approved(ready)
+    env.drafts.threads = {"t1": "t7"}
+    env.drafts.lose_answer = True
+    save(ready, view)
+    other_drafts(env, 30, "t1")  # Checked first, and they fill the limit.
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+
+
+def test_a_year_old_absent_check_still_searches_before_saving_again(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    save(ready, view)
+    env.drafts.lose_answer = False
+    env.drafts.hidden = True  # Gmail's list misses the draft for a moment.
+    quiet = service(env, quiet_seconds=0)
+    assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "failed"
+    env.drafts.hidden = False
+    with env.engine.begin() as c:  # What the yearly cleanup does to the check's event.
+        c.execute(text("DELETE FROM reply_draft_events WHERE operation='verified_absent'"))
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    assert save(ready, view).json()["state"] == "saved"
+    assert env.drafts.creates == 1  # Found by the search, not created again.
+
+
+def test_a_listed_draft_that_cannot_be_read_is_not_checked(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    save(ready, view)
+    env.drafts.unreadable = {"r-1"}  # Ours, e.g. in Trash where reading may fail.
+    quiet = service(env, quiet_seconds=0)
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        quiet.verify(member(env), env.workspace, ready.source)
+    (row,) = rows(env, "SELECT state, checked_absent FROM reply_drafts")
+    assert row == {"state": "uncertain", "checked_absent": False}
+
+
+def test_an_incomplete_check_never_marks_the_reply_checked(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftUncertain("timeout")  # Nothing was created.
+    save(ready, view)
+    other_drafts(env, 40, "t9")
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert rows(env, "SELECT checked_absent FROM reply_drafts")[0]["checked_absent"] is False
