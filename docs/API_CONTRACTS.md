@@ -338,11 +338,11 @@ imported email with write access (anyone else gets 404):
 | --- | --- | --- |
 | `GET` | | The reply |
 | `POST` | | 201 with the reply; 409 if one exists, a connection is missing, the accounts differ or the email is gone; 422 without one reply address; 503 |
-| `PUT` | `{version, body}` (at most 10,000 characters) | The reply; 409 if stale or being saved |
+| `PUT` | `{version, body}` (at most 5,000 characters) | The reply; 409 if stale or being saved |
 | `POST /approve` | `{version, payload_sha256}` | The reply, `approval_expires_at` set |
 | `POST /save` | `{version, payload_sha256, request_id}` | `state` saved, failed or uncertain; 409 with `Retry-After` while running |
-| `POST /verify` | | saved or failed; 409 with `Retry-After` if too early; 503 keeps it uncertain |
-| `DELETE` | | 204; 409 while saving or uncertain |
+| `POST /verify` | | saved or failed; 409 with `Retry-After` if too early, or when there are too many drafts to check; 503 keeps it uncertain |
+| `DELETE` | | 204; 409 with `Retry-After` while saving, or while uncertain during the two-minute wait |
 
 The reply has `state`, `version`, `account_email`, `to`, `reply_to_differs`, `subject`,
 `body`, `body_origin`, `payload_sha256`, `approval_expires_at`, `saved_at`, `threaded`

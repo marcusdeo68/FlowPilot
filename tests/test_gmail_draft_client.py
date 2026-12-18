@@ -154,3 +154,12 @@ def test_reply_headers_ask_only_for_the_reply_headers():
     )
     with pytest.raises(GoogleRejected):
         wrong.reply_headers("ya29.synthetic", "m1")
+
+
+@pytest.mark.parametrize(
+    ("status", "error"), [(400, DraftRefused), (403, DraftRefused), (500, DraftUncertain)]
+)
+def test_an_unreadable_answer_is_classified_by_its_status(status, error):
+    client, _ = client_with(lambda request: httpx2.Response(status, content=b"x" * 20_000))
+    with pytest.raises(error):
+        client.create_draft("ya29.synthetic", RAW, "t1")

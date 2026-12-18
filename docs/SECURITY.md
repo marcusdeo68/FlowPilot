@@ -550,8 +550,9 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
 
 - **API and scope.** Gmail API `users.drafts.create`, `users.drafts.list` and
   `users.drafts.get`, with `https://www.googleapis.com/auth/gmail.compose` only, from a
-  separate Google Cloud project. Google classifies the scope as restricted: testing mode
-  only, for listed test users, until a restricted-scope verification.
+  separate Google Cloud project. Google lists the scope as restricted
+  ([scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)), so outside
+  testing mode (listed test users) it needs Google's restricted-scope verification.
 - **What it could do.** The scope also allows sending and changing email. FlowPilot's
   client has no such call. Every draft follows a human approval of its exact recipient,
   subject, body and thread, bound to a version and a hash, and expiring after 15 minutes.
@@ -561,8 +562,8 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
 - **Injection.** The body is set as text with the SMTP policy, so it cannot add headers.
   Subject and threading headers are rebuilt from validated parts.
 - **Data.** Recipient addresses and reply text are third-party personal data. They go
-  with the email's source (90 days unused at most), are in the download, and are deleted
-  by `delete_gmail_draft_data`. Approvals hold a hash, events no content.
+  with the email's source (90 days unused at most) or when the person leaves the
+  workspace, are in the download, and are deleted by `delete_gmail_draft_data`. Approvals hold a hash, events no content.
 - **Revocation.** Disconnecting deletes the token and revokes only the drafting grant.
   Drafts already in Gmail stay.
 

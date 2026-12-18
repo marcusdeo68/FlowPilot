@@ -104,7 +104,11 @@ def purge_member(connection: Connection, workspace_id: UUID, user_id: UUID) -> d
                     WHERE e.workspace_id=s.workspace_id AND e.source_id=s.id
                       AND e.visibility='excerpt_shared') THEN s.excerpt ELSE '(removed)' END
         WHERE s.workspace_id=:ws AND s.owner_id=:user""")
-    # 6. Private notes and their history.
+    # 6. Replies to their emails, with approvals and history (0121a). Drafts
+    #    already saved stay in their Gmail.
+    run("DELETE FROM reply_draft_events WHERE workspace_id=:ws AND user_id=:user")
+    run("DELETE FROM reply_drafts WHERE workspace_id=:ws AND owner_id=:user")
+    # 7. Private notes and their history.
     run("DELETE FROM note_events WHERE workspace_id=:ws AND actor_id=:user")
     notes = run("DELETE FROM notes WHERE workspace_id=:ws AND owner_id=:user")
     connection.execute(
@@ -121,6 +125,8 @@ def purge_member(connection: Connection, workspace_id: UUID, user_id: UUID) -> d
 
 # Delete order respects every foreign key; a catalog test checks completeness.
 _WORKSPACE_TABLES = (
+    "reply_draft_events",
+    "reply_drafts",
     "evidence_links",
     "proposal_events",
     "task_proposals",

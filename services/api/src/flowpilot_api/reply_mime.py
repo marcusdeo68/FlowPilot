@@ -14,7 +14,7 @@ from email.message import EmailMessage
 from email.policy import SMTP
 from email.utils import getaddresses
 
-MAX_BODY = 10_000
+MAX_BODY = 5_000  # Fits the 64 KB request cap in worst-case JSON (0069).
 MAX_SUBJECT = 250
 MAX_REFERENCES = 2_000
 _MESSAGE_ID = re.compile(r"<[\x21-\x3b\x3d\x3f-\x7e]{1,250}>")  # No spaces, < or >.

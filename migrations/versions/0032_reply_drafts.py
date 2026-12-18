@@ -2,7 +2,8 @@
 
 ``reply_drafts`` holds one reply per imported email: its recipient, subject and body,
 and where saving it in Gmail stands. It goes with its source. Approvals and events
-are append-only; events keep no content and outlive the reply for a year.
+cannot be changed, only deleted: approvals with their reply, events by the yearly
+cleanup or a deletion. Events keep no content.
 """
 
 from alembic import op
@@ -67,7 +68,7 @@ def upgrade():
             subject varchar(250) NOT NULL,
             in_reply_to varchar(1000),
             references_header varchar(2000) NOT NULL DEFAULT '',
-            body text NOT NULL DEFAULT '' CHECK (length(body) <= 10000),
+            body text NOT NULL DEFAULT '' CHECK (length(body) <= 5000),
             body_origin varchar(10) NOT NULL DEFAULT 'person'
                 CHECK (body_origin IN ('person', 'ai')),
             version integer NOT NULL DEFAULT 1 CHECK (version >= 1),
@@ -107,9 +108,12 @@ def upgrade():
         )
     """)
     op.execute("CREATE INDEX ix_reply_draft_approvals ON reply_draft_approvals (draft_id)")
+    op.execute("""ALTER TABLE reply_drafts ADD CONSTRAINT reply_drafts_approval
+        FOREIGN KEY (approval_id) REFERENCES reply_draft_approvals (id)""")
     op.execute("""
         CREATE TABLE reply_draft_events (
             id uuid PRIMARY KEY,
+            workspace_id uuid NOT NULL,
             user_id uuid NOT NULL REFERENCES users (id),
             draft_id uuid NOT NULL,
             operation varchar(30) NOT NULL CHECK (operation IN ('prepared', 'edited',
@@ -120,7 +124,8 @@ def upgrade():
         )
     """)
     op.execute(
-        "CREATE INDEX ix_reply_draft_events_user ON reply_draft_events (user_id, occurred_at)"
+        "CREATE INDEX ix_reply_draft_events_user ON reply_draft_events"
+        " (workspace_id, user_id, occurred_at)"
     )
     op.execute("CREATE INDEX ix_reply_draft_events_time ON reply_draft_events (occurred_at)")
     _append_only("reply_draft_approvals")
@@ -148,6 +153,5 @@ def downgrade():
     """)
     op.execute("DELETE FROM gmail_connect_transactions WHERE provider = 'gmaildraft'")
     op.execute("DROP TABLE reply_draft_events")
-    op.execute("DROP TABLE reply_draft_approvals")
-    op.execute("DROP TABLE reply_drafts")
+    op.execute("DROP TABLE reply_draft_approvals, reply_drafts")
     _checks(drafts=False)

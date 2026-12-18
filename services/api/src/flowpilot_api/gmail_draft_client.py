@@ -8,6 +8,7 @@ answered that nothing was created; ``DraftUncertain`` means it may have been.
 
 import json
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -19,6 +20,7 @@ from flowpilot_api.google_client import (
     MAX_HEADERS_RESPONSE,
     MAX_LIST_RESPONSE,
     MAX_PROFILE_RESPONSE,
+    TOTAL_SECONDS,
     GoogleRejected,
     GoogleUnavailable,
     HttpGoogleOAuth,
@@ -109,17 +111,15 @@ class HttpGmailDraftClient(HttpGoogleOAuth):
     def create_draft(self, access_token: str, raw: str, thread_id: str) -> CreatedDraft:
         if len(raw) > MAX_RAW or not _THREAD_ID.fullmatch(thread_id):
             raise DraftRefused("invalid_request")
-        try:
-            status, body = self._send(
-                "POST",
-                GMAIL_API + "/drafts",
-                MAX_CREATE_RESPONSE,
-                params=[("fields", "id,message(id,threadId)")],
-                content=json.dumps({"message": {"raw": raw, "threadId": thread_id}}),
-                headers={**self._bearer(access_token), "Content-Type": "application/json"},
-            )
-        except GoogleUnavailable:
-            raise DraftUncertain("no_answer") from None
+        status, body = self._create(
+            params=[("fields", "id,message(id,threadId)")],
+            content=json.dumps({"message": {"raw": raw, "threadId": thread_id}}),
+            headers={**self._bearer(access_token), "Content-Type": "application/json"},
+        )
+        if body is None:  # The answer was too large or too slow to read.
+            if 400 <= status < 500:
+                raise DraftRefused(f"status_{status}")
+            raise DraftUncertain("unreadable")
         # A 2xx we cannot read still means Google may have created it.
         if 200 <= status < 300:
             try:
@@ -129,6 +129,27 @@ class HttpGmailDraftClient(HttpGoogleOAuth):
         if status >= 500:
             raise DraftUncertain(f"status_{status}")
         raise DraftRefused(f"status_{status}")  # Every 4xx, including 403 and 429.
+
+    def _create(self, **kwargs) -> tuple[int, bytes | None]:
+        """POST a draft. The status is kept even when the body cannot be read.
+
+        Raises ``DraftUncertain`` when no status arrived at all.
+        """
+        httpx = self._httpx
+        deadline = time.monotonic() + TOTAL_SECONDS
+        try:
+            with self._http.stream("POST", GMAIL_API + "/drafts", **kwargs) as response:
+                status, body = response.status_code, bytearray()
+                try:
+                    for chunk in response.iter_bytes():
+                        body.extend(chunk)
+                        if len(body) > MAX_CREATE_RESPONSE or time.monotonic() > deadline:
+                            return status, None
+                except httpx.HTTPError:
+                    return status, None
+                return status, bytes(body)
+        except httpx.HTTPError:
+            raise DraftUncertain("no_answer") from None
 
     def list_drafts(self, access_token: str, page_token: str | None) -> DraftPage:
         params = [
@@ -192,6 +213,8 @@ class FakeGmailDraftClient:
         self.on_create: Callable[[], None] | None = None
         self.creates = 0
         self.threads: dict[str, str] = {}  # Thread to answer with, when it differs.
+        self.page_size = 100
+        self.extra: list[tuple[CreatedDraft, str]] = []  # Other drafts, listed first.
 
     def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> TokenGrant:
         return TokenGrant(
@@ -231,7 +254,10 @@ class FakeGmailDraftClient:
     def list_drafts(self, access_token: str, page_token: str | None) -> DraftPage:
         if self.list_error is not None:
             raise self.list_error
-        return DraftPage(tuple(d for d, _ in self.drafts), None)
+        listed = [d for d, _ in self.extra + self.drafts]
+        first = int(page_token or 0)
+        end = first + self.page_size
+        return DraftPage(tuple(listed[first:end]), str(end) if end < len(listed) else None)
 
     def draft_message_id(self, access_token: str, draft_id: str) -> str | None:
-        return next(m for d, m in self.drafts if d.draft_id == draft_id)
+        return next(m for d, m in self.extra + self.drafts if d.draft_id == draft_id)

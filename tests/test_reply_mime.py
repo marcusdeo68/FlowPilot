@@ -99,7 +99,7 @@ def test_the_draft_holds_exactly_the_approved_content():
     assert parsed.get_content().replace("\r\n", "\n").rstrip("\n") == body
 
 
-@pytest.mark.parametrize("body", ["a\x00b", "x" * 10_001, "\ud800"])
+@pytest.mark.parametrize("body", ["a\x00b", "x" * 5_001, "\ud800"])
 def test_unsafe_bodies_are_refused(body):
     with pytest.raises(ValueError):
         clean_body(body)

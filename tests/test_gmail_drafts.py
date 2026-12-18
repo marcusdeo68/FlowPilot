@@ -11,10 +11,12 @@ from uuid import uuid4
 
 import pytest
 import test_gmail_connections as gc
+from alembic import command
 from flowpilot_api import delete_gmail_draft_data, purge_expired
 from flowpilot_api.gmail_connections import GmailConnectionService
 from flowpilot_api.gmail_draft_client import (
     GMAIL_COMPOSE,
+    CreatedDraft,
     DraftRefused,
     DraftUncertain,
     FakeGmailDraftClient,
@@ -24,14 +26,17 @@ from flowpilot_api.google_client import (
     GOOGLE_ISSUER,
     FakeGoogleClient,
     GoogleNotFound,
+    GoogleRejected,
     GoogleUnavailable,
 )
+from flowpilot_api.provider_connections import ProviderUnavailable
 from flowpilot_api.reply_drafts import ReplyConflict, ReplyDraftService
 from flowpilot_api.work_service import Principal
 from flowpilot_api.workspace_api import create_workspace_app
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from test_gmail_text import message, part
+from test_slack_import import link
 
 pytestmark = pytest.mark.postgres
 
@@ -462,3 +467,129 @@ def test_the_cleanup_command_still_finishes(env, ready, monkeypatch, capsys):
     monkeypatch.setattr(purge_expired, "create_database_engine", lambda: gc._Undisposed(env.engine))
     assert purge_expired.main([]) == 0
     assert "Gmail drafts" not in capsys.readouterr().out  # Nothing was old enough.
+
+
+def test_a_token_outage_is_unavailable_and_never_creates(env, ready):
+    view = approved(ready)
+    env.fake.refresh_error = GoogleUnavailable("down")
+    with env.engine.begin() as c:  # Approvals go with the reply.
+        c.execute(text("DELETE FROM reply_drafts"))
+    assert ready.client.post(ready.path, headers=ready.headers).status_code == 503
+    env.fake.refresh_error = None
+    view = approved(ready)
+    for error in (GoogleUnavailable("down"), GoogleRejected("odd")):
+        env.drafts.refresh_error = error
+        failed = save(ready, view)
+        assert failed.status_code == 200 and failed.json()["state"] == "failed"
+        view = approve(ready, failed.json()).json()
+    assert env.drafts.creates == 0
+    env.drafts.refresh_error = None
+    env.drafts.lose_answer = True
+    assert save(ready, view).json()["state"] == "uncertain"
+    env.drafts.refresh_error = GoogleUnavailable("down")
+    with pytest.raises(ProviderUnavailable):
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert ready.client.get(ready.path, headers=ready.headers).json()["state"] == "uncertain"
+
+
+def other_drafts(env, count, thread="t1"):
+    env.drafts.extra = [
+        (CreatedDraft(f"x-{n}", f"xm{n}", thread), f"<other{n}@mail.example>") for n in range(count)
+    ]
+
+
+@pytest.mark.parametrize(("count", "thread"), [(21, "t1"), (500, "t9")])
+def test_a_partial_search_never_reports_the_draft_absent(env, ready, count, thread):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    assert save(ready, view).json()["state"] == "uncertain"
+    other_drafts(env, count, thread)
+    quiet = service(env, quiet_seconds=0)
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        quiet.verify(member(env), env.workspace, ready.source)
+    assert quiet.get(member(env), env.workspace, ready.source)["state"] == "uncertain"
+    with env.engine.begin() as c:  # A failed check, then a new approval and save.
+        c.execute(text("UPDATE reply_drafts SET state='failed'"))
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    failed = save(ready, view).json()
+    assert failed["state"] == "failed" and env.drafts.creates == 1  # check_incomplete
+    assert rows(env, "SELECT last_outcome FROM reply_drafts")[0]["last_outcome"] == (
+        "check_incomplete"
+    )
+
+
+def test_an_uncertain_reply_can_be_given_up_after_the_wait(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    save(ready, view)
+    early = ready.client.delete(ready.path, headers=ready.headers)
+    assert early.status_code == 409 and int(early.headers["retry-after"]) > 0
+    service(env, quiet_seconds=0).delete(member(env), env.workspace, ready.source)
+    assert rows(env, "SELECT * FROM reply_drafts") == [] and len(env.drafts.drafts) == 1
+
+
+def test_a_create_never_starts_late_in_an_attempt(env, ready):
+    view = approved(ready)
+    slow = service(env, create_by_seconds=-1)
+    done = slow.save(
+        member(env), env.workspace, ready.source, view["version"], view["payload_sha256"], uuid4()
+    )
+    assert done["state"] == "failed" and env.drafts.creates == 0
+    with pytest.raises(AssertionError):
+        service(env, create_by_seconds=50)  # Could still run when the lease ends.
+
+
+def test_the_reply_body_limit_holds_through_the_route(env, ready):
+    view = prepare(ready)
+    longest = write(ready, view, "✓" * 5000)
+    assert len(longest["body"]) == 5000
+    too_long = ready.client.put(
+        ready.path, json={"version": longest["version"], "body": "✓" * 5001}, headers=ready.headers
+    )
+    assert too_long.status_code == 422
+
+
+def test_leaving_the_workspace_deletes_the_members_replies(env, ready):
+    view = approved(ready)
+    save(ready, view)
+    with env.engine.begin() as c:  # Another workspace's event stays out of this download.
+        c.execute(
+            text("""INSERT INTO reply_draft_events (id, workspace_id, user_id, draft_id,
+            operation) VALUES (gen_random_uuid(), gen_random_uuid(), :user,
+            gen_random_uuid(), 'prepared')"""),
+            {"user": env.users["member"]},
+        )
+    exported = ready.client.get(
+        f"/api/v2/workspaces/{env.workspace}/export", headers=ready.headers
+    ).json()["gmail_drafts"]
+    assert len(exported["events"]) == 5
+    link(env, ready.source)  # A shared task keeps the email's source.
+    left = ready.client.post(
+        f"/api/v2/workspaces/{env.workspace}/leave",
+        json={"expected_version": 1},
+        headers=ready.headers,
+    )
+    assert left.status_code == 200, left.text
+    assert len(rows(env, "SELECT * FROM source_items")) == 1
+    assert rows(env, "SELECT * FROM reply_drafts") == []
+    assert rows(env, "SELECT * FROM reply_draft_approvals") == []
+    assert len(rows(env, "SELECT * FROM reply_draft_events")) == 1  # The other workspace's.
+    assert len(env.drafts.drafts) == 1
+
+
+def test_downgrade_refuses_while_reply_records_exist(env, ready, pg):
+    _, config = pg
+    approved(ready)
+    with pytest.raises(DBAPIError, match="Cannot downgrade"), env.engine.begin() as c:
+        config.attributes["connection"] = c
+        command.downgrade(config, "0031_slack_imports")
+    ready.client.delete(ready.path, headers=ready.headers)
+    ready.client.post(DRAFTS + "/disconnect", headers=ready.headers)
+    with env.engine.begin() as c:
+        c.execute(text("DELETE FROM reply_draft_events"))
+        c.execute(text("DELETE FROM provider_connection_events WHERE provider='gmaildraft'"))
+        config.attributes["connection"] = c
+        command.downgrade(config, "0031_slack_imports")
+        assert c.execute(text("SELECT to_regclass('reply_drafts')")).scalar() is None
+        command.upgrade(config, "head")
+        assert c.execute(text("SELECT to_regclass('reply_drafts')")).scalar() is not None

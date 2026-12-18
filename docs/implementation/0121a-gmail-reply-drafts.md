@@ -19,7 +19,7 @@ Part 0121b will let the AI propose the reply's text.
 | Approve | `POST …/reply/approve` | Binds this version and a hash of everything Gmail would receive, for 15 minutes |
 | Save | `POST …/reply/save` | Creates the draft, once |
 | Check | `POST …/reply/verify` | After a lost answer, looks for the draft in Gmail |
-| Delete | `DELETE …/reply` | Forgets FlowPilot's copy; a saved draft stays in Gmail |
+| Delete | `DELETE …/reply` | Forgets FlowPilot's copy; a saved draft stays in Gmail. Allowed for an uncertain reply only after the two-minute wait |
 
 ## Request path of a save
 
@@ -30,6 +30,8 @@ POST …/reply/save {version, payload_sha256, request_id}
      connection is still the same account; state → saving
   2. no transaction: refresh the token; after an earlier attempt, look for the
      draft first; otherwise users.drafts.create
+     (a create never starts more than 30 seconds into the attempt, so it is over
+     before the 60-second lease ends and well before anyone may check Gmail)
   3. transaction: record saved, failed or uncertain, only if this request still owns it
 ```
 
@@ -53,12 +55,18 @@ POST …/reply/save {version, payload_sha256, request_id}
     `uncertain`, and **Check Gmail** looks for the marker after two minutes. A later
     attempt also looks first.
 
-| Google's answer | State |
+| What happened | State |
 | --- | --- |
 | 2xx with a draft ID | saved |
-| Any 4xx, or the access ended | failed, approve again to retry |
+| Any 4xx, even one too large to read | failed, approve again to retry |
+| Refreshing the access token failed, or access ended, before any create | failed |
+| The earlier-draft search could not finish, or the attempt was too slow to start a create | failed, nothing created |
 | 5xx, a timeout, or an unreadable 2xx | uncertain |
 | Still "saving" after 60 seconds | uncertain |
+
+The search for a marker is bounded (5 pages of 100 drafts, 20 drafts in the thread).
+When it stops early without a match, FlowPilot never reports "absent": Check Gmail
+answers 409 and asks the person to look in Gmail, and a new save refuses to create.
 
 **Example.** Ana's email asks for a plan. Sam prepares a reply, writes "Here is the plan",
 and approves it. Saving times out. The reply shows "uncertain". Two minutes later Sam
@@ -69,8 +77,13 @@ as saved. Nothing was created twice.
 
 - `reply_drafts`: the recipient, subject, body and state, deleted with the email's
   source.
-- `reply_draft_approvals`: who approved which version and hash. Append-only.
-- `reply_draft_events`: what happened, without content. Append-only, kept 365 days.
+- `reply_draft_approvals`: who approved which version and hash. Rows cannot be
+  changed; they are deleted with their reply.
+- `reply_draft_events`: what happened in which workspace, without content. Rows cannot
+  be changed; they are deleted after 365 days, when the person leaves the workspace,
+  when the workspace is deleted, or by `delete_gmail_draft_data`.
+- Leaving a workspace deletes the person's replies there, even when the email's source
+  stays because a shared task uses it.
 - The download has a `gmail_drafts` object. `delete_gmail_draft_data` removes all of
   it for one person.
 
@@ -88,6 +101,12 @@ deletion).
   the draft's `Message-ID`, which the check for lost answers relies on.
 - A lost request that Google finishes more than two minutes later could still make a
   second draft. The person would see both in Gmail.
+- If the email is deleted while its reply is saving, the draft may still be created in
+  Gmail but nothing is recorded, and the request answers 404.
+- With more drafts than the search covers, a lost answer cannot be resolved in
+  FlowPilot; the person checks Gmail and deletes the reply here.
+- The reply body is limited to 5,000 characters so the request fits the 64 KB cap
+  (0069).
 - In Google's testing mode, both Gmail connections expire after 7 days.
 - No page yet; the API is ready for one.
 

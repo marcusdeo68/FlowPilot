@@ -12,6 +12,7 @@ the person checks Gmail for that marker.
 """
 
 import secrets
+import time
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -27,7 +28,12 @@ from flowpilot_api.gmail_draft_client import (
     GmailDraftClient,
 )
 from flowpilot_api.gmail_drafts import GmailDraftConnectionService
-from flowpilot_api.google_client import GoogleNotFound, GoogleRejected, GoogleUnavailable
+from flowpilot_api.google_client import (
+    TOTAL_SECONDS,
+    GoogleNotFound,
+    GoogleRejected,
+    GoogleUnavailable,
+)
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.provider_connections import (
     Claim,
@@ -50,8 +56,17 @@ APPROVAL_SECONDS = 15 * 60
 LEASE_SECONDS = 60  # A save still "saving" after this is treated as uncertain.
 QUIET_SECONDS = 120  # How long Google may still finish a lost request.
 VERIFY_PAGES = 5
+CREATE_BY_SECONDS = 30  # No create starts later than this into an attempt.
 VERIFY_GETS = 20
 EDITABLE = ("editing", "approved", "failed")
+
+
+def _token(connections, claim: Claim):
+    """A fresh access token. Any Google failure while refreshing is an outage here."""
+    try:
+        return connections.access_token(claim)
+    except (GoogleUnavailable, GoogleRejected) as exc:
+        raise ProviderUnavailable from exc
 
 
 class ReplyNotFound(Exception):
@@ -115,6 +130,7 @@ class ReplyDraftService:
         approval_seconds: int = APPROVAL_SECONDS,
         lease_seconds: int = LEASE_SECONDS,
         quiet_seconds: int = QUIET_SECONDS,
+        create_by_seconds: float = CREATE_BY_SECONDS,
     ):
         self.engine = engine
         self.gmail = gmail
@@ -122,6 +138,9 @@ class ReplyDraftService:
         self.approval_seconds = approval_seconds
         self.lease_seconds = lease_seconds
         self.quiet_seconds = quiet_seconds
+        self.create_by_seconds = create_by_seconds
+        # A create starts by create_by_seconds and takes at most TOTAL_SECONDS more.
+        assert create_by_seconds + TOTAL_SECONDS < lease_seconds
 
     @property
     def enabled(self) -> bool:
@@ -173,11 +192,19 @@ class ReplyDraftService:
             raise ReplyNotFound
         return user_id, _Reply(dict(row))
 
-    def _event(self, c: Connection, user_id: UUID, draft_id: UUID, operation: str) -> None:
+    def _event(
+        self, c: Connection, workspace_id: UUID, user_id: UUID, draft_id: UUID, operation: str
+    ) -> None:
         c.execute(
-            text("""INSERT INTO reply_draft_events (id, user_id, draft_id, operation)
-            VALUES (:id, :user, :draft, :operation)"""),
-            {"id": uuid4(), "user": user_id, "draft": draft_id, "operation": operation},
+            text("""INSERT INTO reply_draft_events (id, workspace_id, user_id, draft_id,
+            operation) VALUES (:id, :workspace, :user, :draft, :operation)"""),
+            {
+                "id": uuid4(),
+                "workspace": workspace_id,
+                "user": user_id,
+                "draft": draft_id,
+                "operation": operation,
+            },
         )
 
     def _view(self, c: Connection, reply: _Reply) -> dict[str, Any]:
@@ -220,7 +247,7 @@ class ReplyDraftService:
             updated_at=clock_timestamp() WHERE id=:id"""),
             {"id": r["id"]},
         )
-        self._event(c, user_id, r["id"], "save_uncertain")
+        self._event(c, r["workspace_id"], user_id, r["id"], "save_uncertain")
         return _Reply({**r, "state": "uncertain", "last_outcome": "lease_expired"})
 
     def _storage(self, call):
@@ -263,7 +290,7 @@ class ReplyDraftService:
                 return user_id, message_id, read, draft
 
         user_id, message_id, read, draft = self._storage(check)
-        client, token = self.gmail.access_token(read)
+        client, token = _token(self.gmail, read)
         try:
             found = client.reply_headers(token, message_id)
         except GoogleNotFound as exc:
@@ -310,7 +337,7 @@ class ReplyDraftService:
                         )
                 except IntegrityError as exc:
                     raise ReplyExists from exc
-                self._event(c, user_id, draft_id, "prepared")
+                self._event(c, workspace_id, user_id, draft_id, "prepared")
                 _, reply = self._locked(c, principal, workspace_id, source_id)
                 return self._view(c, reply)
 
@@ -339,8 +366,8 @@ class ReplyDraftService:
                     {"body": body, "id": r["id"]},
                 )
                 if r["state"] == "approved":
-                    self._event(c, user_id, r["id"], "approval_invalidated")
-                self._event(c, user_id, r["id"], "edited")
+                    self._event(c, workspace_id, user_id, r["id"], "approval_invalidated")
+                self._event(c, workspace_id, user_id, r["id"], "edited")
                 _, reply = self._locked(c, principal, workspace_id, source_id)
                 return self._view(c, reply)
 
@@ -382,7 +409,7 @@ class ReplyDraftService:
                     updated_at=clock_timestamp() WHERE id=:id"""),
                     {"approval": approval, "id": r["id"]},
                 )
-                self._event(c, user_id, r["id"], "approved")
+                self._event(c, workspace_id, user_id, r["id"], "approved")
                 _, reply = self._locked(c, principal, workspace_id, source_id)
                 return self._view(c, reply)
 
@@ -442,33 +469,43 @@ class ReplyDraftService:
                     updated_at=clock_timestamp() WHERE id=:id"""),
                     {"key": request_id, "id": r["id"]},
                 )
-                self._event(c, user_id, r["id"], "save_started")
+                self._event(c, workspace_id, user_id, r["id"], "save_started")
                 return user_id, reply, claim, r["attempts"] > 0
 
+        clock = time.monotonic()  # Starts after the database's attempt_started_at.
         started = self._storage(begin)
         if isinstance(started, dict):
             return started
         user_id, reply, claim, retried = started
-        outcome, created = self._attempt(claim, reply, retried)
+        outcome, created = self._attempt(claim, reply, retried, clock)
         return self._finish(principal, workspace_id, source_id, request_id, outcome, created)
 
     def _attempt(
-        self, claim: Claim, reply: _Reply, retried: bool
+        self, claim: Claim, reply: _Reply, retried: bool, clock: float
     ) -> tuple[str, CreatedDraft | None]:
-        """Talk to Gmail with no transaction open. Returns the outcome label."""
+        """Talk to Gmail with no transaction open. Returns the outcome label.
+
+        Nothing reached Gmail unless the outcome is ``created`` or ``no_answer``.
+        """
         try:
-            client, token = self.drafts.access_token(claim)
+            client, token = _token(self.drafts, claim)
         except (ConnectionExpired, ConnectionChanged):
             return "access_ended", None
         except ProviderUnavailable:
             return "unavailable", None
         if retried:
             try:
-                earlier = self._find(client, token, reply)
+                earlier, complete = self._find(client, token, reply)
             except (GoogleUnavailable, GoogleRejected):
                 return "check_unavailable", None
             if earlier is not None:
                 return "found", earlier
+            if not complete:
+                return "check_incomplete", None
+        # A create that starts late could still be running when the person may check
+        # Gmail (``quiet_seconds`` after the attempt began), so it does not start.
+        if time.monotonic() - clock > self.create_by_seconds:
+            return "too_slow", None
         r = reply.row
         try:
             created = client.create_draft(
@@ -500,7 +537,7 @@ class ReplyDraftService:
                 if r["state"] not in ("saving", "uncertain") or r["idempotency_key"] != request_id:
                     return self._view(c, reply)
                 self._record(c, user_id, r, state, outcome, created)
-                self._event(c, user_id, r["id"], event)
+                self._event(c, workspace_id, user_id, r["id"], event)
                 _, reply = self._locked(c, principal, workspace_id, source_id)
                 return self._view(c, reply)
 
@@ -551,11 +588,14 @@ class ReplyDraftService:
                 return reply, claim
 
         reply, claim = self._storage(begin)
-        client, token = self.drafts.access_token(claim)
+        client, token = _token(self.drafts, claim)
         try:
-            found = self._find(client, token, reply)
+            found, complete = self._find(client, token, reply)
         except (GoogleUnavailable, GoogleRejected) as exc:
             raise ProviderUnavailable from exc
+        if found is None and not complete:
+            # Too many drafts to look through: never report "absent" on a partial search.
+            raise ReplyConflict("search_incomplete")
 
         def record():
             with self.engine.begin() as c:
@@ -571,32 +611,45 @@ class ReplyDraftService:
                     "found" if found else "absent",
                     found,
                 )
-                self._event(c, user_id, r["id"], "verified_present" if found else "verified_absent")
+                self._event(
+                    c,
+                    workspace_id,
+                    user_id,
+                    r["id"],
+                    "verified_present" if found else "verified_absent",
+                )
                 _, now = self._locked(c, principal, workspace_id, source_id)
                 return self._view(c, now)
 
         return self._storage(record)
 
-    def _find(self, client: GmailDraftClient, token: str, reply: _Reply) -> CreatedDraft | None:
-        """The draft carrying this reply's marker, among drafts in its thread."""
+    def _find(
+        self, client: GmailDraftClient, token: str, reply: _Reply
+    ) -> tuple[CreatedDraft | None, bool]:
+        """The draft carrying this reply's marker, among drafts in its thread.
+
+        Also returns whether every draft was looked at; the search is bounded.
+        """
         marker = f"<{reply.row['marker']}@flowpilot.invalid>"
         page_token, gets = None, 0
         for _ in range(VERIFY_PAGES):
             page = client.list_drafts(token, page_token)
             for draft in page.drafts:
-                if draft.thread_id != reply.row["thread_id"] or gets >= VERIFY_GETS:
+                if draft.thread_id != reply.row["thread_id"]:
                     continue
+                if gets >= VERIFY_GETS:
+                    return None, False
                 gets += 1
                 try:
                     header = client.draft_message_id(token, draft.draft_id)
                 except GoogleNotFound:
                     continue  # Deleted meanwhile.
                 if header is not None and header.strip() == marker:
-                    return draft
+                    return draft, True
             page_token = page.next_page_token
             if page_token is None:
-                break
-        return None
+                return None, True
+        return None, False
 
     def delete(self, principal: Principal, workspace_id: UUID, source_id: UUID) -> None:
         """Forget FlowPilot's copy. A draft saved in Gmail stays there."""
@@ -606,10 +659,17 @@ class ReplyDraftService:
             with self.engine.begin() as c:
                 user_id, reply = self._locked(c, principal, workspace_id, source_id)
                 reply = self._expire_lease(c, user_id, reply)
-                if reply.row["state"] in ("saving", "uncertain"):
-                    raise ReplyConflict("unresolved")
+                r = reply.row
+                if r["state"] == "saving":
+                    raise ReplyConflict("unresolved", retry_after=5)
+                if r["state"] == "uncertain":
+                    # After the quiet period the person may give up on it: a draft
+                    # that was saved stays in Gmail either way.
+                    waited = (r["now"] - r["attempt_started_at"]).total_seconds()
+                    if waited < self.quiet_seconds:
+                        raise ReplyConflict("unresolved", int(self.quiet_seconds - waited) + 1)
                 c.execute(text("DELETE FROM reply_drafts WHERE id=:id"), {"id": reply.row["id"]})
-                self._event(c, user_id, reply.row["id"], "deleted")
+                self._event(c, workspace_id, user_id, reply.row["id"], "deleted")
 
         self._storage(run)
 
@@ -643,8 +703,9 @@ def export_replies(
         dict(row)
         for row in c.execute(
             text("""SELECT draft_id, operation, occurred_at FROM reply_draft_events
-            WHERE user_id=:user ORDER BY occurred_at DESC, id DESC LIMIT :limit"""),
-            {"user": user_id, "limit": limit},
+            WHERE workspace_id=:workspace AND user_id=:user
+            ORDER BY occurred_at DESC, id DESC LIMIT :limit"""),
+            {"workspace": workspace_id, "user": user_id, "limit": limit},
         ).mappings()
     ]
     return {"replies": replies, "approvals": approvals, "events": events}

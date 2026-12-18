@@ -40,7 +40,11 @@ _CONFLICTS = {
     "approval_expired": "The approval expired. Review the reply and approve it again.",
     "not_uncertain": "There is nothing to check for this reply.",
     "too_early": "Gmail may still be saving it. Check again in a moment.",
-    "unresolved": "Check Gmail for this reply before deleting it.",
+    "unresolved": "Gmail may still be saving this reply. Try again in a moment.",
+    "search_incomplete": (
+        "There are too many drafts to check. Look for this reply in Gmail. If it is"
+        " not there, delete it here and write it again."
+    ),
 }
 
 
