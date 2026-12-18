@@ -310,21 +310,43 @@ def test_a_retry_finds_an_earlier_draft_instead_of_making_another(env, ready):
     env.drafts.lose_answer = True
     assert save(ready, view).json()["state"] == "uncertain"
     env.drafts.lose_answer = False
-    with env.engine.begin() as c:  # As if a check had wrongly found nothing.
-        c.execute(text("UPDATE reply_drafts SET state='failed'"))
+    wrongly_absent(env)
     view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
     assert save(ready, view).json()["state"] == "saved"
     assert env.drafts.creates == 1 and len(env.drafts.drafts) == 1
+
+
+def wrongly_absent(env):
+    """As if Check Gmail had searched everything and wrongly found nothing."""
+    with env.engine.begin() as c:
+        c.execute(text("UPDATE reply_drafts SET state='failed', last_outcome='absent'"))
+        c.execute(
+            text("""INSERT INTO reply_draft_events (id, workspace_id, user_id, draft_id,
+            operation) SELECT gen_random_uuid(), workspace_id, owner_id, id,
+            'verified_absent' FROM reply_drafts""")
+        )
 
 
 def test_a_refusal_fails_and_an_unreachable_check_keeps_it_uncertain(env, ready):
     view = approved(ready)
     env.drafts.create_error = DraftRefused("status_400")
     assert save(ready, view).json()["state"] == "failed"
+    wrongly_absent(env)  # A search runs before the next save.
     env.drafts.create_error = DraftUncertain("timeout")
     view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
     env.drafts.list_error = GoogleUnavailable("down")
     assert save(ready, view).json()["state"] == "failed"  # The check before saving failed.
+    assert env.drafts.creates == 1
+
+
+def test_a_failure_that_never_reached_gmail_saves_again_in_a_full_mailbox(env, ready):
+    view = approved(ready)
+    other_drafts(env, 40, "t9")  # Too many drafts for a complete search.
+    env.drafts.refresh_error = GoogleUnavailable("down")
+    assert save(ready, view).json()["state"] == "failed"
+    env.drafts.refresh_error = None
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    assert save(ready, view).json()["state"] == "saved"
     assert env.drafts.creates == 1
 
 
@@ -510,8 +532,7 @@ def test_a_partial_search_never_reports_the_draft_absent(env, ready, count, thre
     with pytest.raises(ReplyConflict, match="search_incomplete"):
         quiet.verify(member(env), env.workspace, ready.source)
     assert quiet.get(member(env), env.workspace, ready.source)["state"] == "uncertain"
-    with env.engine.begin() as c:  # A failed check, then a new approval and save.
-        c.execute(text("UPDATE reply_drafts SET state='failed'"))
+    wrongly_absent(env)
     view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
     failed = save(ready, view).json()
     assert failed["state"] == "failed" and env.drafts.creates == 1  # check_incomplete

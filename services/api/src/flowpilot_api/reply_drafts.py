@@ -473,7 +473,16 @@ class ReplyDraftService:
                     {"key": request_id, "id": r["id"]},
                 )
                 self._event(c, workspace_id, user_id, r["id"], "save_started")
-                return user_id, reply, claim, r["attempts"] > 0
+                # Every attempt that might have created a draft ends "uncertain", and an
+                # uncertain reply cannot be saved again until Check Gmail resolves it.
+                # So only a reply once checked and found absent can have a draft in
+                # Gmail now (if that check missed it): search before creating again.
+                checked = c.execute(
+                    text("""SELECT EXISTS (SELECT 1 FROM reply_draft_events
+                    WHERE draft_id=:draft AND operation='verified_absent')"""),
+                    {"draft": r["id"]},
+                ).scalar_one()
+                return user_id, reply, claim, checked
 
         clock = time.monotonic()  # Starts after the database's attempt_started_at.
         started = self._storage(begin)

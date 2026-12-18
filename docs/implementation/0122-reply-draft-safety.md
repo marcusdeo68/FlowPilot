@@ -18,6 +18,14 @@ might already be in Gmail, found by the #131 audit. Reply drafts are still off.
   was saving or uncertain. Now it skips those emails until the reply is saved, failed
   or deleted.
 
+- **A save searches Gmail first only when it could matter.** Every attempt that might
+  have created a draft ends "uncertain", and an uncertain reply cannot be saved again
+  until Check Gmail resolves it. So only a reply that Check Gmail once found absent
+  can have a draft in Gmail that FlowPilot does not know about. A save searches first
+  only then. Before, any retry searched, so in a mailbox with more than 30 drafts a
+  reply whose earlier save never reached Gmail (a token outage, say) could never be
+  saved again.
+
 ## Request path of the cleanup
 
 ```
@@ -53,6 +61,10 @@ save starting on another connection at the same moment, and deletes it once reso
 
 ## Limitations
 
+- If a search before saving finds a draft from an earlier attempt, the reply is
+  recorded as saved even though that draft holds the text approved then, which may
+  differ from the latest. This needs Check Gmail to have wrongly reported it absent
+  first.
 - FP-083 is fixed only for mailboxes with at most 30 drafts. With more, a draft Gmail
   filed in another thread may not be among those checked: the reply then stays
   uncertain and the person checks Gmail themselves. A Gmail search for the marker
