@@ -154,6 +154,7 @@ class HttpGmailDraftClient(HttpGoogleOAuth):
     def list_drafts(self, access_token: str, page_token: str | None) -> DraftPage:
         params = [
             ("maxResults", "100"),
+            ("includeSpamTrash", "true"),  # A draft moved to Trash still exists.
             ("fields", "drafts(id,message(id,threadId)),nextPageToken"),
         ]
         if page_token is not None:
@@ -214,6 +215,7 @@ class FakeGmailDraftClient:
         self.creates = 0
         self.threads: dict[str, str] = {}  # Thread to answer with, when it differs.
         self.page_size = 100
+        self.hidden = False  # List only the extra drafts, as if Gmail lagged.
         self.extra: list[tuple[CreatedDraft, str]] = []  # Other drafts, listed first.
 
     def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> TokenGrant:
@@ -254,7 +256,7 @@ class FakeGmailDraftClient:
     def list_drafts(self, access_token: str, page_token: str | None) -> DraftPage:
         if self.list_error is not None:
             raise self.list_error
-        listed = [d for d, _ in self.extra + self.drafts]
+        listed = [d for d, _ in self.extra + ([] if self.hidden else self.drafts)]
         first = int(page_token or 0)
         end = first + self.page_size
         return DraftPage(tuple(listed[first:end]), str(end) if end < len(listed) else None)

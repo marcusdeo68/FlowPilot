@@ -319,15 +319,13 @@ def test_a_retry_finds_an_earlier_draft_instead_of_making_another(env, ready):
 def wrongly_absent(env):
     """As if Check Gmail had searched everything and wrongly found nothing."""
     with env.engine.begin() as c:
-        c.execute(text("UPDATE reply_drafts SET state='failed', last_outcome='absent'"))
         c.execute(
-            text("""INSERT INTO reply_draft_events (id, workspace_id, user_id, draft_id,
-            operation) SELECT gen_random_uuid(), workspace_id, owner_id, id,
-            'verified_absent' FROM reply_drafts""")
+            text("""UPDATE reply_drafts SET state='failed', last_outcome='absent',
+            checked_absent=true""")
         )
 
 
-def test_a_refusal_fails_and_an_unreachable_check_keeps_it_uncertain(env, ready):
+def test_a_refusal_fails_and_an_unreachable_check_fails_the_save(env, ready):
     view = approved(ready)
     env.drafts.create_error = DraftRefused("status_400")
     assert save(ready, view).json()["state"] == "failed"
@@ -758,3 +756,19 @@ def test_a_draft_in_another_thread_past_the_check_limit_stays_uncertain(env, rea
     other_drafts(env, 30, "t1")  # Checked first, and they fill the limit.
     with pytest.raises(ReplyConflict, match="search_incomplete"):
         service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+
+
+def test_a_year_old_absent_check_still_searches_before_saving_again(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    save(ready, view)
+    env.drafts.lose_answer = False
+    env.drafts.hidden = True  # Gmail's list misses the draft for a moment.
+    quiet = service(env, quiet_seconds=0)
+    assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "failed"
+    env.drafts.hidden = False
+    with env.engine.begin() as c:  # What the yearly cleanup does to the check's event.
+        c.execute(text("DELETE FROM reply_draft_events WHERE operation='verified_absent'"))
+    view = approve(ready, ready.client.get(ready.path, headers=ready.headers).json()).json()
+    assert save(ready, view).json()["state"] == "saved"
+    assert env.drafts.creates == 1  # Found by the search, not created again.

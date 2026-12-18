@@ -117,6 +117,7 @@ def test_list_and_read_a_draft_header():
     assert [d.draft_id for d in page.drafts] == ["r-1"] and page.next_page_token == "p2"
     assert client.draft_message_id("ya29.synthetic", "r-1") == "<x@y>"
     assert all(r.method == "GET" for r in seen)
+    assert seen[0].url.params["includeSpamTrash"] == "true"  # Trashed drafts count.
 
 
 @pytest.mark.parametrize("status", [401, 500])

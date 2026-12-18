@@ -477,12 +477,8 @@ class ReplyDraftService:
                 # uncertain reply cannot be saved again until Check Gmail resolves it.
                 # So only a reply once checked and found absent can have a draft in
                 # Gmail now (if that check missed it): search before creating again.
-                checked = c.execute(
-                    text("""SELECT EXISTS (SELECT 1 FROM reply_draft_events
-                    WHERE draft_id=:draft AND operation='verified_absent')"""),
-                    {"draft": r["id"]},
-                ).scalar_one()
-                return user_id, reply, claim, checked
+                # Kept on the row: events are deleted after a year (0122).
+                return user_id, reply, claim, r["checked_absent"]
 
         clock = time.monotonic()  # Starts after the database's attempt_started_at.
         started = self._storage(begin)
@@ -630,6 +626,11 @@ class ReplyDraftService:
                     "found" if found else "absent",
                     found,
                 )
+                if found is None:
+                    c.execute(
+                        text("UPDATE reply_drafts SET checked_absent=true WHERE id=:id"),
+                        {"id": r["id"]},
+                    )
                 self._event(
                     c,
                     workspace_id,
@@ -706,7 +707,7 @@ def export_replies(
         dict(row)
         for row in c.execute(
             text("""SELECT id, source_id, account_email, to_address, reply_to_differs, subject,
-            body, body_origin, version, state, attempts, last_outcome, provider_draft_id,
+            body, body_origin, version, state, attempts, last_outcome, checked_absent, provider_draft_id,
             threaded, saved_at, created_at, updated_at FROM reply_drafts
             WHERE workspace_id=:workspace AND owner_id=:user ORDER BY created_at, id
             LIMIT :limit"""),

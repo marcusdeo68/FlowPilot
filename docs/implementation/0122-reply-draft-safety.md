@@ -24,7 +24,11 @@ might already be in Gmail, found by the #131 audit. Reply drafts are still off.
   can have a draft in Gmail that FlowPilot does not know about. A save searches first
   only then. Before, any retry searched, so in a mailbox with more than 30 drafts a
   reply whose earlier save never reached Gmail (a token outage, say) could never be
-  saved again.
+  saved again. That a check found nothing is kept on the reply
+  (`reply_drafts.checked_absent`, migration 0033), because the yearly cleanup deletes
+  events.
+- **Trash counts.** The search asks Gmail for drafts in Trash and Spam too
+  (`includeSpamTrash`): a draft the person trashed still exists.
 
 ## Request path of the cleanup
 
@@ -65,6 +69,9 @@ save starting on another connection at the same moment, and deletes it once reso
   recorded as saved even though that draft holds the text approved then, which may
   differ from the latest. This needs Check Gmail to have wrongly reported it absent
   first.
+- A reply that Check Gmail once found absent searches before every later save. If the
+  mailbox then holds more than 30 drafts, that search cannot finish and the save is
+  refused; the person checks Gmail, then deletes the reply and writes it again.
 - FP-083 is fixed only for mailboxes with at most 30 drafts. With more, a draft Gmail
   filed in another thread may not be among those checked: the reply then stays
   uncertain and the person checks Gmail themselves. A Gmail search for the marker
