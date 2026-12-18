@@ -66,6 +66,9 @@ save starting on another connection at the same moment, and deletes it once reso
 
 ## Limitations
 
+- A save that Gmail refused (any 4xx) does not search before the next save. This
+  assumes Gmail creates nothing when it answers 4xx, which the live check must
+  confirm along with the Message-ID marker.
 - If a search before saving finds a draft from an earlier attempt, the reply is
   recorded as saved even though that draft holds the text approved then, which may
   differ from the latest. This needs Check Gmail to have wrongly reported it absent
