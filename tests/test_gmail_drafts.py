@@ -22,6 +22,7 @@ from flowpilot_api.gmail_draft_client import (
     FakeGmailDraftClient,
 )
 from flowpilot_api.gmail_drafts import GmailDraftConnectionService, GmailDraftSettings
+from flowpilot_api.gmail_import import _delete_old_source, purge_imported_sources
 from flowpilot_api.google_client import (
     GOOGLE_ISSUER,
     FakeGoogleClient,
@@ -499,7 +500,7 @@ def other_drafts(env, count, thread="t1"):
     ]
 
 
-@pytest.mark.parametrize(("count", "thread"), [(21, "t1"), (500, "t9")])
+@pytest.mark.parametrize(("count", "thread"), [(30, "t1"), (500, "t9")])
 def test_a_partial_search_never_reports_the_draft_absent(env, ready, count, thread):
     view = approved(ready)
     env.drafts.lose_answer = True
@@ -616,3 +617,50 @@ def test_an_unexpected_failure_while_saving_is_recorded_as_uncertain(env, ready)
         "state": "uncertain",
         "last_outcome": "error",
     }
+
+
+def test_a_draft_gmail_filed_in_another_thread_is_still_found(env, ready):
+    view = approved(ready)
+    env.drafts.threads = {"t1": "t7"}  # Gmail started a new thread.
+    env.drafts.lose_answer = True
+    assert save(ready, view).json()["state"] == "uncertain"
+    other_drafts(env, 10, "t1")  # In-thread drafts are checked first.
+    found = service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert found["state"] == "saved" and found["threaded"] is False
+    assert env.drafts.creates == 1
+
+
+def age(env, days):
+    with env.engine.begin() as c:
+        c.execute(
+            text(
+                "UPDATE gmail_imported_messages SET imported_at=now() - make_interval(days => :d)"
+            ),
+            {"d": days},
+        )
+
+
+def test_the_cleanup_keeps_an_email_while_its_reply_is_unresolved(env, ready):
+    view = approved(ready)
+    env.drafts.lose_answer = True
+    assert save(ready, view).json()["state"] == "uncertain"
+    age(env, 91)
+    assert purge_imported_sources(env.engine) == 0
+    assert len(rows(env, "SELECT * FROM reply_drafts")) == 1
+    found = service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    assert found["state"] == "saved"
+    assert purge_imported_sources(env.engine) == 1  # Resolved: the usual rule applies.
+    assert rows(env, "SELECT * FROM reply_drafts") == []
+
+
+def test_the_cleanup_waits_for_a_save_that_is_running(env, ready):
+    approved(ready)
+    with env.engine.begin() as c:
+        c.execute(
+            text("""UPDATE reply_drafts SET state='saving', attempts=1,
+            idempotency_key=gen_random_uuid(), attempt_started_at=clock_timestamp()""")
+        )
+    age(env, 91)
+    source = rows(env, "SELECT workspace_id, owner_id, id FROM source_items")[0]
+    assert _delete_old_source(env.engine, *source.values()) is False
+    assert len(rows(env, "SELECT * FROM source_items")) == 1
