@@ -317,6 +317,7 @@ The [download](implementation/0062a-export-and-leave.md) has a `calendar` object
 Off unless `FLOWPILOT_SLACK=1`. The routes under `/api/v2/connections/slack` have the same
 rules and errors as Gmail's, except:
 
+- `POST …/start` answers 409 while a connection is active: disconnect first.
 - The read returns the Slack workspace's name as `account_name`; `account_email` is null.
 - `POST …/import` returns `{imported, more, stopped}`. `more` means older reactions were
   not looked at yet.
@@ -325,6 +326,21 @@ rules and errors as Gmail's, except:
   replaced by `(removed)`.
 
 The download has a `slack` object with `connections`, `events` and `imported_messages`.
+
+### Scheduled cleanup (increment 0120)
+
+`POST /api/v2/maintenance/cleanup` exists only when `FLOWPILOT_CLEANUP_KEY` is set. It
+takes `Authorization: Bearer <key>` and no body, and ignores cookies and user tokens.
+
+| Status | `result` | Meaning |
+| --- | --- | --- |
+| 200 | `finished` | Everything done |
+| 424 | `partial` | At least one Slack connection was not checked |
+| 409 | `running` | Another run is going |
+| 429, with `Retry-After` | `too_soon` | Less than 60 seconds since the last run |
+| 503 | `failed` | The database failed |
+| 401 | none | Missing or wrong key |
+| 500 | none | Another failure, such as invalid Slack settings |
 
 ## Optional browser session contract (increment 0012)
 

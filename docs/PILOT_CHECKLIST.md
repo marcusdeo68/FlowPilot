@@ -21,7 +21,9 @@ secrets or personal details here.
   1,000,000 and at least the per-minute value) unset unless friends hit the
   limit. An invalid value stops the app at startup. Write-limit counters are
   removed when you run `python -m flowpilot_api.purge_expired`
-  ([pilot guide](PILOT_GUIDE.md#clean-up-old-sign-in-records)).
+  ([pilot guide](PILOT_GUIDE.md#clean-up-old-records)).
+- [ ] Before Slack import is on, set up the weekly cleanup job and test its failure email
+  ([pilot guide](PILOT_GUIDE.md#clean-up-old-records)).
 - [x] Railway PostgreSQL is version 13 or later. Migrations 0014 and 0015 need
   it, and the live readiness check passes only after they apply (2026-11-30).
   To check directly:

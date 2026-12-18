@@ -10,12 +10,14 @@ Imported emails that no task uses are deleted after 90 days, and the record that
 a deleted email or calendar event was imported after 365 days.
 Slack messages follow the email rules. Slack is also asked about every connection: if the
 person removed the app there, their imported messages are deleted. Slack requires that
-within 14 business days, so run this at least every two weeks while Slack is on.
+within 14 business days, so run this at least every two weeks while Slack is on. A weekly
+GitHub Actions job can start the same cleanup (maintenance_routes.py).
 The AI, write-limit and provider lines are printed only when some were deleted.
 """
 
 import os
 import sys
+from dataclasses import dataclass
 
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -36,18 +38,64 @@ from flowpilot_api.slack_import import (
 from flowpilot_api.storage import create_database_engine
 
 
-def _check_slack(engine: Engine) -> tuple[int, int] | None:
-    """Connections ended and not checked, or None when the Slack settings are invalid.
+@dataclass(frozen=True)
+class CleanupReport:
+    """What one cleanup deleted."""
 
-    With Slack off, every remaining connection counts as not checked.
+    sign_in: dict[str, int]
+    ai_usage: int
+    write_limits: int
+    gmail: tuple[int, int]
+    gmail_imports: dict[str, int]
+    calendar: tuple[int, int]
+    calendar_records: int
+    slack: tuple[int, int]
+    slack_imports: dict[str, int]
+    checked: tuple[int, int] | None  # Slack connections ended, and not checked.
+    leftovers: int
+
+    @property
+    def finished(self) -> bool:
+        return self.checked is not None and self.checked[1] == 0
+
+
+def run_cleanup(
+    engine: Engine,
+    slack_service: SlackConnectionService | None,
+    *,
+    slack_seconds: float | None = None,
+) -> CleanupReport:
+    """Delete everything past retention, then ask Slack about its connections.
+
+    ``slack_service`` is None when its settings are invalid. With Slack off, every
+    remaining connection counts as not checked.
     """
+    return CleanupReport(
+        sign_in=purge_all(engine),
+        ai_usage=purge_ai_usage_all(engine),
+        write_limits=purge_write_limits_all(engine),
+        gmail=purge_connection_records(engine, GMAIL.name),
+        gmail_imports=purge_gmail_imports_all(engine),
+        calendar=purge_connection_records(engine, CALENDAR.name),
+        calendar_records=purge_calendar_imports(engine),
+        slack=purge_connection_records(engine, SLACK.name),
+        slack_imports=purge_slack_imports_all(engine),
+        checked=None
+        if slack_service is None
+        else expire_removed(slack_service, seconds=slack_seconds)
+        if slack_service.enabled
+        else (0, count_active(engine)),
+        leftovers=forget_leftovers(engine),
+    )
+
+
+def _slack_service(engine: Engine) -> SlackConnectionService | None:
     try:
-        service = SlackConnectionService.from_environment(
+        return SlackConnectionService.from_environment(
             engine, os.environ.get("FLOWPILOT_BROWSER_ORIGIN")
         )
     except ValueError:
         return None
-    return expire_removed(service) if service.enabled else (0, count_active(engine))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -60,17 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Database settings are missing or invalid.", file=sys.stderr)
         return 2
     try:
-        totals = purge_all(engine)
-        ai_usage = purge_ai_usage_all(engine)
-        write_limits = purge_write_limits_all(engine)
-        pending, events = purge_connection_records(engine, GMAIL.name)
-        imports = purge_gmail_imports_all(engine)
-        calendar = purge_connection_records(engine, CALENDAR.name)
-        calendar_records = purge_calendar_imports(engine)
-        slack = purge_connection_records(engine, SLACK.name)
-        slack_imports = purge_slack_imports_all(engine)
-        checked = _check_slack(engine)
-        leftovers = forget_leftovers(engine)
+        report = run_cleanup(engine, _slack_service(engine))
     except SQLAlchemyError:
         print(
             "Could not purge. Check that the database is reachable and migrated, then retry.",
@@ -79,14 +117,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         engine.dispose()
+    totals, imports, calendar = report.sign_in, report.gmail_imports, report.calendar
+    slack, slack_imports = report.slack, report.slack_imports
+    pending, events = report.gmail
     print(
         f"Deleted {totals['login_transactions']} sign-in record(s) and "
         f"{totals['browser_sessions']} session(s)."
     )
-    if ai_usage:
-        print(f"Deleted {ai_usage} AI usage record(s).")
-    if write_limits:
-        print(f"Deleted {write_limits} write-limit record(s).")
+    if report.ai_usage:
+        print(f"Deleted {report.ai_usage} AI usage record(s).")
+    if report.write_limits:
+        print(f"Deleted {report.write_limits} write-limit record(s).")
     if pending or events:
         print(
             f"Deleted {pending} pending Gmail connection(s) and {events} Gmail connection event(s)."
@@ -96,10 +137,10 @@ def main(argv: list[str] | None = None) -> int:
             f"Deleted {imports['sources']} imported Gmail source(s) and "
             f"{imports['records']} Gmail import record(s)."
         )
-    if any(calendar) or calendar_records:
+    if any(calendar) or report.calendar_records:
         print(
             f"Deleted {calendar[0]} pending Google Calendar connection(s), {calendar[1]} Google"
-            f" Calendar connection event(s) and {calendar_records} imported-event record(s)."
+            f" Calendar connection event(s) and {report.calendar_records} imported-event record(s)."
         )
     if any(slack) or any(slack_imports.values()):
         print(
@@ -107,12 +148,12 @@ def main(argv: list[str] | None = None) -> int:
             f" event(s), {slack_imports['sources']} imported Slack source(s) and"
             f" {slack_imports['records']} Slack import record(s)."
         )
-    if leftovers:
-        print(f"Deleted {leftovers} Slack message(s) whose connection had already ended.")
-    if checked is None:
+    if report.leftovers:
+        print(f"Deleted {report.leftovers} Slack message(s) whose connection had already ended.")
+    if report.checked is None:
         print("Slack settings are invalid; its connections were not checked.", file=sys.stderr)
         return 2
-    ended, unchecked = checked
+    ended, unchecked = report.checked
     if ended:
         print(f"Ended {ended} Slack connection(s) removed in Slack and deleted their messages.")
     if unchecked:

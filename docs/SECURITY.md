@@ -538,13 +538,26 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
   only that person can see, and its channel and message IDs in a ledger. No author, no
   names of mentioned people, no files. Messages are third-party personal data.
 - **Deletion.** Ending the access from either side deletes the imported messages (decision
-  0062). A removal in Slack is noticed at the next import or `purge_expired`, so the
-  operator must run that at least every two weeks. Only Slack's codes for a removed app or a
+  0062). A removal in Slack is noticed at the next import or `purge_expired`, which must
+  run at least every two weeks (see the scheduled cleanup below). Only Slack's codes for a removed app or a
   closed account count; any other failure keeps the data. Otherwise the Gmail retention rules
   apply: 90 days unused, 365 days for the record.
 - **Hostile content.** Message text is untrusted: bounded, cleaned, shown with
   `textContent`, and never sent to a model. A link's real address is shown beside
   its label, which is cut at 100 characters, unless the message itself is shortened there. Slack's error text is never stored, returned or logged.
+
+### Scheduled cleanup (increment 0120)
+
+- **The key.** `FLOWPILOT_CLEANUP_KEY` is in Railway and in GitHub's secrets. It can start
+  the retention cleanup and read one result word, nothing else. Startup refuses a weak one,
+  it is compared in constant time, and it is never logged.
+- **What GitHub learns.** Only the outcome of each run. The job logs are public, so the job
+  discards the answer's body, and the site's address is a secret too.
+- **The job.** It has no repository permissions, uses no third-party actions, runs only from
+  `main` and never for a pull request. It sends the key over HTTPS to one Railway address
+  and follows no redirect.
+- **Abuse.** One run at a time, 60 seconds apart. Deletion follows the same retention rules
+  whoever starts it, so a leaked key cannot delete anything early.
 
 ### Anthropic (model provider for AI task suggestions, 0068)
 

@@ -304,6 +304,12 @@ def test_a_proxy_timeout_and_a_failed_settings_check_still_find_the_suggestions(
     import_one(page, origin, provider)
     pattern = "**/ai/task-suggestions"
 
+    sent = []
+    page.on(
+        "request",
+        lambda r: "/ai/task-suggestions" in r.url and sent.append(r.post_data_json["request_id"]),
+    )
+
     def time_out(route):
         route.fetch()
         route.fulfill(status=504, content_type="text/html", body="Gateway timeout")
@@ -311,13 +317,14 @@ def test_a_proxy_timeout_and_a_failed_settings_check_still_find_the_suggestions(
     page.route(pattern, time_out)
     ask_button(page).click()
     status = page.locator("#email-ai-status")
-    expect(status).to_contain_text("Could not get suggestions.")
+    expect(status).to_contain_text("Could not confirm the request.")
     page.unroute(pattern)
     page.route("**/ai/settings", lambda route: route.abort())
     ask_button(page).click()
     expect(status).to_have_text("This email already has AI suggestions. They are shown here.")
     expect(choices(page).get_by_role("button")).to_have_count(2)
     assert len(model.requests) == 1
+    assert len(sent) == 2 and sent[0] == sent[1]
 
     # Another suggestion must not replace a partly typed date either.
     due = page.locator("#proposal-due-date")

@@ -372,7 +372,9 @@ project:
 | `FLOWPILOT_SLACK_CLIENT_ID`, `FLOWPILOT_SLACK_CLIENT_SECRET`, `FLOWPILOT_SLACK_TEAM_ID` | none | The Slack app, and the only Slack workspace it may connect. |
 | `FLOWPILOT_TOKEN_KEYS` | none | `id:key` pairs that encrypt the stored provider tokens. [Replace a key](docs/PILOT_GUIDE.md#replace-the-token-encryption-key) in the documented order. |
 
-While Slack is on, run `python -m flowpilot_api.purge_expired` at least every two weeks.
+While Slack is on, `python -m flowpilot_api.purge_expired` must run at least every two
+weeks. Set `FLOWPILOT_CLEANUP_KEY` so a weekly job can start it
+([0120](docs/implementation/0120-scheduled-cleanup.md)).
 See increments [0113](docs/implementation/0113-gmail-import.md),
 [0117](docs/implementation/0117-calendar-import.md) and
 [0118](docs/implementation/0118-slack-import.md).

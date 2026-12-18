@@ -1,5 +1,17 @@
 # Architecture decisions
 
+## 0063 - GitHub Actions starts the cleanup every week
+
+**Decision:** A weekly GitHub Actions job sends one request to FlowPilot, with a key that
+can only start the retention cleanup. This replaces "without a schedule" in 0056.
+
+**Why:** Slack's deadline needs a schedule, and Railway's free plan has no cron jobs. A
+narrow key keeps the database address and the token keys out of GitHub.
+
+**Trade-off:** One more secret to keep. GitHub turns the schedule off after 60 days
+without activity in the repository, and nothing reports that, so the operator checks the
+job once a month.
+
 ## 0062 - Ending Slack access deletes what was imported
 
 **Decision:** When a person disconnects Slack, or removes the app there, delete their

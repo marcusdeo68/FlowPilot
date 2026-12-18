@@ -73,9 +73,12 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       busy = false;
       if (expired(status)) return;
       render();
-      state.textContent = status === 409 && typeof problem === "string"
-        ? problem
-        : `Could not start connecting ${label}. Try again.`;
+      state.textContent = `Could not start connecting ${label}. Try again.`;
+      if (status === 409 && typeof problem === "string") {
+        // Another tab may have connected, so show the current buttons with the reason.
+        await load();
+        if (version + 1 === generation) state.textContent = problem;
+      }
     }
   });
 

@@ -176,9 +176,33 @@ Anthropic. If it finds several tasks, choose each one under the email to review 
 3. Paste the ID, choose **Member** or **Observer**, and send.
 4. The friend accepts.
 
-### Clean up old sign-in records
+### Clean up old records
 
-Sign-in starts clean up old records automatically. To clean up everything
+**Every week (0120).** A GitHub Actions job can start the cleanup. Set it up once, before
+you turn Slack import on:
+
+1. Create a key and save it in your password manager. Never put it in a chat or a file:
+   `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+2. Railway, the FlowPilot service, **Variables**: add `FLOWPILOT_CLEANUP_KEY`.
+3. GitHub, the repository's **Settings > Secrets and variables > Actions**: add the secrets
+   `FLOWPILOT_CLEANUP_KEY` (the same value) and `FLOWPILOT_CLEANUP_ORIGIN` (the site's
+   address, `https://….up.railway.app`, without a slash at the end).
+4. GitHub, your account's **Settings > Notifications > Actions**: turn on email for failed
+   workflows.
+5. Open **Actions > Retention cleanup > Run workflow**. It should print "Finished."
+6. Test the email once: set a wrong key of the same length in GitHub, run the job, and wait
+   for the email. Then set the right key and run it again.
+
+If the job fails, open its log. "Partly done" means that Slack could not be asked about
+someone. If that repeats, ask them to disconnect Slack, or run `delete_slack_data`.
+
+**Once a month,** check that the job's last run is green and less than 8 days old. GitHub
+turns schedules off after 60 days without activity in the repository, and sends no failure
+email for that. If it is off, choose **Enable workflow** and run it.
+
+To replace the key, change it in Railway, wait for the deploy, then change it in GitHub.
+
+**By hand.** Sign-in starts clean up old records automatically. To clean up everything
 now, run `python -m flowpilot_api.purge_expired` in a shell inside the running
 container (`railway ssh`). The same command deletes write-limit counters
 whose day window started more than 2 days ago and, if it deleted any, prints
@@ -187,8 +211,8 @@ whose day window started more than 2 days ago and, if it deleted any, prints
 
 **If Slack import is on, run this command at least every two weeks.** It asks Slack
 whether each person still allows FlowPilot, and deletes the imported messages of anyone
-who removed it. Slack requires that within 14 business days, and nothing runs the
-command for you. If it prints "Could not check N Slack connection(s)", run it again
+who removed it. Slack requires that within 14 business days. The weekly job does this
+for you once it is set up. If it prints "Could not check N Slack connection(s)", run it again
 later. Before you turn Slack import off, ask everyone to disconnect it, or run
 `delete_slack_data` for them ([0118](implementation/0118-slack-import.md)).
 
