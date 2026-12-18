@@ -640,17 +640,20 @@ class ReplyDraftService:
 
         Drafts in the email's thread are checked first, then the rest: Gmail may file
         a draft in another thread (FP-083). The search is bounded, and only a search
-        that checked every draft may report the draft absent.
+        that checked every draft may report the draft absent. That needs Gmail's whole
+        list in one page: across pages, a draft added or deleted meanwhile can shift a
+        page boundary and hide another draft.
         """
         listed: list[CreatedDraft] = []
-        page_token = None
+        page_token, pages = None, 0
         for _ in range(VERIFY_PAGES):
             page = client.list_drafts(token, page_token)
+            pages += 1
             listed.extend(page.drafts)
             page_token = page.next_page_token
             if page_token is None:
                 break
-        complete = page_token is None and len(listed) <= VERIFY_GETS
+        complete = pages == 1 and page_token is None and len(listed) <= VERIFY_GETS
         thread = reply.row["thread_id"]
         ordered = sorted(listed, key=lambda draft: draft.thread_id != thread)
         marker = f"<{reply.row['marker']}@flowpilot.invalid>"

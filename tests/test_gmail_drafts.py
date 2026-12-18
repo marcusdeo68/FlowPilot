@@ -712,3 +712,28 @@ def test_a_complete_search_of_thirty_drafts_reports_absent(env, ready):
     other_drafts(env, 30, "t9")
     quiet = service(env, quiet_seconds=0)
     assert quiet.verify(member(env), env.workspace, ready.source)["state"] == "failed"
+
+
+def test_a_list_over_several_pages_is_never_complete(env, ready):
+    view = approved(ready)
+    env.drafts.create_error = DraftUncertain("timeout")  # Nothing was created.
+    save(ready, view)
+    other_drafts(env, 15, "t9")
+    env.drafts.page_size = 10  # 15 drafts over two pages: a boundary could shift.
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)
+    env.drafts.page_size = 100
+    assert (
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)["state"]
+        == "failed"
+    )
+
+
+def test_a_draft_in_another_thread_past_the_check_limit_stays_uncertain(env, ready):
+    view = approved(ready)
+    env.drafts.threads = {"t1": "t7"}
+    env.drafts.lose_answer = True
+    save(ready, view)
+    other_drafts(env, 30, "t1")  # Checked first, and they fill the limit.
+    with pytest.raises(ReplyConflict, match="search_incomplete"):
+        service(env, quiet_seconds=0).verify(member(env), env.workspace, ready.source)

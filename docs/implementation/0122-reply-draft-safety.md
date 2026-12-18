@@ -9,8 +9,10 @@ might already be in Gmail, found by the #131 audit. Reply drafts are still off.
   drafts in the email's thread, so a draft Gmail filed in another thread was reported
   absent, and saving again made a second draft. Now every listed draft can be checked,
   those in the thread first. The search is still bounded: 5 pages of 100 drafts and 30
-  checks. Only a search that checked every draft may report it absent; otherwise the
-  reply stays uncertain and the person is asked to look in Gmail.
+  checks. Only a search that checked every draft, from a single page of Gmail's list,
+  may report it absent; otherwise the reply stays uncertain and the person is asked to
+  look in Gmail. A list over several pages is never treated as complete, because a
+  draft added or deleted between pages can shift a page boundary and hide another.
 - **FP-084. The 90-day cleanup keeps an email while its reply is unresolved.** The
   cleanup deleted old imported emails, and the reply went with them, even while it
   was saving or uncertain. Now it skips those emails until the reply is saved, failed
@@ -44,8 +46,8 @@ cleanup deletes the email and its reply as usual.
 ## Validation
 
 `tests/test_gmail_drafts.py`: a draft in another thread is found; a partial search
-still never reports absent; exactly 30 drafts are checked fully, and absence is then
-reported; the cleanup keeps an email with an uncertain or saving reply, including a
+still never reports absent, nor does a list over several pages; exactly 30 drafts are
+checked fully, and absence is then reported; the cleanup keeps an email with an uncertain or saving reply, including a
 save starting on another connection at the same moment, and deletes it once resolved. `tests/test_gmail_import.py`,
 `tests/test_retention.py` and `tests/test_slack_import.py` still pass.
 
@@ -55,8 +57,10 @@ save starting on another connection at the same moment, and deletes it once reso
   filed in another thread may not be among those checked: the reply then stays
   uncertain and the person checks Gmail themselves. A Gmail search for the marker
   could remove this limit, but it has not been tried against real Gmail.
-- Gmail pages drafts with a page token. If drafts are added or deleted between pages,
-  a page boundary can shift and skip a draft while the search looks complete.
+- A save whose process crashed stays "saving" until the reply is next opened, when it
+  becomes uncertain. Until then the cleanup keeps its email, past 90 days if need be.
+- A person deleting the email itself, or leaving the workspace, still deletes a reply
+  that is saving or uncertain ([0121a](0121a-gmail-reply-drafts.md) limitations).
 - An email whose reply stays uncertain is kept past 90 days until the person checks
   Gmail or deletes the reply.
 
