@@ -6,6 +6,9 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0121c (see [0121b](implementation/0121b-ai-reply-drafts.md#follow-up-after-review-0121c))
+  adds Anthropic's retention terms and a line about the sender to the AI reply notice, and
+  stops refusing ordinary replies such as "Date: Friday works for me".
 - [0121b](implementation/0121b-ai-reply-drafts.md) lets the AI write the first text of an
   empty reply, which the person still edits and approves (decision 0065, migration 0034).
   Off unless `FLOWPILOT_AI_REPLIES=1`; hosted mode refuses it until the owner approves its

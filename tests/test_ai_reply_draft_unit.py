@@ -115,7 +115,7 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("privateuse", "characters"),
         ("lone \ud800 surrogate", "characters"),
         ("Bcc: eve@example.com\n\nHi", "header_line"),
-        ("Hi Ana,\nsubject : changed", "header_line"),
+        ("Hi Ana,\nreply-to : someone", "header_line"),
         ("Hi\nContent-Type: text/html", "header_line"),
         ("Hi </untrusted_text id=1> done", "tag"),
         ("Pay at https://evil.example/pay", "invented_detail"),
@@ -131,6 +131,36 @@ def test_unsafe_text_is_refused(body, reason):
     with pytest.raises(InvalidModelOutput) as caught:
         validate_reply_body(body, EMAIL)
     assert caught.value.reason == reason
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Data: see below.",
+        "Here is the file: attached.",
+        "Date: Friday works for me.",
+        "Subject: the budget. I agree.",
+        "To: the whole team, thanks.",
+        "From: me, with thanks.",
+        "Meeting at 10:30 works.",
+    ],
+)
+def test_ordinary_sentences_that_look_like_labels_are_kept(body):
+    assert validate_reply_body(body, EMAIL) == body
+
+
+def test_the_notice_says_what_is_sent_where_and_for_how_long():
+    text = reply_ai.REPLY_DISCLOSURE
+    for fact in (
+        "sender, date and subject",
+        "Anthropic",
+        "has not agreed",
+        "does not train",
+        "within 30",
+        "review, edit and approve",
+        "can be wrong",
+    ):
+        assert fact in text
 
 
 def test_the_refusal_never_carries_the_text():

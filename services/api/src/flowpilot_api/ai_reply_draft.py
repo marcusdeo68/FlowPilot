@@ -44,11 +44,16 @@ REPLY_DISCLOSURE_VERSION = 1
 # A placeholder until the owner approves the wording. Hosted mode refuses to start
 # with the feature on while NOTICE_APPROVED is False; a reviewed change flips it.
 NOTICE_APPROVED = False
+# The retention and training sentence follows Anthropic's privacy center (updated
+# 2026-07-01) and Commercial Terms (effective 2025-06-17), read on 2026-12-19. If either
+# changes, change the sentence and bump REPLY_DISCLOSURE_VERSION.
 REPLY_DISCLOSURE = (
     "Sends the email you are replying to, including its sender, date and subject, to "
-    "Anthropic, the AI provider, to write a first draft of your reply. Nothing is sent "
-    "until you ask, and nothing reaches Gmail until you review, edit and approve the "
-    "reply. The draft can be wrong."
+    "Anthropic, the AI provider, to write a first draft of your reply. The person who "
+    "wrote the email has not agreed to this, so use it only for email you are comfortable "
+    "sharing. Nothing is sent until you ask, and nothing reaches Gmail until you review, "
+    "edit and approve the reply. Anthropic does not train on it and deletes it within 30 "
+    "days, unless it is flagged for misuse. The draft can be wrong."
 )
 # Bump whenever the prompt or tool changes; a test pins it by hash.
 REPLY_PROMPT_VERSION = "reply-v1"
@@ -117,14 +122,18 @@ REPLY = Prompt(
 )
 
 # Lines a mail client could read as a header, at the start of the body or anywhere.
+# Names that also start ordinary sentences ("Date: Friday works", "Subject: the budget")
+# are left out. The text is set as the MIME body, so no line can become a header, and an
+# invented address is refused by the detail check.
 _HEADER_LINE = re.compile(
-    r"^(?:to|cc|bcc|from|sender|subject|reply-to|in-reply-to|references|message-id"
-    r"|date|return-path|mime-version|content-[a-z-]+)\s*:",
+    r"^(?:bcc|cc|sender|reply-to|in-reply-to|references|message-id"
+    r"|return-path|mime-version|content-[a-z-]+)\s*:",
     re.IGNORECASE | re.MULTILINE,
 )
 _ALLOWED_CONTROLS = frozenset("\n\t")
 # Schemes that work without "//", which the link check would not see.
-_BARE_SCHEME = re.compile(r"\b(?:data|javascript|vbscript|file|blob)\s*:", re.IGNORECASE)
+# A link needs something right after the colon, so "Data: see below" is ordinary text.
+_BARE_SCHEME = re.compile(r"\b(?:data|javascript|vbscript|file|blob)\s*:(?=\S)", re.IGNORECASE)
 
 
 def _bad_character(ch: str) -> bool:

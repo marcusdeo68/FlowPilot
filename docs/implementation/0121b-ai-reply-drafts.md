@@ -105,6 +105,23 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   second answer is dropped, but both are billed.
 - There is no page yet.
 
+## Follow-up after review (0121c)
+
+- The notice now also says that the person who wrote the email has not agreed to it being
+  sent, and that Anthropic does not train on it and deletes it within 30 days unless it is
+  flagged for misuse. That sentence follows Anthropic's privacy center (updated
+  2026-07-01) and Commercial Terms (effective 2025-06-17), read on 2026-12-19. If either
+  changes, change the sentence and bump `REPLY_DISCLOSURE_VERSION`. Version 1 is kept: no
+  one has accepted it, since the feature has never been on.
+- The checks refused ordinary replies. "Date: Friday works for me" or "Subject: the
+  budget" looked like headers, and "Data: see below" looked like a `data:` link. The
+  header check now covers only names no sentence starts with (`Bcc`, `Cc`, `Reply-To`,
+  `Content-Type` and the like). That is safe because the text is set as the email's body,
+  so no line can become a header, and an invented address is refused anyway. A bare-scheme
+  link now needs something right after the colon. A test keeps seven such sentences.
+- The owner's approval of the wording is still to be recorded; `NOTICE_APPROVED` stays
+  `False` until then.
+
 ## Next
 
 A page for the reply (UI work), the owner's approval of the notice, and a paid live check
