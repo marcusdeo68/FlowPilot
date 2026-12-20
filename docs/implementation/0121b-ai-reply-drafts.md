@@ -124,7 +124,7 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 - `javascript:` and `vbscript:` are refused however they are spaced. `data:`, `file:` and
   `blob:` are refused when something follows the colon directly or the next word holds a
   `/`, so "data: text/html,..." is refused and "Data: see below" is kept. Eleven spaced and
-  tabbed variants are tested; they fail against the first narrowed check.
+  tabbed variants are tested; ten of them pass the first narrowed check and now fail it.
 - The owner's approval of the wording is still to be recorded; `NOTICE_APPROVED` stays
   `False` until then.
 
