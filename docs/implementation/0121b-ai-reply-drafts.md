@@ -107,18 +107,24 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Follow-up after review (0121c)
 
-- The notice now also says that the person who wrote the email has not agreed to it being
-  sent, and that Anthropic does not train on it and deletes it within 30 days unless it is
-  flagged for misuse. That sentence follows Anthropic's privacy center (updated
-  2026-07-01) and Commercial Terms (effective 2025-06-17), read on 2026-12-19. If either
-  changes, change the sentence and bump `REPLY_DISCLOSURE_VERSION`. Version 1 is kept: no
-  one has accepted it, since the feature has never been on.
+- The notice now says what is sent in full (the email's sender, date, subject and text, up
+  to 2,000 characters), that the person who wrote the email has not agreed to it being
+  sent, and Anthropic's terms: no training, deletion within 30 days, but longer if flagged
+  under its usage policy (up to 2 years) or where the law requires. That follows Anthropic's
+  privacy center (updated 2026-07-01) and Commercial Terms (effective 2025-06-17), read on
+  2026-12-19; a test keeps each fact in the text. The notice is now version 2, so an
+  acceptance of the earlier wording no longer counts. If the terms change, change the
+  sentence and bump `REPLY_DISCLOSURE_VERSION` again.
 - The checks refused ordinary replies. "Date: Friday works for me" or "Subject: the
   budget" looked like headers, and "Data: see below" looked like a `data:` link. The
   header check now covers only names no sentence starts with (`Bcc`, `Cc`, `Reply-To`,
   `Content-Type` and the like). That is safe because the text is set as the email's body,
-  so no line can become a header, and an invented address is refused anyway. A bare-scheme
-  link now needs something right after the colon. A test keeps seven such sentences.
+  so no line can become a header, and an invented address is refused anyway. The test case
+  "subject : changed", once refused, is now among the kept sentences on purpose.
+- `javascript:` and `vbscript:` are refused however they are spaced. `data:`, `file:` and
+  `blob:` are refused when something follows the colon directly or the next word holds a
+  `/`, so "data: text/html,..." is refused and "Data: see below" is kept. Eleven spaced and
+  tabbed variants are tested; they fail against the first narrowed check.
 - The owner's approval of the wording is still to be recorded; `NOTICE_APPROVED` stays
   `False` until then.
 

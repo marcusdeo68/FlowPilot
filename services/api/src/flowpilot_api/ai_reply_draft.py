@@ -40,7 +40,7 @@ from flowpilot_api.reply_drafts import ReplyConflict, ReplyDraftService, ReplyNo
 from flowpilot_api.reply_mime import MAX_BODY
 from flowpilot_api.work_service import Principal
 
-REPLY_DISCLOSURE_VERSION = 1
+REPLY_DISCLOSURE_VERSION = 2
 # A placeholder until the owner approves the wording. Hosted mode refuses to start
 # with the feature on while NOTICE_APPROVED is False; a reviewed change flips it.
 NOTICE_APPROVED = False
@@ -48,12 +48,13 @@ NOTICE_APPROVED = False
 # 2026-07-01) and Commercial Terms (effective 2025-06-17), read on 2026-12-19. If either
 # changes, change the sentence and bump REPLY_DISCLOSURE_VERSION.
 REPLY_DISCLOSURE = (
-    "Sends the email you are replying to, including its sender, date and subject, to "
-    "Anthropic, the AI provider, to write a first draft of your reply. The person who "
-    "wrote the email has not agreed to this, so use it only for email you are comfortable "
-    "sharing. Nothing is sent until you ask, and nothing reaches Gmail until you review, "
-    "edit and approve the reply. Anthropic does not train on it and deletes it within 30 "
-    "days, unless it is flagged for misuse. The draft can be wrong."
+    "Sends the email you are replying to (its sender, date, subject and text, up to 2,000 "
+    "characters) to Anthropic, the AI provider, to write a first draft of your reply. The "
+    "person who wrote the email has not agreed to this, so use it only for email you are "
+    "comfortable sharing. Nothing is sent until you ask, and nothing reaches Gmail until "
+    "you review, edit and approve the reply. Anthropic does not train on it. It deletes it "
+    "within 30 days, but may keep it longer if it is flagged under its usage policy (up to "
+    "2 years) or the law requires. The draft can be wrong."
 )
 # Bump whenever the prompt or tool changes; a test pins it by hash.
 REPLY_PROMPT_VERSION = "reply-v1"
@@ -132,8 +133,14 @@ _HEADER_LINE = re.compile(
 )
 _ALLOWED_CONTROLS = frozenset("\n\t")
 # Schemes that work without "//", which the link check would not see.
-# A link needs something right after the colon, so "Data: see below" is ordinary text.
-_BARE_SCHEME = re.compile(r"\b(?:data|javascript|vbscript|file|blob)\s*:(?=\S)", re.IGNORECASE)
+# Schemes that work without "//", which the link check would not see. "javascript:" and
+# "vbscript:" are refused however they are spaced. "data:", "file:" and "blob:" are refused
+# when something follows the colon directly or the next word holds a "/", so "Data: see
+# below" stays ordinary text while "data: text/html,..." does not.
+_BARE_SCHEME = re.compile(
+    r"\b(?:javascript|vbscript)\s*:|\b(?:data|file|blob)\s*:(?:(?=\S)|\s+\S*/)",
+    re.IGNORECASE,
+)
 
 
 def _bad_character(ch: str) -> bool:

@@ -125,6 +125,17 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("Open javascript://docs.example.com/plan", "invented_detail"),
         ("See data:text/html,evil", "invented_detail"),
         ("Click JavaScript :alert(1)", "invented_detail"),
+        ("javascript: alert(1)", "invented_detail"),
+        ("javascript:\talert(1)", "invented_detail"),
+        ("javascript:\nalert(1)", "invented_detail"),
+        ("javascript:\xa0alert(1)", "invented_detail"),
+        ("vbscript: msgbox 1", "invented_detail"),
+        ("data: text/html,<b>x</b>", "invented_detail"),
+        ("data:\ttext/html,x", "invented_detail"),
+        ("data:\xa0text/html,x", "invented_detail"),
+        ("DATA : text/html,evil", "invented_detail"),
+        ("file: C:/secret", "invented_detail"),
+        ("blob: https://docs.example.com/x", "invented_detail"),
     ],
 )
 def test_unsafe_text_is_refused(body, reason):
@@ -143,6 +154,9 @@ def test_unsafe_text_is_refused(body, reason):
         "To: the whole team, thanks.",
         "From: me, with thanks.",
         "Meeting at 10:30 works.",
+        # Kept on purpose since 0121c: the text is the MIME body, so this is not a header.
+        "Hi Ana,\nsubject : changed",
+        "Data: see below, thanks.",
     ],
 )
 def test_ordinary_sentences_that_look_like_labels_are_kept(body):
@@ -150,17 +164,20 @@ def test_ordinary_sentences_that_look_like_labels_are_kept(body):
 
 
 def test_the_notice_says_what_is_sent_where_and_for_how_long():
-    text = reply_ai.REPLY_DISCLOSURE
-    for fact in (
-        "sender, date and subject",
+    facts = (
+        "sender, date, subject and text",
+        "2,000 characters",
         "Anthropic",
         "has not agreed",
         "does not train",
-        "within 30",
+        "within 30 days",
+        "up to 2 years",
+        "the law requires",
         "review, edit and approve",
         "can be wrong",
-    ):
-        assert fact in text
+    )
+    for fact in facts:
+        assert fact in reply_ai.REPLY_DISCLOSURE
 
 
 def test_the_refusal_never_carries_the_text():
