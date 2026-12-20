@@ -130,15 +130,23 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   removed, case-folded), so fullwidth letters, a fullwidth colon or an accent cannot hide
   a scheme. Words such as "Data: 3,4 rows" are refused too, a cost accepted for safety;
   "javascript&colon;" or "javascript%3A" stay as text, since plain text decodes neither.
+- `javascript:` and `vbscript:` are also looked for with every space, tab and line break
+  removed, since URL parsers drop tabs and line breaks inside a URL: "java\tscript:",
+  "java script:" and "xjavascript:" are refused. Header-shaped lines are checked on the
+  folded text too, so a fullwidth "Ｂｃｃ：" line is refused.
 - Every combining mark (Mn, Mc, Me) is removed before that check, also in the 0068 link
   check, so a mark such as U+0903 cannot split "javascript" or a domain. Marks are removed
-  after case folding, which can add one ("İ" folds to "i" and U+0307). Colon look-alikes
+  after case folding, which can add one ("İ" folds to "i" and U+0307). As a result, a
+  copy of a link from the email with a mark added ("paypa\u0903l.com") counts as that
+  link. It cannot point anywhere new: such a domain does not resolve. Colon look-alikes
   that NFKC keeps (U+2236, U+A789, U+02D0, U+02D1, U+0589) count as a colon.
 - Known limit: look-alike letters are not mapped, in any script. Cyrillic "ј", the
   dotless "ı", the Latin alpha "ɑ" or a small capital "ᴊ" can disguise "javascript:", as
-  can rarer colon look-alikes, and a scheme glued to a word ("xjavascript:") is not seen.
+  can rarer colon look-alikes. A `data:`, `file:` or `blob:` glued to a preceding letter,
+  digit or underscore ("x_data:a,b") is not seen.
   The list of look-alikes never ends, and none of these make a link: the text is a plain
-  text body, which Gmail does not turn into a `javascript:` or `data:` link, and the person
+  text body, which we expect Gmail not to turn into a `javascript:` or `data:` link (not
+  verified against Gmail), and the person
   reads it before approving. The scheme check is a second layer, not the guarantee. Letters that
   render as blank space (Hangul fillers, the braille blank) are refused. Hindi and Tamil
   replies, which use such marks, are kept.

@@ -142,6 +142,10 @@ _ALLOWED_CONTROLS = frozenset("\n\t")
 _BARE_SCHEME = re.compile(
     r"\b(?:javascript|vbscript)\s*:|\b(?:data|file|blob)\s*:(?:(?=\S)|\s+[^\s,;/<=()]*[,;/<=()])"
 )
+# URL parsers drop tabs and line breaks anywhere in a URL, so "java\tscript:" still runs.
+# These two are also looked for with every space removed ("java script:" is refused too).
+_SCRIPT_SCHEME = re.compile(r"(?:javascript|vbscript):")
+_SPACE = re.compile(r"\s+")
 
 
 # Colon look-alikes that NFKC leaves alone (ratio, modifier letter colon, triangular and
@@ -186,9 +190,11 @@ def validate_reply_body(body: str, email_text: str) -> str:
         raise InvalidModelOutput("too_long")
     if any(_bad_character(ch) for ch in body):
         raise InvalidModelOutput("characters")
-    if _HEADER_LINE.search(body):
+    folded = _folded(body)
+    # Also on folded text, so a fullwidth "Ｂｃｃ：" line counts as a header line.
+    if _HEADER_LINE.search(body) or _HEADER_LINE.search(folded):
         raise InvalidModelOutput("header_line")
-    if _BARE_SCHEME.search(_folded(body)):
+    if _BARE_SCHEME.search(folded) or _SCRIPT_SCHEME.search(_SPACE.sub("", folded)):
         raise InvalidModelOutput("invented_detail")
     if "untrusted_text" in body.casefold():
         raise InvalidModelOutput("tag")
