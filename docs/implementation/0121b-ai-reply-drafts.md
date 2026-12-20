@@ -89,8 +89,8 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Limitations
 
-- The notice text awaits the owner's approval, so the feature cannot be turned on in hosted
-  mode yet.
+- Hosted mode refused the feature until the owner approved the notice; they approved the
+  version 2 wording on 2026-12-19 (see the follow-up below).
 - The model can still write something wrong or unwise in plain words. The checks stop links,
   contacts, headers and hidden characters, not bad advice: the person reads it before
   approving.
@@ -130,14 +130,20 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   a scheme. Words such as "Data: 3,4 rows" are refused too, a cost accepted for safety;
   "javascript&colon;" or "javascript%3A" stay as text, since plain text decodes neither.
 - Every combining mark (Mn, Mc, Me) is removed before that check, also in the 0068 link
-  check, so a mark such as U+0903 cannot split "javascript" or a domain. Letters that
+  check, so a mark such as U+0903 cannot split "javascript" or a domain. Marks are removed
+  after case folding, which can add one ("İ" folds to "i" and U+0307). Colon look-alikes
+  that NFKC keeps (U+2236, U+A789, U+02D0, U+0589) count as a colon. Letters from other
+  scripts that look like Latin ones (Cyrillic "ј") are not mapped; the text is plain, so
+  such a word is not a link, and the person reads it before approving. Letters that
   render as blank space (Hangul fillers, the braille blank) are refused. Hindi and Tamil
   replies, which use such marks, are kept.
 - A test stores an acceptance of version 1 and checks that it no longer counts.
 - The notice also says Anthropic may keep the email to enforce its usage policy, not only
   when flagged. It stays version 2, since version 2 was never released.
-- The owner's approval of the wording is still to be recorded; `NOTICE_APPROVED` stays
-  `False` until then.
+- The owner approved the version 2 wording on 2026-12-19, so `NOTICE_APPROVED` is now
+  `True` and a test pins the approved text by hash. Hosted mode can now start with the
+  feature on, but nothing turns it on: `FLOWPILOT_AI_REPLIES` stays unset, and there is no
+  page yet.
 
 ## Next
 

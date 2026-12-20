@@ -1,5 +1,6 @@
 """AI-proposed reply text: prompt, output checks and settings, without a database (0121b)."""
 
+import hashlib
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -150,6 +151,12 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("javascript\u0bbe:alert(1)", "invented_detail"),
         ("file\u0903: x,y", "invented_detail"),
         ("Pay at evil\u0903.example/pay", "invented_detail"),
+        ("Pay at evil\u0130.example/pay", "invented_detail"),
+        ("javascr\u0130pt:alert(1)", "invented_detail"),
+        ("javascript\u2236alert(1)", "invented_detail"),
+        ("javascript\ua789alert(1)", "invented_detail"),
+        ("javascript\U00013441:alert(1)", "characters"),
+        ("javascript\U0001d159:alert(1)", "characters"),
         ("javascript\u2800:alert(1)", "characters"),
         ("data\u3164: a,b", "characters"),
         ("data\u1160: a,b", "characters"),
@@ -240,7 +247,8 @@ def test_it_is_off_unless_asked():
         ({"FLOWPILOT_AI_REPLIES": "1"}, True, True, True, "approve the AI reply notice"),
     ],
 )
-def test_a_wrong_setup_fails_at_startup(environ, ai, drafts, hosted, message):
+def test_a_wrong_setup_fails_at_startup(environ, ai, drafts, hosted, message, monkeypatch):
+    monkeypatch.setattr(reply_ai, "NOTICE_APPROVED", False)
     with pytest.raises(ValueError, match=message):
         ReplyAiService.from_environment(*services(ai, drafts), hosted=hosted, environ=environ)
 
@@ -264,6 +272,12 @@ def test_hosted_mode_works_once_the_notice_is_approved(monkeypatch):
     assert service.enabled
 
 
-def test_the_notice_is_still_awaiting_approval():
-    # Flip this only with the owner's approval of REPLY_DISCLOSURE (0121b).
-    assert reply_ai.NOTICE_APPROVED is False
+# The owner approved exactly this text on 2026-12-19. Changing the notice needs their
+# approval of the new text, a new REPLY_DISCLOSURE_VERSION and a new pin here.
+APPROVED_NOTICE_SHA256 = "901103934ef21ce4b14ce61efe57001b651eea34a8ce4aa13871c2327f30835a"
+
+
+def test_the_approved_notice_is_the_one_shown():
+    digest = hashlib.sha256(reply_ai.REPLY_DISCLOSURE.encode()).hexdigest()
+    assert reply_ai.NOTICE_APPROVED is True
+    assert (digest, reply_ai.REPLY_DISCLOSURE_VERSION) == (APPROVED_NOTICE_SHA256, 2)

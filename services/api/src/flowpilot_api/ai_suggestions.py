@@ -531,14 +531,15 @@ _PLAIN_SCHEMES = frozenset({"http", "https"})
 
 
 def _canonical(value: str) -> str:
-    value = unicodedata.normalize("NFKC", value).translate(_IDNA_DOTS)
+    # Case-fold before dropping marks: folding can add one ("İ" becomes "i" and U+0307).
+    value = unicodedata.normalize("NFKC", value).translate(_IDNA_DOTS).casefold()
     value = "".join(
         "-" if unicodedata.category(ch) == "Pd" or ch == "−" else ch
         for ch in value
         # Format characters and combining marks left after NFKC (a mark with no
         # precomposed letter, such as U+0903) would otherwise split a link token.
         if unicodedata.category(ch) != "Cf" and not unicodedata.category(ch).startswith("M")
-    ).casefold()
+    )
     for old, new in _DEFANGED:
         value = value.replace(old, new)
     return value

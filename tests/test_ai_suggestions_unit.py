@@ -258,6 +258,9 @@ BYPASSES = [
     "Call 555/867/5309",
     "Call 555_867_5309",
     "Call 555, 867, 5309",
+    # Combining marks, including one that case folding adds ("İ" is "i" and U+0307).
+    "Visit evil\u0903.example",
+    "Visit evil\u0130.example",
 ]
 
 

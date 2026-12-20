@@ -248,7 +248,8 @@ titles only, and a person accepts each task. A convincing request in an email ca
 become a suggestion, so the person must judge it, as they would the email itself.
 
 **Reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).** Off unless
-`FLOWPILOT_AI_REPLIES=1`, and hosted mode refuses it until the owner approves its notice.
+`FLOWPILOT_AI_REPLIES=1`. Hosted mode refuses it unless the owner approved the notice shown,
+which a test pins by hash (approved 2026-12-19, version 2).
 The person accepts a separate notice (`ai_reply_consents`) and asks for each draft. The
 stored email is sent as above; nothing else. The model answers with one tool holding only
 `abstain` and `body`; the text is refused if it holds a line starting with a header name

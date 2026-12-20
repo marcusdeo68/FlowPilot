@@ -41,9 +41,10 @@ from flowpilot_api.reply_mime import MAX_BODY
 from flowpilot_api.work_service import Principal
 
 REPLY_DISCLOSURE_VERSION = 2
-# A placeholder until the owner approves the wording. Hosted mode refuses to start
-# with the feature on while NOTICE_APPROVED is False; a reviewed change flips it.
-NOTICE_APPROVED = False
+# The owner approved this exact wording (version 2) on 2026-12-19. Hosted mode refuses to
+# start with the feature on while NOTICE_APPROVED is False. A test pins the approved text,
+# so any change to it must be approved again and the pin updated.
+NOTICE_APPROVED = True
 # The retention and training sentence follows Anthropic's privacy center (updated
 # 2026-07-01) and Commercial Terms (effective 2025-06-17), read on 2026-12-19. If either
 # changes, change the sentence and bump REPLY_DISCLOSURE_VERSION.
@@ -143,18 +144,26 @@ _BARE_SCHEME = re.compile(
 )
 
 
+# Colon look-alikes that NFKC leaves alone (ratio, modifier letter colon, triangular colon,
+# Armenian full stop).
+_COLON_LOOKALIKES = str.maketrans(dict.fromkeys("\u2236\ua789\u02d0\u0589", ":"))
+
+
 def _folded(body: str) -> str:
     """Compatibility forms as plain letters (fullwidth "ｊ" as "j", "\uff1a" as ":"),
     every combining mark (Mn, Mc, Me) removed, case-folded, so a look-alike cannot hide
     a scheme."""
-    decomposed = unicodedata.normalize("NFKD", body)
+    # Case-fold first: folding can add a mark ("İ" becomes "i" and U+0307).
+    decomposed = unicodedata.normalize("NFKD", body.casefold())
     plain = "".join(ch for ch in decomposed if not unicodedata.category(ch).startswith("M"))
-    return unicodedata.normalize("NFKC", plain).casefold()
+    return unicodedata.normalize("NFKC", plain).casefold().translate(_COLON_LOOKALIKES)
 
 
 # Letters that render as blank space (Hangul fillers, the braille blank), so they could
 # split a word such as "javascript" while looking like nothing.
-_BLANK_LETTERS = frozenset("\u115f\u1160\u3164\uffa0\u2800")
+_BLANK_LETTERS = frozenset(
+    "\u115f\u1160\u3164\uffa0\u2800\U00013441\U00013442\U0001d159\U0001da7f\U0001da80"
+)
 
 
 def _bad_character(ch: str) -> bool:
