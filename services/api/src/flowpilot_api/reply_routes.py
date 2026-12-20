@@ -30,7 +30,7 @@ from flowpilot_api.session_routes import session_cookie
 PATH = "/api/v2/workspaces/{workspace_id}/sources/{source_id}/reply"
 DIGEST = r"^[0-9a-f]{64}$"
 
-_CONFLICTS = {
+REPLY_CONFLICTS = {
     "different_accounts": "Gmail and Gmail drafts are connected to different accounts.",
     "locked": "This reply is being saved. Check Gmail first.",
     "stale": "This reply changed. Reload it and review it again.",
@@ -41,6 +41,8 @@ _CONFLICTS = {
     "not_uncertain": "There is nothing to check for this reply.",
     "too_early": "Gmail may still be saving it. Check again in a moment.",
     "unresolved": "Gmail may still be saving this reply. Try again in a moment.",
+    "not_empty": "Clear the reply text first, or edit it yourself.",
+    "changed": "The reply changed while the AI was writing; nothing was changed.",
     "search_incomplete": (
         "There are too many drafts to check. Look for this reply in Gmail. If it is"
         " not there, delete it here and write it again."
@@ -85,7 +87,7 @@ def reply_routes(
             raise HTTPException(409, "This email already has a reply.") from exc
         except ReplyConflict as exc:
             headers = None if exc.retry_after is None else {"Retry-After": str(exc.retry_after)}
-            raise HTTPException(409, _CONFLICTS[exc.reason], headers=headers) from exc
+            raise HTTPException(409, REPLY_CONFLICTS[exc.reason], headers=headers) from exc
         except NotConnected as exc:
             raise HTTPException(409, "Connect Gmail and Gmail drafts first.") from exc
         except ConnectionExpired as exc:

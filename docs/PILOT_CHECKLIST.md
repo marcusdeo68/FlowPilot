@@ -76,6 +76,9 @@ secrets or personal details here.
      `ANTHROPIC_CUSTOM_HEADERS` (startup refuses them).
   4. Add the "Optional AI suggestions" paragraph to the privacy notice you
      send, and run the live AI check in section 3.
+  5. Optional, later: AI-written reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).
+     The owner approves `REPLY_DISCLOSURE` in `ai_reply_draft.py`, a reviewed change sets
+     `NOTICE_APPROVED = True`, then set `FLOWPILOT_AI_REPLIES=1` (needs Gmail drafts too).
 
 ## 2. Identity (Auth0)
 

@@ -343,6 +343,11 @@ imported email with write access (anyone else gets 404):
 | `POST /save` | `{version, payload_sha256, request_id}` | `state` saved, failed or uncertain; 409 with `Retry-After` while running |
 | `POST /verify` | | saved or failed; 409 with `Retry-After` if too early, or when there are too many drafts to check; 503 keeps it uncertain |
 | `DELETE` | | 204; 409 with `Retry-After` while saving, or while uncertain during the two-minute wait |
+| `POST /ai-draft` | `{version, request_id, local_date}` | The reply filled by the AI ([0121b](implementation/0121b-ai-reply-drafts.md)); 409 without the reply notice, if the reply has text, is stale or changed during the call, or the request ID was used; 409 if the AI found nothing to reply to; 429 and 503 as for AI suggestions; 502 if the answer could not be used. Needs `FLOWPILOT_AI_REPLIES=1` |
+
+The reply notice: `GET /api/v2/ai/reply-settings` (with the notice text),
+`PUT /api/v2/ai/reply-consent` with `{disclosure_version}` and
+`POST /api/v2/ai/reply-consent/withdraw`.
 
 The reply has `state`, `version`, `account_email`, `to`, `reply_to_differs`, `subject`,
 `body`, `body_origin`, `payload_sha256`, `approval_expires_at`, `saved_at`, `threaded`

@@ -6,7 +6,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool, QueuePool
 
-SCHEMA_REVISION = "0033_reply_checked_absent"
+SCHEMA_REVISION = "0034_ai_reply_consents"
 
 
 def create_database_engine(url: str | None = None) -> Engine:

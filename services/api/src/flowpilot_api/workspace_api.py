@@ -19,7 +19,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from flowpilot_api.access import AccessDenied, EvidenceVisibility, Role, Visibility
-from flowpilot_api.ai_routes import ai_routes
+from flowpilot_api.ai_reply_draft import ReplyAiService
+from flowpilot_api.ai_routes import ai_reply_routes, ai_routes
 from flowpilot_api.ai_suggestions import AiSuggestionService
 from flowpilot_api.browser_sessions import (
     BrowserConfig,
@@ -337,6 +338,8 @@ def create_workspace_app(
         )
     )(engine)
     replies = ReplyDraftService(engine, gmail_service, drafts_service)
+    # Off by default; on without AI, Gmail drafts or (hosted) an approved notice fails here.
+    reply_ai = ReplyAiService.from_environment(ai_service, replies, hosted=hosted)
     # Invalid limit settings fail here, at startup.
     limiter = WriteLimiter(engine, write_limits or WriteLimits.from_environment(), write_clock)
     cleanup_key = cleanup_key or cleanup_key_from_environment()
@@ -1145,6 +1148,7 @@ def create_workspace_app(
                 )
             )
         app.include_router(reply_routes(replies, read_identity, write_identity))
+        app.include_router(ai_reply_routes(reply_ai, read_identity, write_identity))
     if proxy is not None:
         app.add_middleware(AuthenticatedIngress, config=proxy)
     if railway_edge and browser_config is not None:

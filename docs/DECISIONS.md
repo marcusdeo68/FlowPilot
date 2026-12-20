@@ -1,5 +1,17 @@
 # Architecture decisions
 
+## 0065 - The AI may only fill an empty reply, under its own notice
+
+**Decision:** The AI writes the first text of a reply to an imported email when the person
+asks. It fills only an empty reply that is still being edited, never chooses recipients or
+subject, and needs its own notice. Hosted mode waits for the owner to approve that notice.
+
+**Why:** The person approves the exact text before anything reaches Gmail (0064), so the AI
+adds no new outside action. Filling only an empty reply means typed words are never lost.
+
+**Trade-off:** The person must clear the text to ask again. The model can still write
+something wrong in plain words, which only the person's review catches.
+
 ## 0064 - Approved replies are saved as Gmail drafts, through a separate grant
 
 **Decision:** FlowPilot's first outside action saves a reply the person approved as a

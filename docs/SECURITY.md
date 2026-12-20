@@ -247,6 +247,19 @@ may try to instruct the model. The limits above hold: no tools that act, grounde
 titles only, and a person accepts each task. A convincing request in an email can still
 become a suggestion, so the person must judge it, as they would the email itself.
 
+**Reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).** Off unless
+`FLOWPILOT_AI_REPLIES=1`, and hosted mode refuses it until the owner approves its notice.
+The person accepts a separate notice (`ai_reply_consents`) and asks for each draft. The
+stored email is sent as above; nothing else. The model answers with one tool holding only
+`abstain` and `body`; the text is refused if it holds a header-shaped line, a control,
+format, private-use or separator character, the prompt's tags, more than 5,000 characters,
+or a link, address, handle or phone-length number that is not in the email. It is written
+only into an empty reply in `editing`, at the version the person saw, rechecked after the
+call; anything else drops the answer. Recipient, subject and thread never come from the
+model, and the person approves the exact text before it can reach Gmail (0121a). Usage
+rows, caps, logging and deletion are the same as above; the reply's text lives with the
+reply.
+
 ## External action approval
 
 Sending email or messages, changing events, and editing provider data are external side effects. Each action proposal must identify the connected account, provider, exact target, content/payload version, requested operation, and expiry. Approval is recorded against that exact payload. Any edit invalidates approval. The executor must re-check authorization immediately before execution, use an idempotency key, record the provider response, and verify the final state. A model-generated draft or tool call is never approval.
@@ -598,7 +611,7 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
   monthly spend limit; never an Admin key. It is stored only in the Railway
   variable `FLOWPILOT_ANTHROPIC_API_KEY`. Rotate it in the Console if exposed.
 - **Data sent.** The pasted text or the chosen imported email (sender, date, subject
-  and text), the local date, the fixed system prompt and tool schema. No FlowPilot
+  and text, also to draft a reply in 0121b), the local date, the fixed system prompt and tool schema. No FlowPilot
   identifiers.
 - **Retention and training (fetched 2026-12-01; the owner must re-check before
   enabling).** Anthropic's privacy center says that for its commercial

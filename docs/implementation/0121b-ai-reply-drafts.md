@@ -1,0 +1,111 @@
+# 0121b: The AI proposes a reply's text
+
+Part 0121a lets a person write a reply to an imported email, approve it and save it as a
+Gmail draft. This part lets them ask the AI to write the first draft of that text. The AI
+only fills the reply's text box. The person still reads, edits and approves the reply, and
+only then can it be saved to Gmail. Nothing is ever sent.
+
+Off unless `FLOWPILOT_AI_REPLIES=1`, which needs AI suggestions (`FLOWPILOT_AI_SUGGESTIONS=1`)
+and Gmail drafts (`FLOWPILOT_GMAIL_DRAFTS=1`). In hosted mode the server also refuses to start
+with it on until the owner approves the notice text (`NOTICE_APPROVED` in
+`ai_reply_draft.py`). There is no page yet: the routes are ready for one.
+
+## What changed
+
+- `POST /api/v2/workspaces/{workspace_id}/sources/{source_id}/reply/ai-draft` with
+  `{version, request_id, local_date}` fills an **empty** reply that is still being edited and
+  returns the reply, now with `body_origin: "ai"` and a new version.
+- A separate notice: `GET /api/v2/ai/reply-settings` (which includes the notice text),
+  `PUT /api/v2/ai/reply-consent` and `POST /api/v2/ai/reply-consent/withdraw`. Accepting the
+  task-suggestion notice does not cover replies. Migration 0034 adds `ai_reply_consents`.
+- The AI pipeline from 0068 now takes each prompt's own output limit and notice table, so the
+  reply prompt reserves its larger worst-case cost against the same daily limit and monthly
+  budget.
+
+## Request and data path
+
+1. **Check and reserve** (one transaction). Write access, then the reply notice, then the
+   reply itself, locked in the usual order (membership, email, reply): it must be empty,
+   in `editing`, and at the `version` the page sent. Then the daily limit and monthly budget,
+   under the shared advisory lock, and a usage row is reserved.
+2. **Ask the model** with no transaction open. The stored email text (sender, date, subject
+   and body, at most 2,000 characters) and the local date are sent, between tags with a
+   random ID. No account, recipients, workspace or reply text.
+3. **Check the answer** (no database). One call of `record_reply_draft` with only `abstain`
+   and `body`. The text is refused if it is empty, longer than 5,000 characters, holds a
+   control, format (including bidi), private-use or separator character, has a line that
+   looks like a mail header, mentions the prompt's tags, or holds a link, address, handle or
+   phone-length number that is not in the email (the 0068 check), or a `data:`, `javascript:`,
+   `vbscript:`, `file:` or `blob:` link.
+4. **Write only if nothing changed** (one transaction). Write access again, the reply locked
+   again, and it must still be empty, in `editing` and at the same version. Then the text is
+   stored, the version goes up, and an `ai_filled` event is recorded.
+
+If the person typed, approved, deleted the reply or lost access while the model was
+writing, step 4 drops the answer (`discarded`) and keeps what they did.
+
+## Why it is built this way
+
+- **The model writes text, nothing else.** Recipient, subject, thread and account come from
+  the email (0121a), and the tool schema has no field for them. The approval hash covers the
+  text, so whatever the AI wrote is exactly what the person approves.
+- **Only an empty reply.** Never replacing typed text is simpler to trust than a merge. To
+  try again, the person clears the text.
+- **Compare-and-set on the version** instead of holding a lock during a model call that can
+  take seconds. The same version number already protects approvals.
+- **Its own notice**, because sending an email to draft a reply is a different purpose from
+  finding tasks, and the person should agree to each.
+- **Hosted mode waits for the owner.** The notice is a placeholder. A code constant that only a
+  reviewed change can flip is harder to turn on by accident than a setting.
+
+## Example
+
+Ana asks "Can you send the plan?". The person opens the reply, which is empty at version 1,
+and asks for a draft. The model answers `{"abstain": false, "body": "Hi Ana,\n\nHere is the
+plan. [attach it]\n\nThanks"}`. The checks pass, the reply becomes version 2 with that text
+and `body_origin: "ai"`. The person adds the attachment note, which makes version 3 with
+`body_origin: "person"`, approves it and saves it to Gmail.
+
+Had the model written "Pay at https://evil.example", the link is not in Ana's email, so the
+answer is refused with 502, the reply stays empty at version 1, and the usage row says
+`invalid_output`.
+
+## Validation
+
+- `tests/test_ai_reply_draft_unit.py` (46): the prompt pinned by hash, the two-field tool,
+  every refusal reason with its own example, details from the email allowed, plain text in
+  several scripts kept, the refusal never carries the text, and the startup checks (off by
+  default, wrong values, missing AI or Gmail drafts, a budget too small for one reply,
+  hosted before approval, hosted after).
+- `tests/test_ai_reply_draft.py` (28, PostgreSQL, fake model and fake Google): the full path
+  to a saved draft, off by default, the notice (task notice does not count, stale version,
+  withdrawal), only the person's own reply, text never replaced, a stale version, an edit,
+  deletion, loss of access and an approval during the call, a reused request ID, six kinds
+  of unusable answer, an abstention (409, so it differs from a malformed request's 422), an outage, the shared daily limit, the larger
+  reservation against the budget, 422s that never echo input, logs without text, the export,
+  operator deletion, and migration 0034's refused and clean downgrades.
+- With the version check removed from step 4, the edit-during-the-call test fails.
+- No live model call was made: none is approved.
+
+## Limitations
+
+- The notice text awaits the owner's approval, so the feature cannot be turned on in hosted
+  mode yet.
+- The model can still write something wrong or unwise in plain words. The checks stop links,
+  contacts, headers and hidden characters, not bad advice: the person reads it before
+  approving.
+- A long reply in a script that needs many tokens per character can hit the 4,096-token
+  output limit; it is then refused as truncated.
+- A reply costs about twice a task suggestion in the worst case, from the same budget. A
+  budget too small for one reply is refused at startup.
+- Links spelled out to dodge the check ("evil . example / pay", "eve (at) evil dot
+  example") pass it. They are not clickable, and the person reads the text before
+  approving.
+- Two requests for the same reply with different request IDs can both reach the model; the
+  second answer is dropped, but both are billed.
+- There is no page yet.
+
+## Next
+
+A page for the reply (UI work), the owner's approval of the notice, and a paid live check
+with the owner's approval.
