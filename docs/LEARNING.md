@@ -839,3 +839,11 @@ Read [0121a](implementation/0121a-gmail-reply-drafts.md). Remove `version` from
 `save`, skip the check for an earlier draft and predict which test in
 `tests/test_gmail_drafts.py` fails. Finally, explain why Gmail answering 500 makes the
 reply "uncertain" while answering 400 makes it "failed".
+
+## Writing only if nothing changed
+
+Read [0121b](implementation/0121b-ai-reply-drafts.md). The model call happens between two
+transactions. In `apply_ai_body`, drop the version check and predict which test in
+`tests/test_ai_reply_draft.py` fails, and what the person would lose. Then explain why the
+reply is not simply kept locked during the call. Finally, find the line in the tool schema
+that keeps the model from choosing who the reply goes to.

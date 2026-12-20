@@ -259,6 +259,51 @@ class ReplyDraftService:
         except SQLAlchemyError as exc:
             raise ConnectionStorageUnavailable from exc
 
+    # AI proposal (0121b). Called inside the AI service's own transactions.
+
+    def ai_email_text(
+        self, c: Connection, principal: Principal, workspace_id: UUID, source_id: UUID, version: int
+    ) -> str:
+        """The email's stored text, if the reply is empty, being edited and at ``version``."""
+        self._require()
+        _, reply = self._locked(c, principal, workspace_id, source_id)
+        r = reply.row
+        if r["body"]:
+            raise ReplyConflict("not_empty")
+        if r["state"] != "editing":
+            raise ReplyConflict("locked")
+        if r["version"] != version:
+            raise ReplyConflict("stale")
+        return c.execute(
+            text("SELECT excerpt FROM source_items WHERE workspace_id=:workspace AND id=:source"),
+            {"workspace": workspace_id, "source": source_id},
+        ).scalar_one()
+
+    def apply_ai_body(
+        self,
+        c: Connection,
+        principal: Principal,
+        workspace_id: UUID,
+        source_id: UUID,
+        version: int,
+        body: str,
+    ) -> dict[str, Any]:
+        """Write the AI's text only if nothing changed since ``version`` was read."""
+        self._require()
+        body = clean_body(body)
+        user_id, reply = self._locked(c, principal, workspace_id, source_id)
+        r = reply.row
+        if r["state"] != "editing" or r["version"] != version or r["body"]:
+            raise ReplyConflict("changed")
+        c.execute(
+            text("""UPDATE reply_drafts SET body=:body, body_origin='ai', version=version+1,
+            updated_at=clock_timestamp() WHERE id=:id"""),
+            {"body": body, "id": r["id"]},
+        )
+        self._event(c, workspace_id, user_id, r["id"], "ai_filled")
+        _, reply = self._locked(c, principal, workspace_id, source_id)
+        return self._view(c, reply)
+
     # Steps the person takes
 
     def get(self, principal: Principal, workspace_id: UUID, source_id: UUID) -> dict[str, Any]:

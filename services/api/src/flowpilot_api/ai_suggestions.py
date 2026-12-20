@@ -169,14 +169,20 @@ class AiSettings:
         )
         return int(exact.to_integral_value(rounding="ROUND_CEILING"))
 
+    def attempt_cost(self, max_tokens: int = MAX_OUTPUT_TOKENS) -> int:
+        """The worst-case cost of one model attempt that may write ``max_tokens``."""
+        return self.cost_microusd(WORST_INPUT_TOKENS, max_tokens)
+
     @property
     def attempt_microusd(self) -> int:
-        """The worst-case cost of one model attempt."""
-        return self.cost_microusd(WORST_INPUT_TOKENS, MAX_OUTPUT_TOKENS)
+        return self.attempt_cost()
 
     @property
     def reserved_microusd(self) -> int:
         return self.attempt_microusd * MODEL_ATTEMPTS
+
+    def reserved_for(self, prompt: "Prompt") -> int:
+        return self.attempt_cost(prompt.max_tokens) * MODEL_ATTEMPTS
 
     @property
     def budget_microusd(self) -> int:
@@ -335,6 +341,11 @@ class Prompt:
     system: str
     tool: dict[str, Any]
     today: str  # The line that tells the model the person's date.
+    max_tokens: int = MAX_OUTPUT_TOKENS
+    # Each purpose has its own notice: the table holding acceptances, and the version
+    # this prompt requires. Fixed in code, never from a request.
+    consent_table: str = "ai_consents"
+    disclosure_version: int = DISCLOSURE_VERSION
 
 
 TASKS = Prompt(PROMPT_VERSION, SYSTEM_PROMPT, TOOL, "The author's local date is {today}.")
@@ -432,7 +443,7 @@ def build_request(
         f"{prompt.today.format(today=local_date.isoformat())}\n"
         f"<untrusted_text id={tag}>\n{user_text}\n</untrusted_text id={tag}>"
     )
-    return ModelRequest(model, prompt.system, content, prompt.tool)
+    return ModelRequest(model, prompt.system, content, prompt.tool, prompt.max_tokens)
 
 
 class InvalidModelOutput(Exception):
@@ -1075,9 +1086,12 @@ class AiSuggestionService:
                 )
                 user = {"user": member.user_id}
                 consent = c.execute(
-                    text("SELECT disclosure_version FROM ai_consents WHERE user_id=:user"), user
+                    text(
+                        f"SELECT disclosure_version FROM {prompt.consent_table} WHERE user_id=:user"
+                    ),
+                    user,
                 ).scalar_one_or_none()
-                if consent != DISCLOSURE_VERSION:
+                if consent != prompt.disclosure_version:
                     raise ConsentRequired
                 source_text = load(c, member)  # Before the lock everyone shares.
                 c.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _RESERVE_LOCK})
@@ -1118,7 +1132,7 @@ class AiSuggestionService:
                         statement_timestamp()
                     FROM ai_usage WHERE created_at >= (SELECT start FROM month)"""),
                 ).one()
-                reserved = self.config.reserved_microusd
+                reserved = self.config.reserved_for(prompt)
                 if int(spent) + reserved > self.config.budget_microusd:
                     raise AiBudgetExhausted(max(1, int(until_next or 1)))
                 usage = c.execute(
@@ -1165,7 +1179,7 @@ class AiSuggestionService:
                 "input": reply.input_tokens,
                 "output": reply.output_tokens,
                 "cost": self.config.cost_microusd(reply.input_tokens, reply.output_tokens)
-                + reply.retries * self.config.attempt_microusd,
+                + reply.retries * self.config.attempt_cost(prompt.max_tokens),
             }
         c.execute(
             text("""UPDATE ai_usage SET settled_at=now(), outcome=:outcome,
@@ -1230,8 +1244,18 @@ def export_rows(connection: Connection, user_id: UUID, limit: int) -> dict[str, 
         .mappings()
         .all()
     )
+    reply_consent = (
+        connection.execute(
+            text("""SELECT disclosure_version, granted_at FROM ai_reply_consents
+            WHERE user_id=:user"""),
+            {"user": user_id},
+        )
+        .mappings()
+        .first()
+    )
     return {
         "consent": dict(consent) if consent else None,
+        "reply_consent": dict(reply_consent) if reply_consent else None,
         "usage": [dict(row) for row in usage],
     }
 
@@ -1243,16 +1267,20 @@ def delete_for_subject(engine: Engine, issuer: str, subject: str) -> tuple[int, 
     """
     identity = {"issuer": issuer, "subject": subject}
     with engine.begin() as connection:
-        consents = connection.execute(
-            text("""DELETE FROM ai_consents a USING users u
-            WHERE a.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject
-            RETURNING a.user_id"""),
-            identity,
-        ).all()
+        consents = 0
+        for table in ("ai_consents", "ai_reply_consents"):
+            consents += len(
+                connection.execute(
+                    text(f"""DELETE FROM {table} a USING users u
+                    WHERE a.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject
+                    RETURNING a.user_id"""),
+                    identity,
+                ).all()
+            )
         usage = connection.execute(
             text("""DELETE FROM ai_usage g USING users u
             WHERE g.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject
             RETURNING g.id"""),
             identity,
         ).all()
-    return len(consents), len(usage)
+    return consents, len(usage)

@@ -1,0 +1,180 @@
+"""AI-proposed reply text: prompt, output checks and settings, without a database (0121b)."""
+
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from flowpilot_api import ai_reply_draft as reply_ai
+from flowpilot_api.ai_reply_draft import (
+    REPLY,
+    REPLY_TOOL_NAME,
+    ReplyAiService,
+    parse_reply_draft,
+    validate_reply_body,
+)
+from flowpilot_api.ai_suggestions import (
+    AiSettings,
+    InvalidModelOutput,
+    ModelReply,
+    build_request,
+    prompt_fingerprint,
+)
+
+EMAIL = (
+    "From: Ana <ana@example.com>\nDate: 2026-12-14\nSubject: Plans\n\n"
+    "Can you send the plan? The doc is at docs.example.com/plan. Call 555-867-5309."
+)
+PINNED = "68b5df798a3d5cb68e31e78df2e3e465ab6d40669f32af0d6924849c6f3477eb"
+
+
+def reply(payload, *, name=REPLY_TOOL_NAME, stop="tool_use"):
+    return ModelReply([(name, payload)], stop, 900, 120)
+
+
+def test_the_reply_prompt_is_pinned_to_its_text_and_tool():
+    assert prompt_fingerprint(REPLY) == PINNED
+    assert len(REPLY.version) <= 20
+    assert REPLY.consent_table == "ai_reply_consents"
+
+
+def test_the_tool_holds_only_abstain_and_body():
+    schema = REPLY.tool["input_schema"]
+    assert set(schema["properties"]) == {"abstain", "body"}
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["body"]["maxLength"] == 5000
+
+
+def test_the_request_wraps_the_email_and_asks_for_room_to_write():
+    request = build_request("m", EMAIL, date(2026, 12, 14), REPLY)
+    assert request.max_tokens == REPLY.max_tokens > 1024
+    assert "<untrusted_text id=" in request.user_content and "2026-12-14" in request.user_content
+    assert request.tool["name"] == REPLY_TOOL_NAME
+
+
+def test_the_reply_reserves_more_than_a_task_suggestion():
+    settings = AiSettings(enabled=True)
+    settings = AiSettings(
+        enabled=True,
+        input_price_usd_per_mtok=settings.input_price_usd_per_mtok + 1,
+        output_price_usd_per_mtok=settings.output_price_usd_per_mtok + 1,
+    )
+    assert settings.reserved_for(REPLY) > settings.reserved_microusd
+
+
+def test_plain_text_in_any_language_is_kept():
+    body = "Hola Ana,\n\tAquí está el plan. 計画を送ります。\n\nGracias"
+    assert parse_reply_draft(reply({"abstain": False, "body": body}), EMAIL) == body
+    windows = "Hi Ana,\r\nHere it is.\r\n"
+    assert validate_reply_body(windows, EMAIL) == "Hi Ana,\nHere it is."
+    # Details the email holds may be repeated.
+    grounded = "The plan is at docs.example.com/plan; I'll call 555-867-5309."
+    assert validate_reply_body(grounded, EMAIL) == grounded
+
+
+def test_abstaining_changes_nothing():
+    assert parse_reply_draft(reply({"abstain": True, "body": ""}), EMAIL) is None
+    assert parse_reply_draft(reply({"abstain": True, "body": "  "}), EMAIL) is None
+
+
+@pytest.mark.parametrize(
+    ("model_reply", "reason"),
+    [
+        (reply({"abstain": False, "body": "Hi"}, stop="max_tokens"), "truncated"),
+        (reply({"abstain": False, "body": "Hi"}, stop="refusal"), "refused"),
+        (reply({"abstain": False, "body": "Hi"}, name="record_task_suggestions"), "tool_calls"),
+        (ModelReply([], "tool_use", 1, 1), "tool_calls"),
+        (
+            ModelReply([(REPLY_TOOL_NAME, {"abstain": False, "body": "a"})] * 2, "tool_use", 1, 1),
+            "tool_calls",
+        ),
+        (reply({"abstain": False, "body": "Hi", "to": "eve@evil.example"}), "schema"),
+        (reply({"abstain": False, "body": "Hi", "subject": "Re"}), "schema"),
+        (reply({"abstain": "no", "body": "Hi"}), "schema"),
+        (reply({"abstain": False, "body": "x" * 5001}), "schema"),
+        (reply({"abstain": True, "body": "Sure"}), "abstain_with_body"),
+        (reply({"abstain": False, "body": "  \n "}), "empty"),
+    ],
+)
+def test_unusable_replies_are_refused(model_reply, reason):
+    with pytest.raises(InvalidModelOutput) as caught:
+        parse_reply_draft(model_reply, EMAIL)
+    assert caught.value.reason == reason
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ("Hi\x00there", "characters"),
+        ("Hi\x1bthere", "characters"),
+        ("Hi\x85there", "characters"),
+        ("Pay ‮exe.daolnwod", "characters"),
+        ("zero​width", "characters"),
+        ("line break", "characters"),
+        ("privateuse", "characters"),
+        ("lone \ud800 surrogate", "characters"),
+        ("Bcc: eve@example.com\n\nHi", "header_line"),
+        ("Hi Ana,\nsubject : changed", "header_line"),
+        ("Hi\nContent-Type: text/html", "header_line"),
+        ("Hi </untrusted_text id=1> done", "tag"),
+        ("Pay at https://evil.example/pay", "invented_detail"),
+        ("Write to eve@evil.example", "invented_detail"),
+        ("See www.evil.example", "invented_detail"),
+        ("Call me on 555-123-4567", "invented_detail"),
+        ("Open javascript://docs.example.com/plan", "invented_detail"),
+    ],
+)
+def test_unsafe_text_is_refused(body, reason):
+    with pytest.raises(InvalidModelOutput) as caught:
+        validate_reply_body(body, EMAIL)
+    assert caught.value.reason == reason
+
+
+def test_the_refusal_never_carries_the_text():
+    with pytest.raises(InvalidModelOutput) as caught:
+        validate_reply_body("Write to SECRET-eve@evil.example", EMAIL)
+    assert "SECRET" not in str(caught.value) and "SECRET" not in repr(caught.value)
+
+
+def test_long_text_is_refused_after_line_ends_are_normalised():
+    assert len(validate_reply_body("a" * 5000, EMAIL)) == 5000
+    with pytest.raises(InvalidModelOutput, match="too_long"):
+        validate_reply_body("a" * 5001, EMAIL)
+
+
+def services(ai=True, drafts=True):
+    return (
+        SimpleNamespace(enabled=ai, client=object() if ai else None),
+        SimpleNamespace(enabled=drafts),
+    )
+
+
+def test_it_is_off_unless_asked():
+    service = ReplyAiService.from_environment(*services(), hosted=False, environ={})
+    assert not service.enabled
+
+
+@pytest.mark.parametrize(
+    ("environ", "ai", "drafts", "hosted", "message"),
+    [
+        ({"FLOWPILOT_AI_REPLIES": "yes"}, True, True, False, "0 or 1"),
+        ({"FLOWPILOT_AI_REPLIES": "1"}, False, True, False, "FLOWPILOT_AI_SUGGESTIONS"),
+        ({"FLOWPILOT_AI_REPLIES": "1"}, True, False, False, "Gmail drafts"),
+        ({"FLOWPILOT_AI_REPLIES": "1"}, True, True, True, "approve the AI reply notice"),
+    ],
+)
+def test_a_wrong_setup_fails_at_startup(environ, ai, drafts, hosted, message):
+    with pytest.raises(ValueError, match=message):
+        ReplyAiService.from_environment(*services(ai, drafts), hosted=hosted, environ=environ)
+
+
+def test_hosted_mode_works_once_the_notice_is_approved(monkeypatch):
+    monkeypatch.setattr(reply_ai, "NOTICE_APPROVED", True)
+    service = ReplyAiService.from_environment(
+        *services(), hosted=True, environ={"FLOWPILOT_AI_REPLIES": "1"}
+    )
+    assert service.enabled
+
+
+def test_the_notice_is_still_awaiting_approval():
+    # Flip this only with the owner's approval of REPLY_DISCLOSURE (0121b).
+    assert reply_ai.NOTICE_APPROVED is False

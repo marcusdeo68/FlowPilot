@@ -123,4 +123,4 @@ deletion).
 
 ## Next increment
 
-0121b: the AI proposes the reply's text, which still needs the same approval.
+[0121b](0121b-ai-reply-drafts.md): the AI proposes the reply's text, which still needs the same approval.

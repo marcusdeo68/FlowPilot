@@ -158,6 +158,8 @@ and Slack imports messages the person marked with an emoji
 
 - [x] Save a reply the person approved as a Gmail draft, bound to its version and content,
   through a separate grant, never sending ([0121a](implementation/0121a-gmail-reply-drafts.md)).
+- [x] Let the AI write the first text of an empty reply, which the person still edits and
+  approves ([0121b](implementation/0121b-ai-reply-drafts.md)). Off until the owner approves its notice.
 
 Gmail `gmail.send` is sensitive, while `gmail.compose` is a restricted scope; the appropriate scope depends on whether FlowPilot only saves drafts or sends email. App verification and any assessment obligations must be addressed before launch ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)).
 

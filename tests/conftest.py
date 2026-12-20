@@ -24,6 +24,7 @@ def no_model_credentials(monkeypatch):
         "ANTHROPIC_LOG",
         "ANTHROPIC_CUSTOM_HEADERS",
         "FLOWPILOT_AI_SUGGESTIONS",
+        "FLOWPILOT_AI_REPLIES",
         "FLOWPILOT_GMAIL",
         "FLOWPILOT_GOOGLE_CLIENT_ID",
         "FLOWPILOT_GOOGLE_CLIENT_SECRET",
