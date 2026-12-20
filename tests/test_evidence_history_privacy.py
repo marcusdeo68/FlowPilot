@@ -293,7 +293,7 @@ def test_migration_round_trip_and_refused_downgrade(setup, pg):
         assert (
             connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
             == SCHEMA_REVISION
-            == "0031_slack_imports"
+            == "0034_ai_reply_consents"
         )
     service, workspace, _, users = setup
     insert = text("""INSERT INTO audit_events

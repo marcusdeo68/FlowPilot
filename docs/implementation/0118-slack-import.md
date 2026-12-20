@@ -51,13 +51,21 @@ Calendar, imported messages are deleted when the connection ends (decision 0062)
 | **Disconnect Slack** in FlowPilot | At once |
 | App removed, or account closed, in Slack | The next import, or the next `purge_expired` |
 
+Only `token_revoked` and `account_inactive` count as a removal, because those are the codes
+Slack documents for one. Anything else, such as `invalid_auth`, can have another cause, so
+it keeps the data and is reported as "could not check".
+
+An import holds its connection row while it stores, so ending the access at that moment
+waits and then deletes what was just stored. `purge_expired` also deletes messages of
+anyone without an active connection, in case something was missed.
+
 `forget_messages` deletes each unused source with its history. A source that a task uses
 as evidence, or in a workspace where the person can no longer write, cannot be deleted,
 so its summary, excerpt and reference are replaced. A suggestion made from it starts as a
 copy of the message, so its title is replaced too, and an unreviewed one is dismissed.
 
-**Nothing runs `purge_expired` automatically.** While Slack is on, the operator must run
-it at least every two weeks.
+**`purge_expired` must run at least every two weeks while Slack is on.** A
+[weekly job](0120-scheduled-cleanup.md) can start it, once it is set up.
 
 ## Why it is structured this way
 
@@ -70,6 +78,9 @@ it at least every two weeks.
   answer to the browser tab that asked.
 - **One fixed workspace.** `FLOWPILOT_SLACK_TEAM_ID` is sent to Slack and checked on the
   grant and on every import, so no other workspace can be connected by mistake.
+- **An active connection is not replaced.** Someone who is connected must disconnect
+  first. Otherwise they could connect another Slack account and keep the first one's
+  messages without FlowPilot noticing its removal.
 - **`identify` is accepted.** Slack adds it to every user token. Any other extra scope is
   refused.
 
@@ -82,7 +93,10 @@ it at least every two weeks.
 - `python -m flowpilot_api.delete_slack_data --subject …` deletes a person's connection
   and imported messages and asks Slack to revoke the token.
 - `purge_expired` exits with 1 when Slack could not be asked about a connection. Run it
-  again later.
+  again later. If the same connection fails every time, ask the person to disconnect.
+- **Before turning Slack off,** ask everyone to disconnect, or run `delete_slack_data` for
+  them. While it is off, nobody can disconnect and removals cannot be checked, so
+  `purge_expired` exits with 1 as long as a connection remains.
 
 ## Validation evidence
 

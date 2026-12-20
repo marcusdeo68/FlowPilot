@@ -57,6 +57,10 @@ class StaleDisclosure(Exception):
     pass
 
 
+class AlreadyConnected(Exception):
+    """This provider's active connection must be ended before connecting again."""
+
+
 class GrantRefused(Exception):
     """The provider answered, but the grant cannot be used. ``reason`` is a fixed label."""
 
@@ -101,6 +105,7 @@ class ProviderSpec:
     disclosure_version: int
     disclosure: str
     pkce: bool = True  # Whether the provider is sent the PKCE challenge.
+    replaceable: bool = True  # Whether connecting again may replace an active connection.
 
     @property
     def path(self) -> str:
@@ -268,6 +273,15 @@ class ConnectionService(ABC, Generic[C]):
         try:
             with self.engine.begin() as c:
                 user_id = self._user_id(c, principal, lock=True)
+                if (
+                    not self.spec.replaceable
+                    and c.execute(
+                        text("""SELECT 1 FROM provider_connections
+                        WHERE user_id=:user AND provider=:provider AND status='active'"""),
+                        {"user": user_id, "provider": self.spec.name},
+                    ).first()
+                ):
+                    raise AlreadyConnected  # Before the person is asked for consent.
                 # Only the newest pending connection of an account and provider can finish.
                 c.execute(
                     text("""UPDATE gmail_connect_transactions SET consumed_at=clock_timestamp()
@@ -346,11 +360,13 @@ class ConnectionService(ABC, Generic[C]):
             with self.engine.begin() as c:
                 user_id = self._user_id(c, principal, lock=True)
                 existing = c.execute(
-                    text("""SELECT id FROM provider_connections
+                    text("""SELECT id, status FROM provider_connections
                     WHERE user_id=:user AND provider=:provider FOR UPDATE"""),
                     {"user": user_id, "provider": self.spec.name},
-                ).scalar_one_or_none()
-                connection_id = existing or uuid4()
+                ).first()
+                if existing and existing.status == "active" and not self.spec.replaceable:
+                    raise GrantRefused("connected")
+                connection_id = existing.id if existing else uuid4()
                 sealed = keys.seal(granted.token, token_aad(connection_id, user_id, self.spec.name))
                 values = {
                     "id": connection_id,
@@ -441,6 +457,33 @@ class ConnectionService(ABC, Generic[C]):
             Sealed(row["key_id"], row["token_nonce"], row["token_ciphertext"]),
         )
 
+    def current(self, c: Connection, user_id: UUID) -> Claim:
+        """The active connection, without the import cooldown (0121a).
+
+        Raises ``NotConnected`` or ``ConnectionExpired``.
+        """
+        row = (
+            c.execute(
+                text("""SELECT id, version, status, account_email, account_name, key_id,
+                    token_nonce, token_ciphertext
+                FROM provider_connections WHERE user_id=:user AND provider=:provider"""),
+                {"user": user_id, "provider": self.spec.name},
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise NotConnected
+        if row["status"] != "active":
+            raise ConnectionExpired
+        return Claim(
+            row["id"],
+            user_id,
+            row["version"],
+            Account(row["account_email"], row["account_name"]),
+            Sealed(row["key_id"], row["token_nonce"], row["token_ciphertext"]),
+        )
+
     def unseal(self, claim: Claim) -> str:
         return self.unseal_stored(claim.id, claim.user_id, claim.sealed)
 
@@ -452,7 +495,10 @@ class ConnectionService(ABC, Generic[C]):
             raise ProviderUnavailable from exc
 
     def require_unchanged(self, c: Connection, claim: Claim) -> None:
-        """Hold the connection against a disconnect until the caller has stored its import.
+        """Hold the connection until the caller has stored its import.
+
+        A disconnect or an expiry then waits, and deletes what was just stored if it must.
+        Re-sealing the token does not have to wait.
 
         Reconnecting the same address meanwhile is harmless. Without an address to
         compare, any reconnect counts as a change.
@@ -469,6 +515,12 @@ class ConnectionService(ABC, Generic[C]):
     def mark_expired(self, connection_id: UUID, user_id: UUID, version: int) -> bool:
         """Drop a token the provider no longer accepts, unless the person reconnected since."""
         with self.engine.begin() as c:
+            # FOR UPDATE waits for an import that is storing (see require_unchanged); the
+            # update alone would not, and would miss what that import adds.
+            c.execute(
+                text("SELECT 1 FROM provider_connections WHERE id=:id FOR UPDATE"),
+                {"id": connection_id},
+            )
             changed = c.execute(
                 text("""UPDATE provider_connections SET status='expired', key_id=NULL,
                 token_nonce=NULL, token_ciphertext=NULL, version=version+1

@@ -29,6 +29,25 @@ verification for each revision. Update this file when an item's state changes.
   view. Prioritize access failures across all settled reads. Both Chromium
   regressions passed. Closed.
 
+- [0121b](implementation/0121b-ai-reply-drafts.md) lets the AI write the first text of an
+  empty reply, which the person still edits and approves (decision 0065, migration 0034).
+  Off unless `FLOWPILOT_AI_REPLIES=1`; hosted mode refuses it until the owner approves its
+  notice. Tested with a fake model only; no page yet.
+- [0122](implementation/0122-reply-draft-safety.md) fixes FP-083 and FP-084: Check Gmail
+  also looks outside the email's thread, and the 90-day cleanup keeps an email while its
+  reply is saving or uncertain.
+- [0121a](implementation/0121a-gmail-reply-drafts.md) saves a reply the person approved
+  as a draft in their Gmail, through a separate Gmail drafts connection (decision 0064,
+  migration 0032). Nothing is sent. Off unless `FLOWPILOT_GMAIL_DRAFTS=1`; no page yet.
+  Open verification gaps: never run against real Gmail, including whether Gmail keeps the
+  draft's Message-ID; the owner has not approved the connection notice yet.
+- [0120](implementation/0120-scheduled-cleanup.md) lets a weekly GitHub Actions job start
+  the retention cleanup with a key that can do nothing else (decision 0063, no migration).
+  The key and both secrets are set, and the first manual run finished.
+- Follow-ups from the audits of #124 to #128: an email is not sent again after a change
+  of view or a proxy timeout, a provider's long wait is not slept through, half-typed
+  dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
+  twice, and the same encryption key under two IDs is refused at startup.
 - [0118](implementation/0118-slack-import.md) connects one fixed Slack workspace and
   imports messages the person marked 📥 when they click **Import marked messages**
   (decisions 0061 and 0062, migration 0031). Ending the access deletes the imported
@@ -40,6 +59,7 @@ verification for each revision. Update this file when an item's state changes.
   of view or a proxy timeout, a provider's long wait is not slept through, half-typed
   dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
   twice, and the same encryption key under two IDs is refused at startup.
+  has not run against real Slack.
 - [0114](implementation/0114-email-suggestions.md) suggests tasks from one imported
   email when the person chooses **Suggest tasks with AI** (decision 0060, migration
   0030). Up to five suggestions belong to the email's source and are reviewed one by
@@ -1265,6 +1285,8 @@ Keep resolved entries so the reason for a fix remains discoverable.
 | FP-083 | When another tab created the first workspace, refreshing left the creation form open with the automatic suggestion. The chooser now distinguishes the untouched suggestion from user input. | The independent audit reproduced this on first run. `tests/test_login_browser.py::test_single_workspace_is_selected_on_load` now checks the collapsed form and blank name after refresh. |
 | FP-082 | Closing a sharing review after collapsing More actions tried to focus the hidden Share button. [0110b](implementation/0110b-jade-workspace.md) returns focus to the visible summary in that case and retains the Retry path for uncertain writes. | The independent Chromium audit reproduced focus falling to the page body. `tests/test_recovery_focus_browser.py::test_close_sharing_returns_focus_to_collapsed_actions` and both uncertain-write cases passed with the fix. |
 | FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_in_a_sidebar` passed with static positioning during first run and sticky positioning after creation. |
+| FP-083 | Fixed for mailboxes with at most 30 drafts in [0122](implementation/0122-reply-draft-safety.md); with more, the reply stays uncertain and the person checks Gmail. Found by the #131 audit: Check Gmail looked only at drafts in the email's thread and recorded "failed" when none matched, so a draft Gmail filed elsewhere could be saved twice. Every listed draft can now be checked, the thread first, and only a search of Gmail's whole list in a single page reports absent. | `test_a_draft_gmail_filed_in_another_thread_is_still_found` |
+| FP-084 | Fixed in [0122](implementation/0122-reply-draft-safety.md). Found by the #131 audit: the 90-day Gmail cleanup cascaded to replies that were saving or uncertain. The cleanup now skips those emails, re-checking under the source lock. | `test_the_cleanup_keeps_an_email_while_its_reply_is_unresolved`, `test_the_cleanup_waits_for_a_save_that_is_running` |
 | FP-044 | Railway idle usage was unmeasured. A second reading at 2026-12-14 02:16 UTC (`railway usage --json`, same billing period start 2026-11-30T04:42:59Z as the 2026-12-03 baseline) shows the FlowPilot project at $0.2252 after 13.9 days: about $0.016 per day against $0.0185 at the baseline, nearly all memory, with egress at $0.0005. Railway estimates $0.24 for the period, so idle use with App Sleeping is small and steady. | Readings in `.tools/coordination/` (untracked): `FP-044-usage-baseline.json` and `FP-044-usage-reading-2026-12-13.json`. |
 | FP-082 | Found while building 0117: an event with the time zone `America` (a folder in the time zone database, not a zone) caused a 500, because `ZoneInfo` raises `OSError` for it. `known_zone` now refuses it like any unknown zone. | The `America` case in `tests/test_manual_events.py::test_manual_event_auth_and_wall_time_validation` expects a 422. |
 | FP-080 | Found by the 2026-12-14 live pilot check: after accepting an invitation and then leaving that workspace, "Invitation accepted." stayed next to "You left the workspace…". `workspaceRemoved` now clears the Invitations message. | `tests/test_invitation_notice_browser.py::test_leaving_an_accepted_workspace_clears_the_accepted_message` fails on 698b32c and passes after the change. |

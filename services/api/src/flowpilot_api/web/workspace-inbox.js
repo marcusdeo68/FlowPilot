@@ -191,7 +191,7 @@ function createWorkspaceInbox({
       text += " Other suggestions from the same text keep their own copy.";
     }
     if (previewFields.reference.textContent.startsWith("gmail:")) {
-      text += " The email stays in Gmail, and FlowPilot will not import it again for at least a year.";
+      text += " The email stays in Gmail, and FlowPilot will not import it again for a year after it was first imported.";
     } else if (previewFields.reference.textContent.startsWith("slack:")) {
       text += " The message stays in Slack, and FlowPilot will not import it again while Slack is connected.";
     }
@@ -488,7 +488,7 @@ function createWorkspaceInbox({
         } else {
           message = ai.emailState() === "ready"
             ? "That request was already handled and added nothing. You can ask again."
-            : "Could not check the AI setting. Refresh the inbox and try again.";
+            : "Could not check the AI setting. Reload the page and try again.";
         }
       } catch (status) {
         if (context !== active || opened !== selection || expired(status)) return;

@@ -247,6 +247,19 @@ may try to instruct the model. The limits above hold: no tools that act, grounde
 titles only, and a person accepts each task. A convincing request in an email can still
 become a suggestion, so the person must judge it, as they would the email itself.
 
+**Reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).** Off unless
+`FLOWPILOT_AI_REPLIES=1`, and hosted mode refuses it until the owner approves its notice.
+The person accepts a separate notice (`ai_reply_consents`) and asks for each draft. The
+stored email is sent as above; nothing else. The model answers with one tool holding only
+`abstain` and `body`; the text is refused if it holds a header-shaped line, a control,
+format, private-use or separator character, the prompt's tags, more than 5,000 characters,
+or a link, address, handle or phone-length number that is not in the email. It is written
+only into an empty reply in `editing`, at the version the person saw, rechecked after the
+call; anything else drops the answer. Recipient, subject and thread never come from the
+model, and the person approves the exact text before it can reach Gmail (0121a). Usage
+rows, caps, logging and deletion are the same as above; the reply's text lives with the
+reply.
+
 ## External action approval
 
 Sending email or messages, changing events, and editing provider data are external side effects. Each action proposal must identify the connected account, provider, exact target, content/payload version, requested operation, and expiry. Approval is recorded against that exact payload. Any edit invalidates approval. The executor must re-check authorization immediately before execution, use an idempotency key, record the provider response, and verify the final state. A model-generated draft or tool call is never approval.
@@ -532,17 +545,53 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
   `FLOWPILOT_SLACK_TEAM_ID`.
 - **No PKCE, no token rotation.** Both are one-way settings in Slack. The long-lived token
   is read-only, sealed like the others and revocable. The single-use state, the session
-  binding and the cookie still protect the return from consent.
+  binding and the cookie still protect the return from consent. Unlike PKCE, they would not
+  stop someone who stole an unused code from using it in their own account.
 - **Data stored.** The message's text, date and link, at most 2,000 characters, as a source
   only that person can see, and its channel and message IDs in a ledger. No author, no
   names of mentioned people, no files. Messages are third-party personal data.
 - **Deletion.** Ending the access from either side deletes the imported messages (decision
-  0062). A removal in Slack is noticed at the next import or `purge_expired`, so the
-  operator must run that at least every two weeks. Otherwise the Gmail retention rules
+  0062). A removal in Slack is noticed at the next import or `purge_expired`, which must
+  run at least every two weeks (see the scheduled cleanup below). Only Slack's codes for a removed app or a
+  closed account count; any other failure keeps the data. Otherwise the Gmail retention rules
   apply: 90 days unused, 365 days for the record.
 - **Hostile content.** Message text is untrusted: bounded, cleaned, shown with
-  `textContent`, and never sent to a model. A link's real address is always shown beside
-  its label. Slack's error text is never stored, returned or logged.
+  `textContent`, and never sent to a model. A link's real address is shown beside
+  its label, which is cut at 100 characters, unless the message itself is shortened there. Slack's error text is never stored, returned or logged.
+
+### Gmail reply drafts (increment 0121a)
+
+- **API and scope.** Gmail API `users.drafts.create`, `users.drafts.list` and
+  `users.drafts.get`, with `https://www.googleapis.com/auth/gmail.compose` only, from a
+  separate Google Cloud project. Google lists the scope as restricted
+  ([scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)), so outside
+  testing mode (listed test users) it needs Google's restricted-scope verification.
+- **What it could do.** The scope also allows sending and changing email. FlowPilot's
+  client has no such call. Every draft follows a human approval of its exact recipient,
+  subject, body and thread, bound to a version and a hash, and expiring after 15 minutes.
+- **Recipients.** Taken from the email's Reply-To or From header in Gmail, never from
+  imported text, the person's input or a model. Only one plain address is accepted. The
+  page must show when Reply-To differs from From, because a sender can set it.
+- **Injection.** The body is set as text with the SMTP policy, so it cannot add headers.
+  Subject and threading headers are rebuilt from validated parts.
+- **Data.** Recipient addresses and reply text are third-party personal data. They go
+  with the email's source (90 days unused at most) or when the person leaves the
+  workspace, are in the download, and are deleted by `delete_gmail_draft_data`. Approvals hold a hash, events no content.
+- **Revocation.** Disconnecting deletes the token and revokes only the drafting grant.
+  Drafts already in Gmail stay.
+
+### Scheduled cleanup (increment 0120)
+
+- **The key.** `FLOWPILOT_CLEANUP_KEY` is in Railway and in GitHub's secrets. It can start
+  the retention cleanup and read one result word, nothing else. Startup refuses a weak one,
+  it is compared in constant time, and it is never logged.
+- **What GitHub learns.** Only the outcome of each run. The job logs are public, so the job
+  discards the answer's body, and the site's address is a secret too.
+- **The job.** It has no repository permissions, uses no third-party actions, runs only from
+  `main` and never for a pull request. It sends the key over HTTPS to one Railway address
+  and follows no redirect.
+- **Abuse.** One run at a time, 60 seconds apart. Deletion follows the same retention rules
+  whoever starts it, so a leaked key cannot delete anything early.
 
 ### Anthropic (model provider for AI task suggestions, 0068)
 
@@ -562,7 +611,7 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
   monthly spend limit; never an Admin key. It is stored only in the Railway
   variable `FLOWPILOT_ANTHROPIC_API_KEY`. Rotate it in the Console if exposed.
 - **Data sent.** The pasted text or the chosen imported email (sender, date, subject
-  and text), the local date, the fixed system prompt and tool schema. No FlowPilot
+  and text, also to draft a reply in 0121b), the local date, the fixed system prompt and tool schema. No FlowPilot
   identifiers.
 - **Retention and training (fetched 2026-12-01; the owner must re-check before
   enabling).** Anthropic's privacy center says that for its commercial

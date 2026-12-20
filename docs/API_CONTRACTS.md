@@ -317,6 +317,7 @@ The [download](implementation/0062a-export-and-leave.md) has a `calendar` object
 Off unless `FLOWPILOT_SLACK=1`. The routes under `/api/v2/connections/slack` have the same
 rules and errors as Gmail's, except:
 
+- `POST …/start` answers 409 while a connection is active: disconnect first.
 - The read returns the Slack workspace's name as `account_name`; `account_email` is null.
 - `POST …/import` returns `{imported, more, stopped}`. `more` means older reactions were
   not looked at yet.
@@ -325,6 +326,48 @@ rules and errors as Gmail's, except:
   replaced by `(removed)`.
 
 The download has a `slack` object with `connections`, `events` and `imported_messages`.
+
+### Reply drafts (increment 0121a)
+
+Off unless Gmail and Gmail drafts are both on. `GET /api/v2/connections/gmaildraft` and
+its start, callback, complete and disconnect routes work like Gmail's; it has no import.
+Under `/api/v2/workspaces/{workspace_id}/sources/{source_id}/reply`, for the owner of an
+imported email with write access (anyone else gets 404):
+
+| Request | Body | Answer |
+| --- | --- | --- |
+| `GET` | | The reply |
+| `POST` | | 201 with the reply; 409 if one exists, a connection is missing, the accounts differ or the email is gone; 422 without one reply address; 503 |
+| `PUT` | `{version, body}` (at most 5,000 characters) | The reply; 409 if stale or being saved |
+| `POST /approve` | `{version, payload_sha256}` | The reply, `approval_expires_at` set |
+| `POST /save` | `{version, payload_sha256, request_id}` | `state` saved, failed or uncertain; 409 with `Retry-After` while running |
+| `POST /verify` | | saved or failed; 409 with `Retry-After` if too early, or when there are too many drafts to check; 503 keeps it uncertain |
+| `DELETE` | | 204; 409 with `Retry-After` while saving, or while uncertain during the two-minute wait |
+| `POST /ai-draft` | `{version, request_id, local_date}` | The reply filled by the AI ([0121b](implementation/0121b-ai-reply-drafts.md)); 409 without the reply notice, if the reply has text, is stale or changed during the call, or the request ID was used; 409 if the AI found nothing to reply to; 429 and 503 as for AI suggestions; 502 if the answer could not be used. Needs `FLOWPILOT_AI_REPLIES=1` |
+
+The reply notice: `GET /api/v2/ai/reply-settings` (with the notice text),
+`PUT /api/v2/ai/reply-consent` with `{disclosure_version}` and
+`POST /api/v2/ai/reply-consent/withdraw`.
+
+The reply has `state`, `version`, `account_email`, `to`, `reply_to_differs`, `subject`,
+`body`, `body_origin`, `payload_sha256`, `approval_expires_at`, `saved_at`, `threaded`
+and `retry_after`. The download has a `gmail_drafts` object with `connections`, `events` (the
+connection's), `replies`, `approvals` and `reply_events`.
+
+### Scheduled cleanup (increment 0120)
+
+`POST /api/v2/maintenance/cleanup` exists only when `FLOWPILOT_CLEANUP_KEY` is set. It
+takes `Authorization: Bearer <key>` and no body, and ignores cookies and user tokens.
+
+| Status | `result` | Meaning |
+| --- | --- | --- |
+| 200 | `finished` | Everything done |
+| 424 | `partial` | At least one Slack connection was not checked |
+| 409 | `running` | Another run is going |
+| 429, with `Retry-After` | `too_soon` | Less than 60 seconds since the last run |
+| 503 | `failed` | The database failed |
+| 401 | none | Missing or wrong key |
+| 500 | none | Another failure, such as invalid Slack settings |
 
 ## Optional browser session contract (increment 0012)
 

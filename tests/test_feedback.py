@@ -424,7 +424,7 @@ def test_migration_round_trips_when_empty(pg):
         assert (
             connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
             == SCHEMA_REVISION
-            == "0031_slack_imports"
+            == "0034_ai_reply_consents"
         )
 
 

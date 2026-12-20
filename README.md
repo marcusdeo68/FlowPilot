@@ -349,6 +349,7 @@ workspace API, set:
 | `FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK` | none | Input price in USD per million tokens, from Anthropic's pricing page. |
 | `FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK` | none | Output price in USD per million tokens. |
 | `FLOWPILOT_AI_MONTHLY_BUDGET_USD` | `5` | Deployment-wide spend cap per UTC month. |
+| `FLOWPILOT_AI_REPLIES` | `0` | `1` lets the AI write the first text of an empty reply ([0121b](docs/implementation/0121b-ai-reply-drafts.md)). Needs AI suggestions and Gmail drafts; hosted mode refuses it until the owner approves its notice. |
 | `FLOWPILOT_AI_DAILY_LIMIT` | `20` | Requests per person per rolling 24 hours. |
 | `FLOWPILOT_AI_MODEL` | `claude-haiku-5-5` | Claude model ID. |
 
@@ -370,9 +371,12 @@ project:
 | `FLOWPILOT_GOOGLE_CLIENT_ID`, `FLOWPILOT_GOOGLE_CLIENT_SECRET` | none | The Gmail project's web client. |
 | `FLOWPILOT_CALENDAR_CLIENT_ID`, `FLOWPILOT_CALENDAR_CLIENT_SECRET` | none | The Calendar project's web client. |
 | `FLOWPILOT_SLACK_CLIENT_ID`, `FLOWPILOT_SLACK_CLIENT_SECRET`, `FLOWPILOT_SLACK_TEAM_ID` | none | The Slack app, and the only Slack workspace it may connect. |
+| `FLOWPILOT_GMAIL_DRAFTS`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET` | `0`, none | Saving approved replies as Gmail drafts, from a separate Google project ([0121a](docs/implementation/0121a-gmail-reply-drafts.md)). Needs `FLOWPILOT_GMAIL=1`. |
 | `FLOWPILOT_TOKEN_KEYS` | none | `id:key` pairs that encrypt the stored provider tokens. [Replace a key](docs/PILOT_GUIDE.md#replace-the-token-encryption-key) in the documented order. |
 
-While Slack is on, run `python -m flowpilot_api.purge_expired` at least every two weeks.
+While Slack is on, `python -m flowpilot_api.purge_expired` must run at least every two
+weeks. Set `FLOWPILOT_CLEANUP_KEY` so a weekly job can start it
+([0120](docs/implementation/0120-scheduled-cleanup.md)).
 See increments [0113](docs/implementation/0113-gmail-import.md),
 [0117](docs/implementation/0117-calendar-import.md) and
 [0118](docs/implementation/0118-slack-import.md).

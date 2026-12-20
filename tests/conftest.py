@@ -24,6 +24,7 @@ def no_model_credentials(monkeypatch):
         "ANTHROPIC_LOG",
         "ANTHROPIC_CUSTOM_HEADERS",
         "FLOWPILOT_AI_SUGGESTIONS",
+        "FLOWPILOT_AI_REPLIES",
         "FLOWPILOT_GMAIL",
         "FLOWPILOT_GOOGLE_CLIENT_ID",
         "FLOWPILOT_GOOGLE_CLIENT_SECRET",
@@ -34,7 +35,11 @@ def no_model_credentials(monkeypatch):
         "FLOWPILOT_SLACK_CLIENT_ID",
         "FLOWPILOT_SLACK_CLIENT_SECRET",
         "FLOWPILOT_SLACK_TEAM_ID",
+        "FLOWPILOT_GMAIL_DRAFTS",
+        "FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID",
+        "FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET",
         "FLOWPILOT_TOKEN_KEYS",
+        "FLOWPILOT_CLEANUP_KEY",
     ):
         monkeypatch.delenv(name, raising=False)
 

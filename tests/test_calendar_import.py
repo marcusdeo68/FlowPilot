@@ -486,6 +486,8 @@ def test_operator_deletion_and_retention(env, connected, monkeypatch, capsys):
     assert capsys.readouterr().out == (
         "Deleted 1 Google Calendar connection(s), 1 pending connection(s), 1 connection event(s)"
         " and 1 imported-event record(s).\n"
+        "Google Calendar is turned off here, so Google was not asked to revoke the access. The person can"
+        " remove FlowPilot in their Google Account.\n"
     )
     assert len(work(env)) == 2  # The events are the person's work and stay.
 

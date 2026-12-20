@@ -190,6 +190,7 @@ function createWorkspaceAi({
     if (running) return { running: true };
     if (response.status === 409) return { conflict: true };
     if (response.status === 404) return { missing: true };
+    if (unknown) return { lost: true };
     // The account-wide write limit is not the daily suggestion limit.
     const limited = await writeLimitProblem(response);
     return owner === generation ? { problem: limited ?? problem(response) } : undefined;
@@ -234,7 +235,7 @@ function createWorkspaceAi({
     } else if (answer.conflict) {
       status.textContent = settings?.consented
         ? "This text was already sent. Refresh the inbox to see its suggestions."
-        : "Turn on AI suggestions first.";
+        : "Could not use AI suggestions. Turn them on first, or reload the page.";
     } else status.textContent = answer.problem;
   });
 

@@ -312,12 +312,20 @@ def _has_successor(connection: Connection, workspace_id: UUID, work_id: UUID) ->
 
 
 def delete_source_rows(
-    connection: Connection, workspace_id: UUID, user_id: UUID, source_id: UUID
+    connection: Connection,
+    workspace_id: UUID,
+    user_id: UUID,
+    source_id: UUID,
+    *,
+    keep_unresolved_reply: bool = False,
 ) -> None:
     """Delete an owner's unused source in the caller's transaction (0095).
 
     The caller has checked that the owner may write in the workspace. Locks follow
-    ``review()``: the suggestions first, then the source.
+    ``review()``: the suggestions first, then the source. With
+    ``keep_unresolved_reply``, a source whose reply draft is saving or uncertain is
+    in use: the reply may be in Gmail (0122). A save locks the source before writing
+    "saving", so the check after the source lock sees every save that has started.
     """
     args = {"workspace": workspace_id, "user": user_id, "id": source_id}
     proposals = list(
@@ -341,8 +349,11 @@ def delete_source_rows(
                 WHERE workspace_id = :workspace AND source_id = :id)
             OR EXISTS (SELECT 1 FROM task_proposals
                 WHERE workspace_id = :workspace AND source_id = :id
-                AND id <> ALL(CAST(:locked AS uuid[])))"""),
-        {**args, "locked": proposals},
+                AND id <> ALL(CAST(:locked AS uuid[])))
+            OR (:keep AND EXISTS (SELECT 1 FROM reply_drafts
+                WHERE workspace_id = :workspace AND source_id = :id
+                AND state IN ('saving', 'uncertain')))"""),
+        {**args, "locked": proposals, "keep": keep_unresolved_reply},
     ).scalar_one()
     if in_use:
         # Evidence, or a suggestion made after the first lookup: reload first.

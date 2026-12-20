@@ -19,7 +19,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from flowpilot_api.access import AccessDenied, EvidenceVisibility, Role, Visibility
-from flowpilot_api.ai_routes import ai_routes
+from flowpilot_api.ai_reply_draft import ReplyAiService
+from flowpilot_api.ai_routes import ai_reply_routes, ai_routes
 from flowpilot_api.ai_suggestions import AiSuggestionService
 from flowpilot_api.browser_sessions import (
     BrowserConfig,
@@ -35,6 +36,7 @@ from flowpilot_api.checklists import ChecklistFull, ChecklistService, ChecklistS
 from flowpilot_api.feedback import FeedbackService
 from flowpilot_api.feedback_routes import feedback_routes
 from flowpilot_api.gmail_connections import GmailConnectionService
+from flowpilot_api.gmail_drafts import GmailDraftConnectionService
 from flowpilot_api.gmail_import import GmailImportService
 from flowpilot_api.identity import (
     AccessIdentity,
@@ -53,6 +55,7 @@ from flowpilot_api.ingress import (
 )
 from flowpilot_api.login import Exchange, LoginConfig, LoginFlow
 from flowpilot_api.login_transactions import InvalidLoginTransaction, LoginStorageUnavailable
+from flowpilot_api.maintenance_routes import cleanup_key_from_environment, maintenance_routes
 from flowpilot_api.membership_service import (
     InvitationConflict,
     InvitationInfo,
@@ -77,6 +80,8 @@ from flowpilot_api.notes_routes import notes_routes
 from flowpilot_api.proposal_routes import proposal_routes
 from flowpilot_api.proposals import ProposalNotFound, ProposalService, ReviewConflict
 from flowpilot_api.provider_routes import provider_routes
+from flowpilot_api.reply_drafts import ReplyDraftService
+from flowpilot_api.reply_routes import reply_routes
 from flowpilot_api.repository import InvalidTransition, VersionConflict
 from flowpilot_api.request_limits import RequestBodyLimit
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
@@ -258,8 +263,10 @@ def create_workspace_app(
     gmail: Callable[[Engine], GmailConnectionService] | None = None,
     calendar: Callable[[Engine], CalendarConnectionService] | None = None,
     slack: Callable[[Engine], SlackConnectionService] | None = None,
+    gmail_drafts: Callable[[Engine], GmailDraftConnectionService] | None = None,
     write_limits: WriteLimits | None = None,
     write_clock: Callable[[], datetime] | None = None,
+    cleanup_key: str | None = None,
 ) -> FastAPI:
     """Build the workspace API. ``write_clock`` is for tests only."""
     if hosted is None:
@@ -322,8 +329,20 @@ def create_workspace_app(
             )
         )
     )(engine)
+    drafts_service = (
+        gmail_drafts
+        or (
+            lambda e: GmailDraftConnectionService.from_environment(
+                e, None if browser_config is None else browser_config.origin
+            )
+        )
+    )(engine)
+    replies = ReplyDraftService(engine, gmail_service, drafts_service)
+    # Off by default; on without AI, Gmail drafts or (hosted) an approved notice fails here.
+    reply_ai = ReplyAiService.from_environment(ai_service, replies, hosted=hosted)
     # Invalid limit settings fail here, at startup.
     limiter = WriteLimiter(engine, write_limits or WriteLimits.from_environment(), write_clock)
+    cleanup_key = cleanup_key or cleanup_key_from_environment()
     service = WorkService(engine)
     memberships = MembershipService(engine)
     inbox = InboxService(engine)
@@ -1091,6 +1110,8 @@ def create_workspace_app(
     )
     app.include_router(feedback_routes(FeedbackService(engine), read_identity, write_identity))
     app.include_router(ai_routes(ai_service, read_identity, write_identity))
+    if cleanup_key is not None:
+        app.include_router(maintenance_routes(cleanup_key, engine, slack_service))
     if browser is not None:
         app.include_router(
             browser.routes(bearer_identity, lambda user: limiter.admit(user.principal))
@@ -1114,6 +1135,7 @@ def create_workspace_app(
             (gmail_service, GmailImportService(gmail_service, service).import_labelled),
             (calendar_service, CalendarImportService(calendar_service, service).import_window),
             (slack_service, SlackImportService(slack_service, service).import_marked),
+            (drafts_service, None),
         ):
             app.include_router(
                 provider_routes(
@@ -1125,6 +1147,8 @@ def create_workspace_app(
                     lambda user: limiter.admit(user.principal),
                 )
             )
+        app.include_router(reply_routes(replies, read_identity, write_identity))
+        app.include_router(ai_reply_routes(reply_ai, read_identity, write_identity))
     if proxy is not None:
         app.add_middleware(AuthenticatedIngress, config=proxy)
     if railway_edge and browser_config is not None:

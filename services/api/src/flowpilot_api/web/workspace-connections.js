@@ -55,6 +55,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
   connect.addEventListener("click", async () => {
     if (busy || !current) return;
     const version = generation;
+    let problem;
     busy = true;
     render();
     state.textContent = `Opening ${words.company}…`;
@@ -63,7 +64,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ disclosure_version: current.disclosure_version }),
-      });
+      }, detail => { problem = detail; });
       // Signed out or switched while waiting: do not leave for the provider.
       if (version !== generation) return;
       window.location.assign(result.authorization_url);
@@ -72,9 +73,12 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       busy = false;
       if (expired(status)) return;
       render();
-      state.textContent = status === 409
-        ? `The ${label} notice changed. Reload the page and read it again.`
-        : `Could not start connecting ${label}. Try again.`;
+      state.textContent = `Could not start connecting ${label}. Try again.`;
+      if (status === 409 && typeof problem === "string") {
+        // Another tab may have connected, so show the current buttons with the reason.
+        await load();
+        if (version + 1 === generation) state.textContent = problem;
+      }
     }
   });
 
@@ -113,7 +117,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       } else if (status === 429) {
         importStatus.textContent = "Nothing was imported. Wait a moment, then try again.";
       } else {
-        importStatus.textContent = `Could not reach ${label}. Try again in a minute.`;
+        importStatus.textContent = `Could not reach ${label}. Try again in a minute. If this keeps happening, disconnect and connect again.`;
       }
     }
   });
@@ -200,6 +204,7 @@ const SLACK_WORDS = {
   result(result) {
     const parts = [];
     if (result.imported) parts.push(`Imported ${countOf(result.imported, "message")} into your Private inbox.`);
+    else if (result.more && !result.stopped) parts.push("No new messages marked 📥 among your recent reactions. FlowPilot does not look at older ones.");
     else if (!result.stopped) parts.push("No new messages marked 📥. In Slack, react to a message with :inbox_tray:, then import again.");
     if (result.stopped === "busy") parts.push("Slack asked FlowPilot to wait. Import again in a few minutes for the rest.");
     else if (result.stopped === "unavailable") parts.push("Slack stopped answering. Import again later for the rest.");

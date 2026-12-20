@@ -1,5 +1,42 @@
 # Architecture decisions
 
+## 0065 - The AI may only fill an empty reply, under its own notice
+
+**Decision:** The AI writes the first text of a reply to an imported email when the person
+asks. It fills only an empty reply that is still being edited, never chooses recipients or
+subject, and needs its own notice. Hosted mode waits for the owner to approve that notice.
+
+**Why:** The person approves the exact text before anything reaches Gmail (0064), so the AI
+adds no new outside action. Filling only an empty reply means typed words are never lost.
+
+**Trade-off:** The person must clear the text to ask again. The model can still write
+something wrong in plain words, which only the person's review catches.
+
+## 0064 - Approved replies are saved as Gmail drafts, through a separate grant
+
+**Decision:** FlowPilot's first outside action saves a reply the person approved as a
+draft in their Gmail, through its own Google project with only `gmail.compose`. It never
+sends. An approval binds the version and a hash of the exact content and expires.
+
+**Why:** A draft can be checked and sent, or thrown away, by the person in Gmail. A
+separate project keeps reading and drafting independent: Google revokes per project.
+
+**Trade-off:** `gmail.compose` is restricted and would also allow sending, so "never
+sends" rests on FlowPilot's code. Gmail has no idempotency key for drafts, so a lost
+answer is resolved by looking for a marker, which leaves a small chance of two drafts.
+
+## 0063 - GitHub Actions starts the cleanup every week
+
+**Decision:** A weekly GitHub Actions job sends one request to FlowPilot, with a key that
+can only start the retention cleanup. This replaces "without a schedule" in 0056.
+
+**Why:** Slack's deadline needs a schedule, and Railway's free plan has no cron jobs. A
+narrow key keeps the database address and the token keys out of GitHub.
+
+**Trade-off:** One more secret to keep. GitHub turns the schedule off after 60 days
+without activity in the repository, and nothing reports that, so the operator checks the
+job once a month.
+
 ## 0062 - Ending Slack access deletes what was imported
 
 **Decision:** When a person disconnects Slack, or removes the app there, delete their

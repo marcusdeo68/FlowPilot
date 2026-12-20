@@ -27,6 +27,7 @@ from flowpilot_api.login import SIGN_IN_STYLE, SIGN_IN_STYLE_HASH
 from flowpilot_api.provider_connections import (
     PENDING_SECONDS,
     AccountNotRegistered,
+    AlreadyConnected,
     ConnectionChanged,
     ConnectionExpired,
     ConnectionService,
@@ -103,7 +104,7 @@ def callback_fields(raw: str, issuer: str | None) -> dict[str, str]:
 
 def provider_routes(
     service: ConnectionService[Any],
-    import_into: Callable[[Principal, UUID], Any],
+    import_into: Callable[[Principal, UUID], Any] | None,
     browser: BrowserAuth,
     read_identity,
     write_identity,
@@ -175,6 +176,10 @@ def provider_routes(
         credential = cookie_session(request)
         try:
             pending = service.start(user.principal, credential, payload.disclosure_version)
+        except AlreadyConnected as exc:
+            raise HTTPException(
+                409, f"{label} is already connected. Disconnect it first, then connect again."
+            ) from exc
         except StaleDisclosure as exc:
             raise HTTPException(
                 409, f"The {label} notice changed; reload and read it again"
@@ -269,6 +274,8 @@ def provider_routes(
             reason = (
                 spec.scope_needed
                 if exc.reason == "scope"
+                else f"{label} is already connected. Disconnect it in FlowPilot first."
+                if exc.reason == "connected"
                 else f"{spec.company}'s answer could not be used. Nothing was connected."
             )
             return clear(page(not_connected + f"<p>{reason}</p>" + OPEN_FLOWPILOT, 400))
@@ -312,30 +319,36 @@ def provider_routes(
             return clear(page(not_connected, 400))
         return await run_in_threadpool(finish, request, decoded)
 
-    @router.post(path + "/import")
-    def import_now(
-        request: Request,
-        payload: ImportInto,
-        user: Annotated[AccessIdentity, Depends(write_identity)],
-    ):
-        available()
-        cookie_session(request)
-        try:
-            return import_into(user.principal, payload.workspace_id)
-        except NotConnected as exc:
-            raise HTTPException(409, f"Connect {label} first.") from exc
-        except ConnectionExpired as exc:
-            raise HTTPException(409, f"{label} access expired. Connect again to continue.") from exc
-        except ImportTooSoon as exc:
-            raise HTTPException(
-                409, "You started an import a moment ago. Wait a minute, then try again."
-            ) from exc
-        except ConnectionChanged as exc:
-            raise HTTPException(
-                409, f"The {label} connection changed, so nothing was imported."
-            ) from exc
-        except (ProviderUnavailable, ConnectionStorageUnavailable) as exc:
-            raise HTTPException(503, f"{label} import is temporarily unavailable") from exc
+    # A connection that imports nothing has no import route (0121a).
+    if import_into is not None:
+        importer = import_into
+
+        @router.post(path + "/import")
+        def import_now(
+            request: Request,
+            payload: ImportInto,
+            user: Annotated[AccessIdentity, Depends(write_identity)],
+        ):
+            available()
+            cookie_session(request)
+            try:
+                return importer(user.principal, payload.workspace_id)
+            except NotConnected as exc:
+                raise HTTPException(409, f"Connect {label} first.") from exc
+            except ConnectionExpired as exc:
+                raise HTTPException(
+                    409, f"{label} access expired. Connect again to continue."
+                ) from exc
+            except ImportTooSoon as exc:
+                raise HTTPException(
+                    409, "You started an import a moment ago. Wait a minute, then try again."
+                ) from exc
+            except ConnectionChanged as exc:
+                raise HTTPException(
+                    409, f"The {label} connection changed, so nothing was imported."
+                ) from exc
+            except (ProviderUnavailable, ConnectionStorageUnavailable) as exc:
+                raise HTTPException(503, f"{label} import is temporarily unavailable") from exc
 
     @router.post(path + "/disconnect")
     def disconnect(request: Request, user: Annotated[AccessIdentity, Depends(write_identity)]):
