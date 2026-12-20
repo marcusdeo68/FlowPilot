@@ -146,6 +146,13 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("javascript\uff1aalert(1)", "invented_detail"),
         ("javascript\u0301:alert(1)", "invented_detail"),
         ("javas\u0338cript:alert(1)", "invented_detail"),
+        ("javascript\u0903:alert(1)", "invented_detail"),
+        ("javascript\u0bbe:alert(1)", "invented_detail"),
+        ("file\u0903: x,y", "invented_detail"),
+        ("Pay at evil\u0903.example/pay", "invented_detail"),
+        ("javascript\u2800:alert(1)", "characters"),
+        ("data\u3164: a,b", "characters"),
+        ("data\u1160: a,b", "characters"),
     ],
 )
 def test_unsafe_text_is_refused(body, reason):
@@ -164,6 +171,8 @@ def test_unsafe_text_is_refused(body, reason):
         "To: the whole team, thanks.",
         "From: me, with thanks.",
         "Meeting at 10:30 works.",
+        "नमस्ते अना, योजना भेज रहा हूँ।",
+        "வணக்கம், திட்டம் அனுப்புகிறேன்.",
         # Kept on purpose since 0121c: the text is the MIME body, so this is not a header.
         "Hi Ana,\nsubject : changed",
         "Data: see below, thanks.",

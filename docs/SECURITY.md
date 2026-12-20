@@ -251,9 +251,13 @@ become a suggestion, so the person must judge it, as they would the email itself
 `FLOWPILOT_AI_REPLIES=1`, and hosted mode refuses it until the owner approves its notice.
 The person accepts a separate notice (`ai_reply_consents`) and asks for each draft. The
 stored email is sent as above; nothing else. The model answers with one tool holding only
-`abstain` and `body`; the text is refused if it holds a header-shaped line, a control,
-format, private-use or separator character, the prompt's tags, more than 5,000 characters,
-or a link, address, handle or phone-length number that is not in the email. It is written
+`abstain` and `body`; the text is refused if it holds a line starting with a header name
+no sentence starts with (`Bcc`, `Cc`, `Reply-To`, `Content-*` and the like), a control,
+format, private-use, separator or blank-looking character (Hangul fillers, the braille
+blank), the prompt's tags, more than 5,000 characters, a link, address, handle or
+phone-length number that is not in the email, or a `javascript:` or `vbscript:` link, or a
+`data:`, `file:` or `blob:` one (checked on text with compatibility forms folded and
+combining marks removed). The text is the plain-text body, so no line can become a header. It is written
 only into an empty reply in `editing`, at the version the person saw, rechecked after the
 call; anything else drops the answer. Recipient, subject and thread never come from the
 model, and the person approves the exact text before it can reach Gmail (0121a). Usage

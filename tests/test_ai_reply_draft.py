@@ -201,6 +201,18 @@ def test_the_notice_must_be_accepted_first(env, ready):
     assert consent(ready, version=1).status_code == 409  # The earlier notice.
 
 
+def test_an_acceptance_of_the_earlier_notice_has_lapsed(env, ready):
+    view = prepare(ready)
+    with env.engine.begin() as c:
+        c.execute(
+            text("INSERT INTO ai_reply_consents (user_id, disclosure_version) VALUES (:u, 1)"),
+            {"u": env.users["member"]},
+        )
+    settings = ready.client.get("/api/v2/ai/reply-settings", headers=ready.headers).json()
+    assert settings["consented"] is False and settings["disclosure_version"] == 2
+    assert ask(ready, view).status_code == 409 and env.model.calls == 0
+
+
 def test_withdrawing_stops_further_requests(env, ready, blank):
     assert (
         ready.client.post("/api/v2/ai/reply-consent/withdraw", headers=ready.headers).status_code

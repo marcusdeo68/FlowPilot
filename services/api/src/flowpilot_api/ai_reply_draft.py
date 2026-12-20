@@ -145,15 +145,23 @@ _BARE_SCHEME = re.compile(
 
 def _folded(body: str) -> str:
     """Compatibility forms as plain letters (fullwidth "ｊ" as "j", "\uff1a" as ":"),
-    combining marks removed, case-folded, so a look-alike cannot hide a scheme."""
+    every combining mark (Mn, Mc, Me) removed, case-folded, so a look-alike cannot hide
+    a scheme."""
     decomposed = unicodedata.normalize("NFKD", body)
-    plain = "".join(ch for ch in decomposed if unicodedata.category(ch) not in ("Mn", "Me"))
+    plain = "".join(ch for ch in decomposed if not unicodedata.category(ch).startswith("M"))
     return unicodedata.normalize("NFKC", plain).casefold()
+
+
+# Letters that render as blank space (Hangul fillers, the braille blank), so they could
+# split a word such as "javascript" while looking like nothing.
+_BLANK_LETTERS = frozenset("\u115f\u1160\u3164\uffa0\u2800")
 
 
 def _bad_character(ch: str) -> bool:
     if ch in _ALLOWED_CONTROLS:
         return False
+    if ch in _BLANK_LETTERS:
+        return True
     # Cc: controls (NUL, C0, DEL, C1). Cf: format characters, including bidi
     # overrides and zero-width characters. Cs: lone surrogates. Co: private use.
     # Zl and Zp: line and paragraph separators, which some clients treat as line ends.

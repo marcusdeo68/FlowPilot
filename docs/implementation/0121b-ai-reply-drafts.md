@@ -129,6 +129,11 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   removed, case-folded), so fullwidth letters, a fullwidth colon or an accent cannot hide
   a scheme. Words such as "Data: 3,4 rows" are refused too, a cost accepted for safety;
   "javascript&colon;" or "javascript%3A" stay as text, since plain text decodes neither.
+- Every combining mark (Mn, Mc, Me) is removed before that check, also in the 0068 link
+  check, so a mark such as U+0903 cannot split "javascript" or a domain. Letters that
+  render as blank space (Hangul fillers, the braille blank) are refused. Hindi and Tamil
+  replies, which use such marks, are kept.
+- A test stores an acceptance of version 1 and checks that it no longer counts.
 - The notice also says Anthropic may keep the email to enforce its usage policy, not only
   when flagged. It stays version 2, since version 2 was never released.
 - The owner's approval of the wording is still to be recorded; `NOTICE_APPROVED` stays
