@@ -7,8 +7,9 @@ only then can it be saved to Gmail. Nothing is ever sent.
 
 Off unless `FLOWPILOT_AI_REPLIES=1`, which needs AI suggestions (`FLOWPILOT_AI_SUGGESTIONS=1`)
 and Gmail drafts (`FLOWPILOT_GMAIL_DRAFTS=1`). In hosted mode the server also refuses to start
-with it on until the owner approves the notice text (`NOTICE_APPROVED` in
-`ai_reply_draft.py`). There is no page yet: the routes are ready for one.
+with it on unless the owner approved the notice shown (`NOTICE_APPROVED` in
+`ai_reply_draft.py`; version 2 was approved on 2026-12-19). There is no page yet: the
+routes are ready for one.
 
 ## What changed
 
@@ -132,9 +133,13 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 - Every combining mark (Mn, Mc, Me) is removed before that check, also in the 0068 link
   check, so a mark such as U+0903 cannot split "javascript" or a domain. Marks are removed
   after case folding, which can add one ("İ" folds to "i" and U+0307). Colon look-alikes
-  that NFKC keeps (U+2236, U+A789, U+02D0, U+0589) count as a colon. Letters from other
-  scripts that look like Latin ones (Cyrillic "ј") are not mapped; the text is plain, so
-  such a word is not a link, and the person reads it before approving. Letters that
+  that NFKC keeps (U+2236, U+A789, U+02D0, U+02D1, U+0589) count as a colon.
+- Known limit: look-alike letters are not mapped, in any script. Cyrillic "ј", the
+  dotless "ı", the Latin alpha "ɑ" or a small capital "ᴊ" can disguise "javascript:", as
+  can rarer colon look-alikes, and a scheme glued to a word ("xjavascript:") is not seen.
+  The list of look-alikes never ends, and none of these make a link: the text is a plain
+  text body, which Gmail does not turn into a `javascript:` or `data:` link, and the person
+  reads it before approving. The scheme check is a second layer, not the guarantee. Letters that
   render as blank space (Hangul fillers, the braille blank) are refused. Hindi and Tamil
   replies, which use such marks, are kept.
 - A test stores an acceptance of version 1 and checks that it no longer counts.
@@ -147,5 +152,4 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Next
 
-A page for the reply (UI work), the owner's approval of the notice, and a paid live check
-with the owner's approval.
+A page for the reply (UI work), then a paid live check, which needs the owner's approval.

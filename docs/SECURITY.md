@@ -258,7 +258,8 @@ format, private-use, separator or blank-looking character (Hangul fillers, the b
 blank), the prompt's tags, more than 5,000 characters, a link, address, handle or
 phone-length number that is not in the email, or a `javascript:` or `vbscript:` link, or a
 `data:`, `file:` or `blob:` one (checked on text with compatibility forms folded and
-combining marks removed). The text is the plain-text body, so no line can become a header. It is written
+combining marks removed; look-alike letters from any script are a known gap, harmless in
+a plain-text body). The text is the plain-text body, so no line can become a header. It is written
 only into an empty reply in `editing`, at the version the person saw, rechecked after the
 call; anything else drops the answer. Recipient, subject and thread never come from the
 model, and the person approves the exact text before it can reach Gmail (0121a). Usage

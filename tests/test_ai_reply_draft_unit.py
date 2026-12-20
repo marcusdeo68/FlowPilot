@@ -155,6 +155,7 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("javascr\u0130pt:alert(1)", "invented_detail"),
         ("javascript\u2236alert(1)", "invented_detail"),
         ("javascript\ua789alert(1)", "invented_detail"),
+        ("javascript\u02d1alert(1)", "invented_detail"),
         ("javascript\U00013441:alert(1)", "characters"),
         ("javascript\U0001d159:alert(1)", "characters"),
         ("javascript\u2800:alert(1)", "characters"),

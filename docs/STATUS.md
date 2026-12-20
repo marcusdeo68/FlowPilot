@@ -12,8 +12,8 @@ verification for each revision. Update this file when an item's state changes.
   Friday works for me". `FLOWPILOT_AI_REPLIES` stays off.
 - [0121b](implementation/0121b-ai-reply-drafts.md) lets the AI write the first text of an
   empty reply, which the person still edits and approves (decision 0065, migration 0034).
-  Off unless `FLOWPILOT_AI_REPLIES=1`; hosted mode refuses it until the owner approves its
-  notice. Tested with a fake model only; no page yet.
+  Off unless `FLOWPILOT_AI_REPLIES=1`; hosted mode refuses it unless the owner approved its
+  notice (version 2 was, on 2026-12-19, in 0121c). Tested with a fake model only; no page yet.
 - [0122](implementation/0122-reply-draft-safety.md) fixes FP-083 and FP-084: Check Gmail
   also looks outside the email's thread, and the 90-day cleanup keeps an email while its
   reply is saving or uncertain.

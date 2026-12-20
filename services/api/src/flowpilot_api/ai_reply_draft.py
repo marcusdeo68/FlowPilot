@@ -144,9 +144,9 @@ _BARE_SCHEME = re.compile(
 )
 
 
-# Colon look-alikes that NFKC leaves alone (ratio, modifier letter colon, triangular colon,
-# Armenian full stop).
-_COLON_LOOKALIKES = str.maketrans(dict.fromkeys("\u2236\ua789\u02d0\u0589", ":"))
+# Colon look-alikes that NFKC leaves alone (ratio, modifier letter colon, triangular and
+# half triangular colon, Armenian full stop). Not complete: see the 0121b note.
+_COLON_LOOKALIKES = str.maketrans(dict.fromkeys("\u2236\ua789\u02d0\u02d1\u0589", ":"))
 
 
 def _folded(body: str) -> str:
