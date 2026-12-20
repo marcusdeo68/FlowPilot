@@ -53,8 +53,8 @@ REPLY_DISCLOSURE = (
     "person who wrote the email has not agreed to this, so use it only for email you are "
     "comfortable sharing. Nothing is sent until you ask, and nothing reaches Gmail until "
     "you review, edit and approve the reply. Anthropic does not train on it. It deletes it "
-    "within 30 days, but may keep it longer if it is flagged under its usage policy (up to "
-    "2 years) or the law requires. The draft can be wrong."
+    "within 30 days, but may keep it longer to enforce its usage policy (up to 2 years if "
+    "flagged) or where the law requires. The draft can be wrong."
 )
 # Bump whenever the prompt or tool changes; a test pins it by hash.
 REPLY_PROMPT_VERSION = "reply-v1"
@@ -132,15 +132,23 @@ _HEADER_LINE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 _ALLOWED_CONTROLS = frozenset("\n\t")
-# Schemes that work without "//", which the link check would not see.
-# Schemes that work without "//", which the link check would not see. "javascript:" and
-# "vbscript:" are refused however they are spaced. "data:", "file:" and "blob:" are refused
-# when something follows the colon directly or the next word holds a "/", so "Data: see
-# below" stays ordinary text while "data: text/html,..." does not.
+# Schemes that work without "//", which the link check would not see. Matched on folded
+# text (see _folded). "javascript:" and "vbscript:" are refused however they are spaced.
+# "data:", "file:" and "blob:" are refused when text follows the colon directly, or when
+# the next word holds a character that URLs use and sentences rarely do there: a data URL
+# always has a comma, and "/", ";", "<", "=", "(" or ")" mark a path, a type or markup.
+# So "Data: see below" and "the file: attached" stay ordinary text.
 _BARE_SCHEME = re.compile(
-    r"\b(?:javascript|vbscript)\s*:|\b(?:data|file|blob)\s*:(?:(?=\S)|\s+\S*/)",
-    re.IGNORECASE,
+    r"\b(?:javascript|vbscript)\s*:|\b(?:data|file|blob)\s*:(?:(?=\S)|\s+[^\s,;/<=()]*[,;/<=()])"
 )
+
+
+def _folded(body: str) -> str:
+    """Compatibility forms as plain letters (fullwidth "ｊ" as "j", "\uff1a" as ":"),
+    combining marks removed, case-folded, so a look-alike cannot hide a scheme."""
+    decomposed = unicodedata.normalize("NFKD", body)
+    plain = "".join(ch for ch in decomposed if unicodedata.category(ch) not in ("Mn", "Me"))
+    return unicodedata.normalize("NFKC", plain).casefold()
 
 
 def _bad_character(ch: str) -> bool:
@@ -163,7 +171,7 @@ def validate_reply_body(body: str, email_text: str) -> str:
         raise InvalidModelOutput("characters")
     if _HEADER_LINE.search(body):
         raise InvalidModelOutput("header_line")
-    if _BARE_SCHEME.search(body):
+    if _BARE_SCHEME.search(_folded(body)):
         raise InvalidModelOutput("invented_detail")
     if "untrusted_text" in body.casefold():
         raise InvalidModelOutput("tag")

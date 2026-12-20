@@ -122,9 +122,15 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   so no line can become a header, and an invented address is refused anyway. The test case
   "subject : changed", once refused, is now among the kept sentences on purpose.
 - `javascript:` and `vbscript:` are refused however they are spaced. `data:`, `file:` and
-  `blob:` are refused when something follows the colon directly or the next word holds a
-  `/`, so "data: text/html,..." is refused and "Data: see below" is kept. Eleven spaced and
-  tabbed variants are tested: ten got past the first narrowed check, and all are refused now.
+  `blob:` are refused when text follows the colon directly, or when the next word holds a
+  character URLs use and sentences rarely do there (`,` `;` `/` `<` `=` `(` `)`; a data URL
+  always has a comma). So "data: a,b" is refused while "Data: see below, thanks" is kept.
+  The check runs on folded text (compatibility forms as plain letters, combining marks
+  removed, case-folded), so fullwidth letters, a fullwidth colon or an accent cannot hide
+  a scheme. Words such as "Data: 3,4 rows" are refused too, a cost accepted for safety;
+  "javascript&colon;" or "javascript%3A" stay as text, since plain text decodes neither.
+- The notice also says Anthropic may keep the email to enforce its usage policy, not only
+  when flagged. It stays version 2, since version 2 was never released.
 - The owner's approval of the wording is still to be recorded; `NOTICE_APPROVED` stays
   `False` until then.
 
