@@ -123,6 +123,8 @@ _HEADER_LINE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 _ALLOWED_CONTROLS = frozenset("\n\t")
+# Schemes that work without "//", which the link check would not see.
+_BARE_SCHEME = re.compile(r"\b(?:data|javascript|vbscript|file|blob)\s*:", re.IGNORECASE)
 
 
 def _bad_character(ch: str) -> bool:
@@ -145,6 +147,8 @@ def validate_reply_body(body: str, email_text: str) -> str:
         raise InvalidModelOutput("characters")
     if _HEADER_LINE.search(body):
         raise InvalidModelOutput("header_line")
+    if _BARE_SCHEME.search(body):
+        raise InvalidModelOutput("invented_detail")
     if "untrusted_text" in body.casefold():
         raise InvalidModelOutput("tag")
     # Links, addresses, handles and phone-length numbers must come from the email.
@@ -210,6 +214,10 @@ class ReplyAiService:
                 raise ValueError("FLOWPILOT_AI_REPLIES requires FLOWPILOT_AI_SUGGESTIONS=1")
             if not replies.enabled:
                 raise ValueError("FLOWPILOT_AI_REPLIES requires Gmail and Gmail drafts")
+            if ai.config.reserved_for(REPLY) > ai.config.budget_microusd:
+                raise ValueError(
+                    "FLOWPILOT_AI_MONTHLY_BUDGET_USD is smaller than one AI reply's reserved cost"
+                )
             if hosted and not NOTICE_APPROVED:
                 raise ValueError(
                     "FLOWPILOT_AI_REPLIES waits for the owner to approve the AI reply notice"

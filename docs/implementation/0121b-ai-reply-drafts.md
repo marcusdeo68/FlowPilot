@@ -35,7 +35,8 @@ with it on until the owner approves the notice text (`NOTICE_APPROVED` in
    and `body`. The text is refused if it is empty, longer than 5,000 characters, holds a
    control, format (including bidi), private-use or separator character, has a line that
    looks like a mail header, mentions the prompt's tags, or holds a link, address, handle or
-   phone-length number that is not in the email (the 0068 check).
+   phone-length number that is not in the email (the 0068 check), or a `data:`, `javascript:`,
+   `vbscript:`, `file:` or `blob:` link.
 4. **Write only if nothing changed** (one transaction). Write access again, the reply locked
    again, and it must still be empty, in `editing` and at the same version. Then the text is
    stored, the version goes up, and an `ai_filled` event is recorded.
@@ -71,15 +72,16 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Validation
 
-- `tests/test_ai_reply_draft_unit.py` (43): the prompt pinned by hash, the two-field tool,
+- `tests/test_ai_reply_draft_unit.py` (46): the prompt pinned by hash, the two-field tool,
   every refusal reason with its own example, details from the email allowed, plain text in
   several scripts kept, the refusal never carries the text, and the startup checks (off by
-  default, wrong values, missing AI or Gmail drafts, hosted before approval, hosted after).
+  default, wrong values, missing AI or Gmail drafts, a budget too small for one reply,
+  hosted before approval, hosted after).
 - `tests/test_ai_reply_draft.py` (28, PostgreSQL, fake model and fake Google): the full path
   to a saved draft, off by default, the notice (task notice does not count, stale version,
   withdrawal), only the person's own reply, text never replaced, a stale version, an edit,
   deletion, loss of access and an approval during the call, a reused request ID, six kinds
-  of unusable answer, an abstention, an outage, the shared daily limit, the larger
+  of unusable answer, an abstention (409, so it differs from a malformed request's 422), an outage, the shared daily limit, the larger
   reservation against the budget, 422s that never echo input, logs without text, the export,
   operator deletion, and migration 0034's refused and clean downgrades.
 - With the version check removed from step 4, the edit-during-the-call test fails.
@@ -94,7 +96,13 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   approving.
 - A long reply in a script that needs many tokens per character can hit the 4,096-token
   output limit; it is then refused as truncated.
-- A reply costs about twice a task suggestion in the worst case, from the same budget.
+- A reply costs about twice a task suggestion in the worst case, from the same budget. A
+  budget too small for one reply is refused at startup.
+- Links spelled out to dodge the check ("evil . example / pay", "eve (at) evil dot
+  example") pass it. They are not clickable, and the person reads the text before
+  approving.
+- Two requests for the same reply with different request IDs can both reach the model; the
+  second answer is dropped, but both are billed.
 - There is no page yet.
 
 ## Next

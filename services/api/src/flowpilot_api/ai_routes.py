@@ -211,7 +211,7 @@ def ai_reply_routes(service: ReplyAiService, read_identity, write_identity) -> A
                 raise HTTPException(409, "Turn on AI reply drafts first") from exc
             except ReplyAbstained as exc:
                 raise HTTPException(
-                    422, "The AI found nothing to reply to; nothing was changed"
+                    409, "The AI found nothing to reply to; nothing was changed"
                 ) from exc
             except (ReplyNotFound, AccessDenied, ProviderDisabled) as exc:
                 raise HTTPException(404, "Not found") from exc

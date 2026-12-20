@@ -1,6 +1,8 @@
 """AI-proposed reply text: prompt, output checks and settings, without a database (0121b)."""
 
+from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -121,6 +123,8 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("See www.evil.example", "invented_detail"),
         ("Call me on 555-123-4567", "invented_detail"),
         ("Open javascript://docs.example.com/plan", "invented_detail"),
+        ("See data:text/html,evil", "invented_detail"),
+        ("Click JavaScript :alert(1)", "invented_detail"),
     ],
 )
 def test_unsafe_text_is_refused(body, reason):
@@ -141,9 +145,14 @@ def test_long_text_is_refused_after_line_ends_are_normalised():
         validate_reply_body("a" * 5001, EMAIL)
 
 
-def services(ai=True, drafts=True):
+PRICED = AiSettings(
+    enabled=True, input_price_usd_per_mtok=Decimal(3), output_price_usd_per_mtok=Decimal(15)
+)
+
+
+def services(ai=True, drafts=True, config=PRICED):
     return (
-        SimpleNamespace(enabled=ai, client=object() if ai else None),
+        SimpleNamespace(enabled=ai, client=object() if ai else None, config=config),
         SimpleNamespace(enabled=drafts),
     )
 
@@ -165,6 +174,17 @@ def test_it_is_off_unless_asked():
 def test_a_wrong_setup_fails_at_startup(environ, ai, drafts, hosted, message):
     with pytest.raises(ValueError, match=message):
         ReplyAiService.from_environment(*services(ai, drafts), hosted=hosted, environ=environ)
+
+
+def test_a_budget_too_small_for_one_reply_fails_at_startup():
+    # Enough for a task suggestion, not for a reply's larger reservation.
+    budget = Decimal(PRICED.reserved_microusd + 1) / 1_000_000
+    tight = replace(PRICED, monthly_budget_usd=budget)
+    assert tight.reserved_microusd <= tight.budget_microusd < tight.reserved_for(REPLY)
+    with pytest.raises(ValueError, match="one AI reply"):
+        ReplyAiService.from_environment(
+            *services(config=tight), hosted=False, environ={"FLOWPILOT_AI_REPLIES": "1"}
+        )
 
 
 def test_hosted_mode_works_once_the_notice_is_approved(monkeypatch):

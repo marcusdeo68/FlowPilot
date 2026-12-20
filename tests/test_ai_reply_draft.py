@@ -319,7 +319,7 @@ def test_an_unusable_answer_changes_nothing(env, ready, blank, bad):
 def test_an_abstention_changes_nothing(env, ready, blank):
     env.model.respond = lambda _request: answer("", abstain=True)
     response = ask(ready, blank)
-    assert response.status_code == 422 and "nothing to reply to" in response.text
+    assert response.status_code == 409 and "nothing to reply to" in response.text
     assert reply_row(env)["body"] == "" and usage(env)[-1]["outcome"] == "abstained"
 
 
