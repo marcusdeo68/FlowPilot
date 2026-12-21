@@ -196,10 +196,11 @@ wrapped in tags with a random ID and the system prompt treats it as data.
 The model cannot act: it answers through one forced tool whose output is
 validated by a strict schema, then by deterministic grounding. The supporting
 quote must be in the text. Title and text are compared in one canonical form:
-NFKC, the IDNA full stops (U+3002, U+FF0E, U+FF61, U+FE52, U+2024) as `.` when
-between letters or digits that are not Chinese, Japanese or Korean,
-format characters (Unicode Cf, such as soft hyphens and zero-width spaces)
-removed, every dash (Pd and U+2212) as `-`, case-folded, and defanged or
+NFKC, case-folded, format characters (Unicode Cf, such as soft hyphens and
+zero-width spaces) and every combining mark (Mn, Mc, Me) removed, the IDNA full
+stops (U+3002, U+FF0E, U+FF61, U+FE52, U+2024) as `.` when between letters,
+digits, hyphens or underscores that are not Chinese (including Bopomofo),
+Japanese or Korean, every dash (Pd and U+2212) as `-`, case-folded, and defanged or
 percent-encoded `.`, `@`, and `/` (`[.]`, `(dot)`, `%2e`, `[at]`, `%40`,
 `%2f`, and similar) restored. One tokenizer then extracts link-like tokens
 (`scheme://…`, `www.…`, bracketed IPv6, IPv4, `local@domain` with or without

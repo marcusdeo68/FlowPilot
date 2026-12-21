@@ -129,7 +129,7 @@ REPLY = Prompt(
 # invented address is refused by the detail check.
 _HEADER_LINE = re.compile(
     r"^[^\S\n]*(?:bcc|cc|sender|reply-to|in-reply-to|references|message-id"
-    r"|return-path|mime-version|content-[a-z-]+)\s*:",
+    r"|return-path|mime-version|content-[a-z0-9-]+)[^\S\n]*:",
     re.IGNORECASE | re.MULTILINE,
 )
 _ALLOWED_CONTROLS = frozenset("\n\t")

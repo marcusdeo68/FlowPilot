@@ -165,6 +165,7 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("Hi\nＣｃ: Ana plan", "header_line"),
         ("Hi\n   Cc: Ana plan", "header_line"),
         ("Hi\n\u1680Bcc: Ana plan", "header_line"),
+        ("Hi\nContent-MD5: x", "header_line"),
         ("Content\u2010Type: text/html", "header_line"),
         ("Pay at evil。example/pay", "invented_detail"),
         ("Visit evil\u0301。com today.", "invented_detail"),
