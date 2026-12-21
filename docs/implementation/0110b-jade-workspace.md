@@ -16,8 +16,8 @@ The [Notion workspace switcher](https://www.notion.com/help/intro-to-workspaces)
 
 The synthetic Chromium preview exercises the default view, a high priority filter, and workspace creation. Independent walkthroughs passed at 320, 390 and 1360 px, including keyboard activation, cancellation, switching, filtering, editing and saving. Five synthetic Gmail tests also passed in a scratch copy combining the frontend with backend revision `ab9d92a`.
 
-The independent audit found that closing a sharing review could leave keyboard focus on the page body if the user collapsed More actions first (FP-082). The fix restores focus to the disclosure summary when the opener is hidden. The regression test and both uncertain-write recovery cases passed. The palette tests check contrast in both color schemes.
+The independent audit found that closing a sharing review could leave keyboard focus on the page body if the user collapsed More actions first (FP-085). The fix restores focus to the disclosure summary when the opener is hidden. The regression test and both uncertain-write recovery cases passed. The palette tests check contrast in both color schemes.
 
-The independent suite passed 1,372 tests before the final refresh correction (FP-083). Six setup cases then passed, including the case where a workspace first appears after a refresh. An untouched suggested name now clears automatically while user input remains a draft.
+The independent suite passed 1,372 tests before the final refresh correction (FP-086). Six setup cases then passed, including the case where a workspace first appears after a refresh. An untouched suggested name now clears automatically while user input remains a draft.
 
 Very short screens still require scrolling on first load. The next design review should check whether people find secondary actions easily and whether task editing would benefit from optional fields grouped by purpose.
