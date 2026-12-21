@@ -8,7 +8,7 @@ A signed-in person can ask how well the AI has worked for them:
 - **Model requests** for notes (0068), imported email (0114) and replies (0121b), by outcome:
   proposed, abstained, nothing found, invalid output, provider error, and so on. A request
   that never finished is counted as `unsettled`.
-- **Suggestions** made in the window from notes and from email: how many were accepted,
+- **Suggestions** made in the window from pasted text (`from_notes`, 0068) and from email: how many were accepted,
   dismissed or still waiting, how many the person corrected before deciding, and the median
   time from suggestion to decision.
 - **AI-written replies** filled in the window, and how many the person then edited, approved
@@ -65,7 +65,7 @@ latency sample.
 
 ## Validation
 
-`tests/test_ai_quality_report.py` (15, PostgreSQL, fake model):
+`tests/test_ai_quality_report.py` (17, PostgreSQL, fake model):
 
 - an empty account and a person with no user row get zeros;
 - the full path above, with no text, title or identifier in the response and no row changed;
@@ -78,6 +78,9 @@ latency sample.
 - this month follows UTC months;
 - AI-filled replies and what happened next, ignoring replies without AI text and older ones;
 - a workspace the person left stops counting;
+- suggestions older than the window are left out;
+- with AI off, a signed-in tab still sees its history, and a cookie request without the
+  tab's CSRF token is refused;
 - a bad window (`0`, `91`, `x`, `1.5`, `-3`) is the generic 422, and no sign-in is 401.
 
 Removing the person filter, the membership check or the request match makes three of these
@@ -94,6 +97,9 @@ tests fail.
   possible follow-up (three nullable counts on `ai_usage`).
 - Email requests and email suggestions are separate counts; an email suggestion does not
   record which request made it.
+- A person can make a suggestion they typed by hand count as an AI one, by giving its source
+  a reference that names one of their own earlier AI requests. This only changes their own
+  counts.
 - Tested with synthetic data and a fake model only.
 
 ## Next

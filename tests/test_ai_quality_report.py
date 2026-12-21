@@ -5,6 +5,8 @@ from uuid import uuid4
 
 import pytest
 import test_ai_suggestions as ts
+from fastapi.testclient import TestClient
+from flowpilot_api.workspace_api import create_workspace_app
 from sqlalchemy import text
 
 pytestmark = pytest.mark.postgres
@@ -62,7 +64,7 @@ def usage(
         )
 
 
-def proposal(engine, workspace, owner, *, reference, candidate=0, state="pending_review"):
+def proposal(engine, workspace, owner, *, reference, candidate=0, age="1 minute"):
     """A suggestion planted directly: its source, the proposal and its `suggested` event."""
     source, proposal_id = uuid4(), uuid4()
     with engine.begin() as c:
@@ -84,8 +86,9 @@ def proposal(engine, workspace, owner, *, reference, candidate=0, state="pending
         )
         c.execute(
             text("""INSERT INTO proposal_events (workspace_id, proposal_id, actor_id, version,
-                operation) VALUES (:ws, :id, :owner, 1, 'suggested')"""),
-            {"ws": workspace, "id": proposal_id, "owner": owner},
+                operation, created_at) VALUES (:ws, :id, :owner, 1, 'suggested',
+                statement_timestamp() - CAST(:age AS interval))"""),
+            {"ws": workspace, "id": proposal_id, "owner": owner, "age": age},
         )
     return proposal_id
 
@@ -273,8 +276,9 @@ def test_this_month_follows_utc_months(ai_client):
     usage(engine, me, age=f"{max(seconds - 60, 0)} seconds", cost=50)  # this month
     body = report(client, sign, days=90)
     assert body["cost"]["window_microusd"] == 80
-    expected = 50 if seconds >= 60 else 80
-    assert body["cost"]["this_month_microusd"] == expected
+    # The older row is always last month; the newer one is at most a minute old, so in
+    # the first minute of a month it is already this month's.
+    assert body["cost"]["this_month_microusd"] == 50
 
 
 def test_replies_the_ai_filled_and_what_happened_next(ai_client):
@@ -306,6 +310,38 @@ def test_a_workspace_the_person_left_is_not_counted(ai_client):
     body = report(client, sign)
     assert body["suggestions"]["from_email"]["created"] == 0
     assert body["reply_drafts"]["ai_filled"] == 0
+
+
+def test_suggestions_older_than_the_window_are_left_out(ai_client):
+    client, workspace, _, users, sign, _, engine = ai_client
+    proposal(engine, workspace, users["member"], reference="gmail:old", candidate=1, age="10 days")
+    assert report(client, sign, days=7)["suggestions"]["from_email"]["created"] == 0
+    assert report(client, sign, days=11)["suggestions"]["from_email"]["created"] == 1
+
+
+def test_with_ai_off_a_signed_in_tab_still_sees_its_history(setup, token_tools):
+    service, _, _, users = setup
+    config, verifier, sign = token_tools
+    origin = "http://127.0.0.1"
+    with service.engine.begin() as c:
+        c.execute(text("UPDATE users SET issuer=:issuer"), {"issuer": config.issuer})
+    usage(service.engine, users["member"], cost=120)
+    # No `ai=` argument: AI suggestions are off, as on a deployment that never enabled them.
+    app = create_workspace_app(engine=service.engine, verifier=verifier, browser_origin=origin)
+    with TestClient(app, base_url=origin) as client:
+        issued = client.post(
+            "/api/v2/session",
+            headers={"Authorization": f"Bearer {sign('member')}", "Origin": origin},
+        )
+        assert issued.status_code == 201
+        csrf = issued.json()["csrf_token"]
+        # A cookie request without the tab's CSRF token is refused, as for /ai/settings.
+        assert client.get(REPORT).status_code == 401
+        assert client.get(REPORT, headers={"X-CSRF-Token": "0" * 64}).status_code == 401
+        answer = client.get(REPORT, headers={"X-CSRF-Token": csrf})
+        assert answer.status_code == 200, answer.text
+        assert answer.json()["cost"]["window_microusd"] == 120
+        assert answer.json()["requests"]["notes"]["proposed"] == 1
 
 
 @pytest.mark.parametrize("days", ["0", "91", "x", "1.5", "-3"])
