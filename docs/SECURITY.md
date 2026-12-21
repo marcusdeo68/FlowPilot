@@ -268,6 +268,10 @@ model, and the person approves the exact text before it can reach Gmail (0121a).
 rows, caps, logging and deletion are the same as above; the reply's text lives with the
 reply.
 
+The AI quality report (0123) is read-only and returns only the signed-in person's own
+counts and money: no text, titles, identifiers, other people's use or the deployment's
+total spend. Suggestion and reply counts also require active membership of the workspace.
+
 ## External action approval
 
 Sending email or messages, changing events, and editing provider data are external side effects. Each action proposal must identify the connected account, provider, exact target, content/payload version, requested operation, and expiry. Approval is recorded against that exact payload. Any edit invalidates approval. The executor must re-check authorization immediately before execution, use an idempotency key, record the provider response, and verify the final state. A model-generated draft or tool call is never approval.

@@ -4,13 +4,14 @@ from collections.abc import Callable
 from typing import Annotated, TypeVar
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
 from flowpilot_api.access import AccessDenied
+from flowpilot_api.ai_quality import MAX_DAYS, quality_report
 from flowpilot_api.ai_reply_draft import ReplyAbstained, ReplyAiRequest, ReplyAiService
 from flowpilot_api.ai_suggestions import (
     AiBudgetExhausted,
@@ -119,6 +120,17 @@ def ai_routes(service: AiSuggestionService, read_identity, write_identity) -> AP
         if session_cookie(request) is not None and "x-csrf-token" not in request.headers:
             raise InvalidSession
         return service.settings(user.principal)
+
+    @router.get("/ai/quality-report")
+    def quality(
+        request: Request,
+        user: Annotated[AccessIdentity, Depends(read_identity)],
+        days: Annotated[int, Query(ge=1, le=MAX_DAYS)] = 30,
+    ) -> dict:
+        # Counts and money for the signed-in person only (0123). Same cookie rule as settings.
+        if session_cookie(request) is not None and "x-csrf-token" not in request.headers:
+            raise InvalidSession
+        return quality_report(service.engine, user.principal, days, service.config.budget_microusd)
 
     @router.put("/ai/consent", status_code=204)
     def consent(
