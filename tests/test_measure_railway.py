@@ -50,7 +50,7 @@ def test_times_spaced_anonymous_gets_and_labels_a_slow_first_request(monkeypatch
     assert len(calls) == len(closed) == 4 and slept == [5, 5, 5]
     out = capsys.readouterr().out
     assert "#1 /api/v2/session 401 6400.0 ms" in out
-    assert "First request 6400.0 ms; later median 250.0 ms (slow first request" in out
+    assert "First request 6400.0 ms; later median 250.0 ms (slow first request)" in out
     assert "secret-body" not in out and "asleep" not in out.lower()
 
 
@@ -87,6 +87,8 @@ def test_wake_errors_are_results_not_crashes(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "#1 /api/v2/session 502" in out and "#2 /api/v2/session TimeoutError" in out
     assert "TLS certificate verification failed" in out
+    # Failed samples are not latencies: no first figure, no slow-first label.
+    assert "First request failed; later median 100.0 ms\n" in out
     assert "10.0.0.1" not in out and "detail" not in out and "Traceback" not in out
 
 

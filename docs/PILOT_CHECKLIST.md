@@ -48,7 +48,7 @@ secrets or personal details here.
   and 2.9 s warm. Sleep was unconfirmed. Three signed-in Edge trials on
   2026-12-06 UTC had a median of **0.914 s**. The seven-day usage comparison
   remains open. On 2026-12-21 a cold request took 9.3 s against 0.2 s warm; cost fits
-  the Free plan, and memory probably does but the readings disagree
+  the Free plan; the memory fit is unresolved because the readings disagree
   ([0124](implementation/0124-railway-measurement.md)). Follow the
   [pilot measurement procedure](implementation/0080-pilot-measurements.md)
   for paired public checks, the signed-in trial, and seven-day usage snapshots.

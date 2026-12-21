@@ -31,8 +31,13 @@ become a load test.
 - **A wake is a result.** Railway may answer 502 while waking (0035); that sample is
   reported and the exit code is 1, with no traceback.
 - **It does not say "asleep".** A first request at least three times the later median and
-  at least 2 seconds is labelled "slow first request, consistent with waking". Sleep is
-  proven by configuration, not by timing.
+  at least 2 seconds is labelled "slow first request". Sleep is shown by configuration,
+  not by timing.
+- **Only answers are timings.** A failed sample (any status but 401, or an error) is
+  printed but left out of the first and median figures, which then read "failed".
+- **Same environment as `check_railway`.** The module itself uses only the standard
+  library, but it reuses `BrowserConfig` for the origin rule, so it runs in the project
+  environment, like `check_railway`.
 
 ## Results, 2026-12-21
 
@@ -59,32 +64,33 @@ kept untracked in `.tools/coordination/`):
 | Measure | Reading | Free plan |
 | --- | --- | --- |
 | Project cost, Nov 30 to Dec 21 | $0.42 (memory $0.40, CPU $0.01, volume $0.01) | $5 of usage a month, no card |
-| Projected month | about $0.59 | |
+| Projected month | about $0.59 ($0.4247 over 21.6 days, times 30) | |
 | App memory, 4-minute readings | usually 0.13 to 0.21 GB; highest 0.33 GB during a deploy | 0.5 GB per service |
 | App memory, hourly and 4-hour summaries | up to 0.45 GB (hourly) and 0.64 GB (4-hour) | 0.5 GB per service |
 | Postgres memory | about 0.045 GB | 0.5 GB per service |
-| Postgres volume | 118 MB | not checked; confirm on the Plans page |
+| Postgres volume | 118 MB | 0.5 GB volume |
 | Services | 2 | 3 per project |
 
 **Memory is unresolved.** The readings disagree: for 2026-12-15 the hourly summary
 reports 0.45 GB at 06:00 and the 4-hour summary 0.64 GB, while the highest 4-minute
 reading that whole day is 0.25 GB. Railway does not document how its summaries are
-aggregated, and the trial allows 1 GB, so a peak over 0.5 GB would not have shown as a
-restart. Cost fits the Free plan with a wide margin; memory probably does, but that is
-not proven. Watch for restarts after the switch.
+aggregated. The trial allows 1 GB, so whether a peak over 0.5 GB would cause a restart on
+the Free plan has not been observed. Cost fits the Free plan with a wide margin; the
+memory fit is unknown until the app runs under the 0.5 GB limit. Watch for restarts after
+the switch.
 
 ## Example
 
 ```text
 2026-12-21T20:36:36Z #1 /api/v2/session 401 9312.7 ms
 2026-12-21T20:36:50Z #2 /api/v2/session 401 256.8 ms
-First request 9312.7 ms; later median 202.6 ms (slow first request, consistent with waking)
+First request 9312.7 ms; later median 202.6 ms (slow first request)
 ```
 
 ## Validation
 
 `tests/test_measure_railway.py` (14, no network): spaced anonymous GETs with closed
-connections; both slow-first thresholds and their edges; the median of an even count;
+connections; failed samples left out of the summary; both slow-first thresholds and their edges; the median of an even count;
 502, timeout and TLS failure reported as results without their messages; other origins
 and out-of-range samples or gaps refused before any request, also through the command (exit 2).
 

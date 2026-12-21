@@ -85,14 +85,23 @@ def measure(
     return taken
 
 
-def summary(taken: Sequence[Sample]) -> dict[str, float | bool]:
-    first = taken[0].ms
-    warm = statistics.median(sample.ms for sample in taken[1:])
-    return {
-        "first_ms": first,
-        "warm_median_ms": warm,
-        "slow_first": first >= SLOW_FACTOR * warm and first >= SLOW_FLOOR_MS,
-    }
+def summary(taken: Sequence[Sample]) -> dict[str, float | bool | None]:
+    """First against later timings, counting only expected answers as latencies."""
+    ok = [sample.status == EXPECTED for sample in taken]
+    first = taken[0].ms if ok[0] else None
+    later = [sample.ms for sample, good in zip(taken[1:], ok[1:], strict=True) if good]
+    warm = statistics.median(later) if later else None
+    slow = (
+        first is not None
+        and warm is not None
+        and first >= SLOW_FACTOR * warm
+        and first >= SLOW_FLOOR_MS
+    )
+    return {"first_ms": first, "warm_median_ms": warm, "slow_first": slow}
+
+
+def _ms(value: float | bool | None) -> str:
+    return "failed" if value is None else f"{value:.1f} ms"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -109,10 +118,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = sample.error or str(sample.status)
         print(f"{sample.at} #{index} {PATH} {result} {sample.ms:.1f} ms")
     found = summary(taken)
-    label = " (slow first request, consistent with waking)" if found["slow_first"] else ""
+    label = " (slow first request)" if found["slow_first"] else ""
     print(
-        f"First request {found['first_ms']:.1f} ms; "
-        f"later median {found['warm_median_ms']:.1f} ms{label}"
+        f"First request {_ms(found['first_ms'])}; "
+        f"later median {_ms(found['warm_median_ms'])}{label}"
     )
     return 0 if all(sample.status == EXPECTED for sample in taken) else 1
 
