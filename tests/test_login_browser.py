@@ -3261,6 +3261,39 @@ def test_workspace_browser_filters_task_status_with_title_search(login_browser):
     expect(row).to_be_visible()
 
 
+@pytest.mark.parametrize(
+    ("status", "message", "target"),
+    [
+        (503, "Could not confirm project creation.", "#refresh-workspaces"),
+        (409, "A project with that name already exists.", "#project-name"),
+    ],
+)
+def test_an_immediate_project_failure_moves_focus(login_browser, status, message, target):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    create_workspace_in_browser(page, origin, "Immediate failure")
+    open_work_tools(page)
+    expect(page.get_by_label("Project filter", exact=True)).to_be_enabled()
+    # Answer before the next frame, while the disabled button still holds focus.
+    page.evaluate(
+        """status => {
+            const send = window.fetch;
+            window.fetch = (url, options) =>
+                String(url).endsWith("/projects") && options?.method === "POST"
+                    ? Promise.resolve(new Response("{}", { status }))
+                    : send(url, options);
+        }""",
+        status,
+    )
+    page.locator("#project-tools summary").click()
+    page.get_by_label("New project name").fill("Conference")
+    page.get_by_role("button", name="Create project", exact=True).press("Enter")
+    expect(page.get_by_text(message, exact=False)).to_be_visible()
+    expect(page.locator(target)).to_be_focused()
+
+
 def test_workspace_browser_creates_project_and_assigns_task(login_browser):
     from playwright.sync_api import expect
 

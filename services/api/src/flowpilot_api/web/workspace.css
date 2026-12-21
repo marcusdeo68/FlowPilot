@@ -886,7 +886,8 @@ details:not([open]) > :not(summary) { display: none !important; }
     .list-columns span:not(:first-child) { display: none; }
   }
 }
-#toggle-reminders[aria-pressed=true], #toggle-reminder-notifications[aria-pressed=true] {
+/* The button type outranks the menu panel hover rule, so "on" still shows while hovered. */
+button#toggle-reminders[aria-pressed=true], button#toggle-reminder-notifications[aria-pressed=true] {
   background: var(--selected); color: var(--fp-button-text);
 }
 @media (min-width: 40.01rem) {
