@@ -128,7 +128,7 @@ REPLY = Prompt(
 # are left out. The text is set as the MIME body, so no line can become a header, and an
 # invented address is refused by the detail check.
 _HEADER_LINE = re.compile(
-    r"^[ \t]*(?:bcc|cc|sender|reply-to|in-reply-to|references|message-id"
+    r"^[^\S\n]*(?:bcc|cc|sender|reply-to|in-reply-to|references|message-id"
     r"|return-path|mime-version|content-[a-z-]+)\s*:",
     re.IGNORECASE | re.MULTILINE,
 )

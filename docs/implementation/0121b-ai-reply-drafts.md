@@ -130,8 +130,9 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   removed, case-folded), so fullwidth letters, a fullwidth colon or an accent cannot hide
   a scheme. Words such as "Data: 3,4 rows" are refused too, a cost accepted for safety;
   "javascript&colon;" or "javascript%3A" stay as text, since plain text decodes neither.
-- An ideographic full stop ("。") counts as a dot between letters or digits of any script
-  (after marks are removed), except next to Chinese, Japanese or Korean characters, so an
+- An ideographic full stop ("。") counts as a dot between letters, digits, hyphens or
+  underscores of any script (after marks are removed), except next to Chinese, Japanese
+  (including Bopomofo) or Korean characters, so an
   ordinary Chinese or Japanese reply ("我明天把计划发给你。谢谢") is no longer refused as a
   link (also in the 0068 task check). Trade-offs: "Ok。Thanks" is refused, and a domain
   whose label is Chinese ("evil。中国") is not seen; the person still reads the reply.

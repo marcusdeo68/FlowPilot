@@ -266,6 +266,8 @@ BYPASSES = [
     "Visit evil\u3002\u0301example",
     "Visit evil\u200b\u3002example",
     "Visit ev\u00efl\u3002example",
+    "Visit evil-\u3002example",
+    "Visit evil_\u3002example",
     "Visit ev\u0142l\u3002example",
     "Visit ev\u00f0l\u3002example",
     "Visit ev\u0131l\u3002example",

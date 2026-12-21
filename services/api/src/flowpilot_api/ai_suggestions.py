@@ -488,11 +488,12 @@ TASK_TYPES = ("commitment", "request")
 # "ð"), as in a domain, except next to Chinese, Japanese or Korean text, where they end a
 # sentence ("发给你。谢谢").
 _IDNA_DOTS = frozenset("。．｡﹒․")
-_CJK_NAMES = ("CJK ", "HIRAGANA", "KATAKANA", "HALFWIDTH KATAKANA", "HANGUL", "IDEOGRAPHIC")
+_CJK_NAMES = ("CJK ", "HIRAGANA", "KATAKANA", "HANGUL", "IDEOGRAPHIC", "BOPOMOFO")
 
 
 def _domain_neighbour(ch: str) -> bool:
-    return ch.isalnum() and not unicodedata.name(ch, "").startswith(_CJK_NAMES)
+    # A hyphen or underscore counts too, as the link check reads them in a host name.
+    return (ch.isalnum() or ch in "-_") and not unicodedata.name(ch, "").startswith(_CJK_NAMES)
 
 
 def _idna_dots(value: str) -> str:
