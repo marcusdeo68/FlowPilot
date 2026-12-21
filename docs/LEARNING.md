@@ -904,3 +904,10 @@ transactions. In `apply_ai_body`, drop the version check and predict which test 
 `tests/test_ai_reply_draft.py` fails, and what the person would lose. Then explain why the
 reply is not simply kept locked during the call. Finally, find the line in the tool schema
 that keeps the model from choosing who the reply goes to.
+
+## One task list at two widths
+
+Read [0123](implementation/0123-workspace-shell.md). Open a project on a
+wide screen, then inspect a task. Why can the metadata move below its title
+even though the window width stayed constant? Find the container query in
+workspace.css and compare keyboard focus before and after pressing Escape.

@@ -352,10 +352,13 @@ def test_task_editor_disables_checklist_controls(login_browser):
     box = row.get_by_role("checkbox", name="One")
     expect(box).to_be_enabled()
     row.get_by_role("button", name="Edit task", exact=True).click()
-    expect(box).to_be_disabled()
+    expect(row.locator(".entry-inspector")).to_be_hidden()
+    expect(row.locator(".checklist input[type=checkbox]")).to_be_disabled()
     expect(row.get_by_label("New step", exact=True)).to_be_disabled()
-    expect(row.get_by_role("button", name="Add step", exact=True)).to_be_disabled()
-    expect(row.get_by_role("button", name="Delete step 1", exact=True)).to_be_disabled()
+    for label in ("Add step", "Delete step 1"):
+        expect(
+            row.get_by_role("button", name=label, exact=True, include_hidden=True)
+        ).to_be_disabled()
     page.get_by_role("button", name="Cancel", exact=True).click()
     expect(box).to_be_enabled()
     expect(row.get_by_label("New step", exact=True)).to_be_enabled()

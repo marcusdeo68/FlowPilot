@@ -27,7 +27,7 @@ def test_signed_in_task_persists_and_theme_follows_browser(login_browser):
     lb.open_workspace(page, origin, provider)
     workspace_id = lb.create_workspace_in_browser(page, origin, "Synthetic browser workspace")
     root = page.locator("html")
-    expect(root).to_have_css("background-color", "rgb(16, 29, 27)")
+    expect(root).to_have_css("background-color", "rgb(23, 27, 25)")
 
     title = "Prepare the synthetic agenda"
     page.get_by_role("button", name="New task", exact=True).click()
@@ -42,10 +42,10 @@ def test_signed_in_task_persists_and_theme_follows_browser(login_browser):
     expect(task).to_be_visible()
     page.reload()
     expect(task).to_be_visible()
-    expect(root).to_have_css("background-color", "rgb(16, 29, 27)")
+    expect(root).to_have_css("background-color", "rgb(23, 27, 25)")
 
     page.emulate_media(color_scheme="light")
-    expect(root).to_have_css("background-color", "rgb(243, 246, 240)")
+    expect(root).to_have_css("background-color", "rgb(255, 255, 255)")
 
 
 @pytest.mark.parametrize("login_browser_engine", ENGINES)

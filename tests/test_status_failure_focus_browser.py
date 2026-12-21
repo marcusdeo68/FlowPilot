@@ -232,7 +232,10 @@ def test_retry_load_preserves_focus_moved_elsewhere(login_browser):
     expect(name).to_be_focused()
 
 
-def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(login_browser):
+@pytest.mark.parametrize("collapsed", [False, True])
+def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(
+    login_browser, collapsed
+):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
@@ -242,6 +245,8 @@ def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(login
     api(page, f"/api/v2/workspaces/{workspace}/work", task("Water synthetic basil", today))
     page.reload()
     page.get_by_role("button", name="Today", exact=True).click()
+    if collapsed:
+        page.locator("#toggle-rail").click()
     lb.open_more_actions(row(page, "Water synthetic basil"))
     start = row(page, "Water synthetic basil").get_by_role("button", name="Start task", exact=True)
     expect(start).to_be_enabled()
@@ -263,7 +268,10 @@ def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(login
     expect(page.get_by_text("Today is unavailable.", exact=False)).to_be_visible()
     held.pop().fulfill(status=403)
     page.unroute(listing)
-    expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()
+    if collapsed:
+        expect(page.get_by_role("button", name="Expand sidebar")).to_be_focused()
+    else:
+        expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()
 
 
 @pytest.mark.parametrize("view", ["schedule", "events"])

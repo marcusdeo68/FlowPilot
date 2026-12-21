@@ -1172,7 +1172,10 @@ def test_workspace_browser_prioritizes_and_completes_due_tasks(login_browser):
     open_more_actions(row)
     row.get_by_role("button", name="Edit task", exact=True).click()
     expect(work_view).to_be_disabled()
-    expect(row.get_by_role("button", name="Start task", exact=True)).to_be_disabled()
+    expect(row.locator(".entry-inspector")).to_be_hidden()
+    expect(
+        row.get_by_role("button", name="Start task", exact=True, include_hidden=True)
+    ).to_be_disabled()
     expect(more).to_have_js_property("inert", True)
     page.get_by_role("button", name="Cancel", exact=True).click()
     expect(work_view).to_have_value("due")

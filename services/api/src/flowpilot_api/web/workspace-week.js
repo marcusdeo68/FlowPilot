@@ -228,6 +228,15 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
           badge.dataset.count = incomplete ? count + "+" : String(count);
           badge.setAttribute("aria-hidden", "true");
           cell.append(badge);
+          const firstTitle = row.querySelector(".week-title");
+          if (firstTitle) {
+            const preview = document.createElement("span");
+            preview.className = "month-preview";
+            preview.dataset.title = firstTitle.textContent;
+            preview.setAttribute("aria-hidden", "true");
+            cell.append(preview);
+            cell.setAttribute("aria-label", cell.getAttribute("aria-label") + ", " + firstTitle.textContent);
+          }
         }
         function selectDay() {
           selectedDate = key;

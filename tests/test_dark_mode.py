@@ -33,6 +33,8 @@ TEXT_PAIRS = [
     ("link", "surface"),
     ("link", "bg"),
     ("accent", "surface"),
+    ("bg", "accent"),
+    ("muted", "header-bg"),
     ("button-text", "button-bg"),
     ("text", "note-bg"),
     ("text", "popup-bg"),
@@ -159,38 +161,36 @@ def test_contrast_helper_rejects_a_known_low_contrast_pair():
 
 
 def test_light_tokens_keep_the_design_palette():
-    """The workspace uses deep jade controls and soft sand grouping surfaces."""
+    """The workspace uses neutral surfaces and mint selection states."""
     light, _, _ = token_blocks()
     assert tokens(light["rose-mint"]) == {
-        "text": "#183b33",
-        "bg": "#f3f6f0",
-        "rose": "#efa9be",
-        "peach": "#ffd7bc",
-        "blush": "#f9eef0",
-        "berry": "#823852",
-        "header-bg": "#e2efe6",
-        "header-text": "#244638",
-        "header-border": "#658173",
+        "text": "#202824",
+        "bg": "#ffffff",
+        "blush": "#f1f4f2",
+        "berry": "#3a5548",
+        "header-bg": "#f7f8f7",
+        "header-text": "#202824",
+        "header-border": "#627369",
         "header-focus": "#225746",
-        "surface": "#fffefa",
-        "surface-alt": "#e4eee4",
-        "section-border": "#cedccf",
-        "divider": "#dde8dd",
-        "muted": "#53584d",
-        "control-border": "#777565",
-        "button-bg": "#c4e2cf",
-        "button-text": "#244638",
-        "accent": "#0b5345",
-        "link": "#145748",
-        "focus": "#115748",
+        "surface": "#ffffff",
+        "surface-alt": "#f4f6f5",
+        "section-border": "#e4e8e5",
+        "divider": "#e4e8e5",
+        "muted": "#626d66",
+        "control-border": "#77837c",
+        "button-bg": "#e5f2ea",
+        "button-text": "#1e5742",
+        "accent": "#287a5b",
+        "link": "#226c50",
+        "focus": "#206b50",
         "danger-text": "#fff",
         "danger": "#c0263a",
-        "shadow": "#91aa99",
-        "note-bg": "#fff4c7",
-        "note-border": "#e8cf6a",
-        "popup-bg": "#e7f2e6",
+        "shadow": "#abb6af",
+        "note-bg": "#f7f8f7",
+        "note-border": "#e4e8e5",
+        "popup-bg": "#f4f6f5",
         "view-today": "#196754",
-        "view-work": "#387260",
+        "view-work": "#287a5b",
         "view-inbox": "#49756b",
         "view-notes": "#756647",
         "view-access": "#49756b",
@@ -222,7 +222,17 @@ COLOR_PROPERTY = re.compile(
     r"accent-color|column-rule(?:-color)?|fill|stroke)",
     re.IGNORECASE,
 )
-NON_COLOR_WORDS = {"none", "solid", "dashed", "dotted", "double", "inherit", "initial", "unset"}
+NON_COLOR_WORDS = {
+    "inset",
+    "none",
+    "solid",
+    "dashed",
+    "dotted",
+    "double",
+    "inherit",
+    "initial",
+    "unset",
+}
 
 
 def color_literals(css: str) -> list[str]:
@@ -232,6 +242,11 @@ def color_literals(css: str) -> list[str]:
     properties: any identifier left after removing var(), lengths, and
     style keywords, so named colors such as rebeccapurple are caught too.
     """
+    # Resolve each semantic alias to its actual value before checking for literals.
+    for alias in ("line", "elevation", "selected", "hover", "primary-ink"):
+        declaration = re.search(rf"--{alias}:\s*([^;]+);", css)
+        if declaration:
+            css = css.replace(f"var(--{alias})", declaration[1])
     found = []
     stripped = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     for body in re.findall(r"\{([^{}]*)\}", stripped):
@@ -279,15 +294,18 @@ def test_color_scheme_is_declared_in_css_and_html():
 
 
 def test_motion_policy_and_no_external_assets():
-    """0109a: only box-shadow and opacity animate, reduced motion stops them, nothing is fetched."""
+    """Keep transitions short and non-geometric and load only the bundled font."""
     stripped = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
     assert "@media (prefers-reduced-motion: reduce)" in stripped
     for value in re.findall(r"transition\s*:\s*([^;]+);", stripped):
         if "none" in value:
             continue
         properties = {part.split()[0] for part in value.split(",")}
-        assert properties <= {"box-shadow", "opacity"}, value
-    assert "url(" not in stripped and "@import" not in stripped
+        assert properties <= {"box-shadow", "opacity", "background-color", "border-color"}, value
+        assert all("var(--ds-ease)" in part for part in value.split(","))
+    assert "--ds-ease: 150ms ease-out;" in stripped
+    assert re.findall(r"url\((.*?)\)", stripped) == ['"/api/v2/inter-latin.woff2"']
+    assert "@import" not in stripped
     # Non-color design tokens use --ds-, so --fp- stays the color namespace.
     values = re.findall(r"--fp-[a-z-]+\s*:\s*([^;]+);", stripped)
     assert values and all(value.strip().startswith("#") for value in values)

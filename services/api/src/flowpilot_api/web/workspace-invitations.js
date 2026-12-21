@@ -17,7 +17,6 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   const heading = document.querySelector("#invitations-heading");
   const invitationTools = document.querySelector("#invitation-tools");
   const invitationToggle = invitationTools.querySelector("summary");
-  const workspaceControls = document.querySelector("#workspace-menu-panel");
   const desktop = matchMedia("(min-width: 40.01rem)");
   const pageLimit = 20;
   let copyVersion = 0;
@@ -176,9 +175,9 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     invitationTools.open = false;
     invitationToggle.focus();
   });
-  workspaceControls.addEventListener("focusout", event => {
-    // The desktop overlay can cover work controls. Close it before focus reaches them.
-    if (desktop.matches && event.relatedTarget && !workspaceControls.contains(event.relatedTarget)) {
+  invitationTools.addEventListener("focusout", event => {
+    // Leave the sidebar footer reachable after tabbing out of the invitation details.
+    if (desktop.matches && event.relatedTarget && !invitationTools.contains(event.relatedTarget)) {
       invitationTools.open = false;
     }
   });

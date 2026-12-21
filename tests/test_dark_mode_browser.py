@@ -12,26 +12,26 @@ login_browser_provider_logout = lb.login_browser_provider_logout
 login_browser_context = lb.login_browser_context
 
 DARK = {
-    "bg": "rgb(16, 29, 27)",
-    "surface": "rgb(23, 38, 35)",
-    "sidebar": "rgb(23, 38, 35)",
-    "wash": "linear-gradient(155deg, rgb(48, 53, 44), rgb(23, 38, 35) 48%)",
-    "cloud": "rgb(101, 62, 83)",
-    "text": "rgb(230, 243, 238)",
-    "header": "rgb(11, 38, 33)",
-    "note": "rgb(58, 49, 21)",
-    "popup": "rgb(52, 53, 43)",
+    "bg": "rgb(23, 27, 25)",
+    "surface": "rgb(23, 27, 25)",
+    "sidebar": "rgb(17, 21, 19)",
+    "wash": "none",
+    "cloud": False,
+    "text": "rgb(230, 235, 233)",
+    "header": "rgb(17, 21, 19)",
+    "note": "rgb(33, 39, 35)",
+    "popup": "rgb(33, 39, 35)",
 }
 LIGHT = {
-    "bg": "rgb(243, 246, 240)",
-    "surface": "rgb(255, 254, 250)",
-    "sidebar": "rgb(255, 254, 250)",
-    "wash": "linear-gradient(155deg, rgb(228, 238, 228), rgb(255, 254, 250) 48%)",
-    "cloud": "rgb(239, 169, 190)",
-    "text": "rgb(24, 59, 51)",
-    "header": "rgb(226, 239, 230)",
-    "note": "rgb(255, 244, 199)",
-    "popup": "rgb(231, 242, 230)",
+    "bg": "rgb(255, 255, 255)",
+    "surface": "rgb(255, 255, 255)",
+    "sidebar": "rgb(247, 248, 247)",
+    "wash": "none",
+    "cloud": False,
+    "text": "rgb(32, 40, 36)",
+    "header": "rgb(247, 248, 247)",
+    "note": "rgb(247, 248, 247)",
+    "popup": "rgb(244, 246, 245)",
 }
 
 
@@ -45,11 +45,11 @@ def colors(page):
                 bg: css(":root", "backgroundColor"),
                 text: css(":root", "color"),
                 header: css("header", "backgroundColor"),
-                // The sidebar blends a blush gradient over the same surface as the panels.
+                // The rail is a neutral surface with no decorative gradient.
                 surface: css("#notes-panel", "backgroundColor"),
                 sidebar: css(".app-sidebar > section", "backgroundColor"),
                 wash: css(".app-sidebar > section", "backgroundImage"),
-                cloud: css(".sky .rose", "stopColor"),
+                cloud: Boolean(document.querySelector(".sky")),
                 note: css("#notes-items li", "backgroundColor"),
                 popup: css("#reminder-popup", "backgroundColor"),
             };

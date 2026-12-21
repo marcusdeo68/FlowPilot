@@ -268,6 +268,7 @@ function createWorkspaceInbox({
 
   function closeDetail() {
     closeConfirm(false);
+    opened?.source.button?.removeAttribute("aria-current");
     opened = undefined;
     detail.hidden = preview.hidden = proposalForm.hidden = true;
     suggest.hidden = reloadSource.hidden = openSavedTask.hidden = returnToWork.hidden = true;
@@ -313,6 +314,8 @@ function createWorkspaceInbox({
     button.type = "button";
     button.dir = "auto";
     button.textContent = entry.summary;
+    button.setAttribute("aria-controls", "source-detail");
+    if (opened?.source === source) button.setAttribute("aria-current", "true");
     const date = document.createElement("time");
     date.dateTime = entry.created_at;
     date.textContent = new Date(entry.created_at).toLocaleDateString();
@@ -516,6 +519,7 @@ function createWorkspaceInbox({
     closeDetail();
     const selection = { source };
     opened = selection;
+    source.button?.setAttribute("aria-current", "true");
     detail.hidden = false;
     detailHeading.focus();
     loading.textContent = "Loading source details…";

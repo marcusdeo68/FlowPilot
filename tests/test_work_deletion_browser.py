@@ -118,7 +118,9 @@ def test_delete_canceled_task_with_confirmation_and_focus(login_browser):
     # The rest of the list waits while the confirmation is open.
     expect(page.get_by_role("button", name="New task", exact=True)).to_be_disabled()
     expect(
-        row(page, "Kept canceled").get_by_role("button", name="Delete permanently…")
+        row(page, "Kept canceled").get_by_role(
+            "button", include_hidden=True, name="Delete permanently…"
+        )
     ).to_be_disabled()
 
     keep.click()

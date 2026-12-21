@@ -450,6 +450,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     const settingsControl = sidebarSettings.open ? toggle : sidebarSettings.querySelector("summary");
     if (settingsControl.getClientRects().length) settingsControl.focus();
     else if (workspaceMenu.getClientRects().length) workspaceMenu.focus();
+    else document.querySelector("#toggle-rail").focus();
   }
 
   function syncSettings() {

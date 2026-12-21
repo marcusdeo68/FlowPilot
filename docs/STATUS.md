@@ -1,10 +1,38 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-16 UTC. This file records implementation evidence, known issues, and
+Updated: 2026-12-21 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0123](implementation/0123-workspace-shell.md) is a local candidate on
+  0123-shell over 893d6a6. The signed-in workspace shares a responsive rail,
+  quick search, compact rows, side inspector and Settings. No deployment.
+  Default pytest passed 1,146 with 1,089 skipped. The earlier PostgreSQL
+  run passed 714 with two Help failures during edits. All five Help cases
+  passed after the update. Chromium passed 341 of 371 on the first run.
+  Of 30 retries, 27 passed. A sign-in timeout, a failed setup fetch and a
+  task facts whitespace assertion passed on the next targeted run. These
+  are incremental results across edits. A clean full CI run on the final
+  revision, Docker and assistive technology review remain outstanding.
+  WebKit passed two smoke cases. Firefox crashed opening a blank page
+  before navigation. Retry on a working Firefox host. Pyright, Node and
+  the package build passed. All 24 packaged web assets matched the source.
+
+  - FP-0123-01. Opening Settings blocked reminder actions. Expanding the
+    rail in flow leaves those actions usable. The reminders, snooze,
+    multi-tab and persistence checks passed on retry. Closed.
+  - FP-0123-02. Escape while renaming a checklist step also closed its
+    parent. The rename handler now consumes Escape. The keyboard and
+    rejected-write checks passed. Closed.
+  - FP-0123-03. Reloading Events omitted projects and Calendar could
+    reopen on a previous list. Request the catalog for event-only views
+    and remember the schedule layout. Independent reload, project and
+    workspace switch checks passed. Closed.
+  - FP-0123-04. In Mint, the muted deadline label on overdue tasks was
+    below 4.5 to 1. Inheriting the chip foreground restores contrast.
+    The rendered label color check passed. Closed.
 
 - [0110h](implementation/0110h-workspace-calendar.md) combines the local frontend
   with 0118 and 0119. Calendar uses scoped week reads. Desktop navigation is

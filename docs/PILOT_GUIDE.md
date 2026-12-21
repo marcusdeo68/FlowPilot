@@ -9,7 +9,7 @@ password.
 
 ## For friends
 
-The same guide is in FlowPilot: choose **Help** at the top of the page. A test
+The same guide is in FlowPilot: choose **Help** in the sidebar or phone menu. A test
 keeps its headings and labels in step with this section
 ([0107a](implementation/0107a-help-and-welcome.md)).
 
@@ -22,7 +22,7 @@ is due. Add work with **New task** or **New event**, and keep loose text in
 **FlowPilot keeps no backups.** Anything can be lost if the database fails.
 Open **Settings**, then **Your data**. Choose **Download my data** for anything you want to keep.
 
-Choose **Help** at the top of FlowPilot to open this page again.
+Choose **Help** in the sidebar or phone menu to open this page again.
 
 ### First sign-in
 
@@ -47,8 +47,19 @@ unless you invite someone.
 Choose **New workspace** to create another one. Open **Filters & search**
 in Work items to find work by title or narrow the list by status, priority
 or project. Closing the controls keeps those choices active. Choose a task or event to see its details.
-Open **More actions** for available editing, status, checklist, sharing and
+Open **More actions** for available status, checklist, sharing and
 cancellation options.
+
+Use **Search work** or press Ctrl+K (Command+K on Mac) to find a task or
+event by title across all statuses in the selected workspace. Escape
+closes search without changing your list. Select a project in the sidebar
+to see its unfinished work. **Clear filters** returns to the default list.
+
+Use **Group loaded items** in the filters to group by status, priority or
+project. Load more to include the next page. The circle beside a task
+starts it, resumes it or completes it, according to its current status.
+Choose the title to inspect the item. On a wide screen the editor opens
+beside your list. Escape closes the details and returns to the row.
 
 FlowPilot reopens where you left off in this browser: the same workspace,
 view and Work items choices. **Sign out** forgets it.
@@ -106,11 +117,11 @@ a title to open it.
 
 ### Join a shared workspace
 
-1. Under **Invitations**, in the workspace bar (inside Menu on phones), choose **Copy user ID** and send the ID to the
+1. Under **Invitations**, in the sidebar (inside Menu on phones), choose **Copy user ID** and send the ID to the
    workspace owner. It is not a password. It only lets them offer you an
    invitation.
 2. When they say it is sent, reload FlowPilot or choose **Refresh
-   invitations**. A notice at the top of the page says an invitation is
+   invitations**. A notice above the workspace controls says an invitation is
    waiting: choose **Go to invitations**, then **Accept invitation**.
 3. Switch between workspaces with the **Workspace** selector.
 
@@ -130,7 +141,7 @@ want to keep.
 
 ### Reminders
 
-Open **Settings** in the workspace bar and choose **In-app reminders** to see tasks due today and events starting soon.
+Open **Settings** in the sidebar and choose **In-app reminders** to see tasks due today and events starting soon.
 Under **Reminder settings**, choose tasks, events or both, a priority, how long
 before an event to remind you, and how long **Snooze** lasts. **Remind about
 due tasks** can start a task's reminder the day before, 2 days before or a week
@@ -155,7 +166,7 @@ Choose **Sign out**. It also signs you out of Auth0. Then close the browser.
 
 ### Feedback
 
-Choose **Feedback** at the top of the page, pick a type, write your message,
+Choose **Feedback** in the sidebar or phone menu, pick a type, write your message,
 and choose **Send feedback**. Only the owner reads it; workspace members never
 see it. Tick **Include the screen I'm on** if it helps explain the problem.
 Your messages are listed under **Your feedback**, where you can delete them.

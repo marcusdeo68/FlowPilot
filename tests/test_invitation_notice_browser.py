@@ -218,5 +218,5 @@ def test_desktop_invitation_popover_dismisses_for_keyboard_navigation(login_brow
     page.keyboard.press("Enter")
     refresh.focus()
     page.keyboard.press("Tab")
-    expect(page.get_by_role("button", name="New task", exact=True)).to_be_focused()
+    expect(page.locator("#open-help")).to_be_focused()
     expect(panel).to_be_hidden()

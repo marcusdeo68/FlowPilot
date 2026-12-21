@@ -101,7 +101,9 @@ def test_sidebar_settings_and_collapsed_popup_focus(login_browser, width, close_
     expect(summary).to_have_text("Settings")
     expect(page.locator("#toggle-reminders")).to_be_hidden()
     summary.press("Enter")
-    expect(page.locator(".app-sidebar")).to_have_css("position", "static")
+    expect(page.locator(".app-sidebar")).to_have_css(
+        "position", "sticky" if width > 640 else "static"
+    )
     page.locator("#reminder-settings > summary").press("Space")
     expect(page.get_by_label("Remind me about")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

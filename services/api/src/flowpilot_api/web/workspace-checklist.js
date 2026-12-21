@@ -212,7 +212,10 @@ function createWorkspaceChecklist({
       };
       cancel.addEventListener("click", back);
       input.addEventListener("keydown", event => {
-        if (event.key === "Escape") back();
+        if (event.key === "Escape") {
+          event.preventDefault();
+          back();
+        }
       });
       form.addEventListener("submit", event => {
         event.preventDefault();
