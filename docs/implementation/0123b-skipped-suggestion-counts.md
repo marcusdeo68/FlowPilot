@@ -55,14 +55,22 @@ rate of 0.
 ## Migration
 
 `0035_ai_usage_candidates` adds four nullable `smallint` columns and the CHECKs above.
-Adding nullable columns does not rewrite the table; the checks scan it once, which is
-quick for 90 days of requests. The downgrade refuses while any row holds counts (rows are
-purged after 90 days), as earlier AI migrations refuse while their data exists.
+Adding nullable columns does not rewrite the table, but the checks scan it once under an
+exclusive lock. With 90 days of pilot requests that takes well under a second; an AI
+request arriving during it waits, and after 5 seconds gets the usual "try again" (503).
+
+Deploy order: the migration must run before the new code serves requests, as for every
+FlowPilot migration (0032). New code on the old schema would fail to settle a request,
+leaving its reservation counted. Old code on the new schema is safe: it writes no counts,
+which the checks allow, and `/readyz` reports the revision mismatch.
+
+The downgrade refuses while any row holds counts (rows are purged after 90 days), as
+earlier AI migrations refuse while their data exists.
 
 ## Validation
 
-- `tests/test_ai_usage_candidates.py` (11): nine impossible rows are each refused by a CHECK
-  constraint; possible rows are kept; the downgrade passes while no row has counts and is
+- `tests/test_ai_usage_candidates.py` (12): nine impossible rows are each refused by a CHECK
+  constraint, and so is a running (unsettled) request carrying counts; possible rows are kept; the downgrade passes while no row has counts and is
   refused once one does.
 - `tests/test_ai_suggestions.py`: the full path stores `(2, 0, 1, 1)` with the unchanged
   cost; an abstention stores zeros and a "none" request its real counts; provider errors,
@@ -71,7 +79,8 @@ purged after 90 days), as earlier AI migrations refuse while their data exists.
 - `tests/test_ai_quality_report.py`: counted, unknown and unrelated rows (running, failed,
   replies, another person's, outside the window) are told apart, and the rates are right.
 - `tests/test_ai_email_suggestions.py`: its downgrade test now clears the counts first,
-  because they block downgrading past 0035 by design; its own assertions are unchanged.
+  because they block downgrading past 0035 by design, and its refusal check now names
+  0030's own message ("email suggestions exist"), so it still proves that refusal.
 
 ## Limitations
 

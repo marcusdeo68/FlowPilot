@@ -30,7 +30,8 @@ def upgrade():
             ADD CONSTRAINT ai_usage_candidates_at_most_five CHECK (
                 proposed + skipped_duplicate + skipped_ungrounded + skipped_not_task <= 5),
             ADD CONSTRAINT ai_usage_candidates_outcome CHECK (
-                proposed IS NULL OR (outcome IN ('proposed', 'none', 'abstained')
+                proposed IS NULL OR (outcome IS NOT NULL
+                    AND outcome IN ('proposed', 'none', 'abstained')
                     AND (outcome = 'proposed') = (proposed > 0)))
     """)
 

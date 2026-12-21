@@ -208,7 +208,8 @@ def test_a_repeat_says_whether_the_first_request_is_still_running(ai_client, ema
         with engine.begin() as c:
             c.execute(
                 text("""UPDATE ai_usage SET settled_at=NULL, outcome=NULL, cost_microusd=NULL,
-                input_tokens=NULL, output_tokens=NULL, latency_ms=NULL,
+                input_tokens=NULL, output_tokens=NULL, latency_ms=NULL, proposed=NULL,
+                skipped_duplicate=NULL, skipped_ungrounded=NULL, skipped_not_task=NULL,
                 created_at=statement_timestamp() - CAST(:age AS interval)"""),
                 {"age": age},
             )
@@ -343,18 +344,18 @@ def test_downgrade_refuses_while_email_suggestions_exist(ai_client, email, pg):
     _, config = pg
     client, workspace, _, _, sign, _, engine = ai_client
     ask(client, workspace, email, sign)
-    with pytest.raises(DBAPIError, match="Cannot downgrade"), engine.begin() as c:
-        config.attributes["connection"] = c
-        command.downgrade(config, "0029_calendar_imports")
-    path = f"/api/v2/workspaces/{workspace}/sources/{email}/delete"
-    assert client.post(path, headers=base.auth(sign)).status_code == 204
     # Stored candidate counts block downgrading past 0035 (tested in
-    # test_ai_usage_candidates.py); clear them so this test reaches 0030's constraints.
+    # test_ai_usage_candidates.py); clear them so this test reaches 0030's own refusal.
     with engine.begin() as c:
         c.execute(
             text("""UPDATE ai_usage SET proposed=NULL, skipped_duplicate=NULL,
             skipped_ungrounded=NULL, skipped_not_task=NULL""")
         )
+    with pytest.raises(DBAPIError, match="email suggestions exist"), engine.begin() as c:
+        config.attributes["connection"] = c
+        command.downgrade(config, "0029_calendar_imports")
+    path = f"/api/v2/workspaces/{workspace}/sources/{email}/delete"
+    assert client.post(path, headers=base.auth(sign)).status_code == 204
     names = text("""SELECT array_agg(conname::text ORDER BY conname) FROM pg_constraint
         WHERE conrelid='task_proposals'::regclass AND contype='u'""")
     with engine.begin() as c:

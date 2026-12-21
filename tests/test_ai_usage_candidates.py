@@ -53,6 +53,21 @@ def test_impossible_counts_are_refused(setup, outcome, counts):
         plant(service.engine, users["member"], outcome=outcome, counts=counts)
 
 
+def test_a_running_request_cannot_carry_counts(setup):
+    service, _, _, users = setup
+    with (
+        pytest.raises(IntegrityError, match="ai_usage_candidates_outcome"),
+        service.engine.begin() as c,
+    ):
+        c.execute(
+            text("""INSERT INTO ai_usage (id, user_id, request_id, model, prompt_version,
+                reserved_microusd, proposed, skipped_duplicate, skipped_ungrounded,
+                skipped_not_task)
+            VALUES (:id, :user, :request, 'claude-haiku-5-5', 'tasks-v1', 100, 1, 0, 0, 0)"""),
+            {"id": uuid4(), "user": users["member"], "request": uuid4()},
+        )
+
+
 def test_possible_counts_are_kept(setup):
     service, _, _, users = setup
     plant(service.engine, users["member"], counts=(2, 1, 1, 1))
