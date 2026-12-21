@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0126 adds the [live-test runbook](LIVE_TEST_RUNBOOK.md): how to test Gmail, Calendar, Slack,
+  reply drafts and the AI features against the real providers, the owner's steps, and how to
+  switch off safely. No live check was run and every switch is unchanged. Two gaps it found:
+  startup does not check that Gmail drafts uses its own Google project, or that the owner
+  approved the drafts connection notice. Reply checks wait for the page.
 - [0123b](implementation/0123b-skipped-suggestion-counts.md) stores, with each settled note
   or email AI request, how many candidates were proposed or skipped as duplicate,
   ungrounded or not a task (migration 0035, decision 0067), and the AI quality report shows
