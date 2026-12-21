@@ -166,6 +166,11 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("Hi\n   Cc: Ana plan", "header_line"),
         ("Content\u2010Type: text/html", "header_line"),
         ("Pay at evil。example/pay", "invented_detail"),
+        ("Visit evil\u0301。com today.", "invented_detail"),
+        ("Visit evil。\u0301com today.", "invented_detail"),
+        ("Visit evil\u200b。com today.", "characters"),
+        ("Content\u2e17Type: text/html", "header_line"),
+        ("Content\u30a0Type: text/html", "header_line"),
         ("javascript\U00013441:alert(1)", "characters"),
         ("javascript\U0001d159:alert(1)", "characters"),
         ("javascript\u2800:alert(1)", "characters"),
@@ -246,6 +251,11 @@ def services(ai=True, drafts=True, config=PRICED):
         SimpleNamespace(enabled=ai, client=object() if ai else None, config=config),
         SimpleNamespace(enabled=drafts),
     )
+
+
+def test_it_is_off_by_default_in_hosted_mode_too():
+    service = ReplyAiService.from_environment(*services(), hosted=True, environ={})
+    assert not service.enabled
 
 
 def test_it_is_off_unless_asked():

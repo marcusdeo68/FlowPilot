@@ -261,6 +261,11 @@ BYPASSES = [
     # Combining marks, including one that case folding adds ("İ" is "i" and U+0307).
     "Visit evil\u0903.example",
     "Visit evil\u0130.example",
+    # A mark or format character next to an ideographic full stop.
+    "Visit evil\u0301\u3002example",
+    "Visit evil\u3002\u0301example",
+    "Visit evil\u200b\u3002example",
+    "Visit ev\u00efl\u3002example",
 ]
 
 

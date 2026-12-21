@@ -152,8 +152,8 @@ _SPACE = re.compile(r"\s+")
 # half triangular colon, Armenian full stop). Not complete: see the 0121b note.
 _COLON_LOOKALIKES = str.maketrans(
     dict.fromkeys("\u2236\ua789\u02d0\u02d1\u0589", ":")
-    # Dashes NFKC leaves alone, so "Content‐Type" is a header name too.
-    | dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2e3a\u2e3b\ufe58", "-")
+    # Dash look-alikes that are not in category Pd.
+    | dict.fromkeys("\u2212\u2043", "-")
 )
 
 
@@ -164,7 +164,9 @@ def _folded(body: str) -> str:
     # Case-fold first: folding can add a mark ("İ" becomes "i" and U+0307).
     decomposed = unicodedata.normalize("NFKD", body.casefold())
     plain = "".join(ch for ch in decomposed if not unicodedata.category(ch).startswith("M"))
-    return unicodedata.normalize("NFKC", plain).casefold().translate(_COLON_LOOKALIKES)
+    folded = unicodedata.normalize("NFKC", plain).casefold().translate(_COLON_LOOKALIKES)
+    # Every dash as "-", so "Content" + any dash + "Type" is a header name.
+    return "".join("-" if unicodedata.category(ch) == "Pd" else ch for ch in folded)
 
 
 # Letters that render as blank space (Hangul fillers, the braille blank), so they could

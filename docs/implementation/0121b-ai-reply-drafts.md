@@ -56,8 +56,8 @@ writing, step 4 drops the answer (`discarded`) and keeps what they did.
   take seconds. The same version number already protects approvals.
 - **Its own notice**, because sending an email to draft a reply is a different purpose from
   finding tasks, and the person should agree to each.
-- **Hosted mode waits for the owner.** The notice text needs the owner's approval (version 2
-  was approved on 2026-12-19). A code constant that only a reviewed change can flip is harder to turn on by accident than a setting.
+- **Hosted mode waits for the owner.** The notice text needed the owner's approval;
+  they approved version 2 on 2026-12-19. A code constant that only a reviewed change can flip is harder to turn on by accident than a setting.
 
 ## Example
 
@@ -142,7 +142,8 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   check, so a mark such as U+0903 cannot split "javascript" or a domain. Marks are removed
   after case folding, which can add one ("İ" folds to "i" and U+0307). As a result, a
   copy of a link from the email with a mark added ("paypa\u0903l.com") counts as that
-  link. It cannot point anywhere new: such a domain does not resolve. Colon look-alikes
+  link, and a copy cannot point anywhere new: such a domain does not resolve. Marks are
+  removed before "。" is read as a dot, so a mark next to it does not hide a domain. Colon look-alikes
   that NFKC keeps (U+2236, U+A789, U+02D0, U+02D1, U+0589) count as a colon.
 - Known limit: look-alike letters are not mapped, in any script. Cyrillic "ј", the
   dotless "ı", the Latin alpha "ɑ" or a small capital "ᴊ" can disguise "javascript:", as
@@ -152,8 +153,9 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   text body, which we expect Gmail not to turn into a `javascript:` or `data:` link (not
   verified against Gmail), and the person
   reads it before approving. The scheme check is a second layer, not the guarantee. Letters that
-  render as blank space (Hangul fillers, the braille blank) are refused. Hindi and Tamil
-  replies, which use such marks, are kept.
+  render as blank space (Hangul fillers, the braille blank) are refused; ordinary Hindi and
+  Tamil replies are kept. Known limit: invisible joiners (ZWJ, ZWNJ) are refused, so a
+  Persian word written with ZWNJ or an emoji built with ZWJ gets no AI draft.
 - A test stores an acceptance of version 1 and checks that it no longer counts.
 - The notice also says Anthropic may keep the email to enforce its usage policy, not only
   when flagged. It stays version 2, since version 2 was never released.

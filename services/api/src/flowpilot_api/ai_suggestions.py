@@ -484,9 +484,29 @@ TASK_TYPES = ("commitment", "request")
 # the minus sign) becomes "-", the text is case-folded, and defanged or
 # percent-encoded separators ("[.]", "(dot)", "%2e", "[at]", "%40", "%2f")
 # become ".", "@" and "/".
-# Ideographic full stops count as a dot only between ASCII letters or digits, as in a
-# domain; elsewhere they end a Chinese or Japanese sentence ("发给你。谢谢").
-_IDNA_DOTS = re.compile(r"(?<=[0-9A-Za-z])[。．｡﹒․](?=[0-9A-Za-z])")
+# Ideographic full stops count as a dot only between Latin letters or digits (judged by
+# the base letter, so "ĺ" counts), as in a domain; elsewhere they end a Chinese or
+# Japanese sentence ("发给你。谢谢").
+_IDNA_DOTS = frozenset("。．｡﹒․")
+
+
+def _latin_or_digit(ch: str) -> bool:
+    base = unicodedata.normalize("NFKD", ch)[:1]
+    return base.isascii() and base.isalnum()
+
+
+def _idna_dots(value: str) -> str:
+    chars = list(value)
+    for i in range(1, len(chars) - 1):
+        if (
+            chars[i] in _IDNA_DOTS
+            and _latin_or_digit(chars[i - 1])
+            and _latin_or_digit(chars[i + 1])
+        ):
+            chars[i] = "."
+    return "".join(chars)
+
+
 _DEFANGED = (
     ("[.]", "."),
     ("(.)", "."),
@@ -534,7 +554,7 @@ _PLAIN_SCHEMES = frozenset({"http", "https"})
 
 def _canonical(value: str) -> str:
     # Case-fold before dropping marks: folding can add one ("İ" becomes "i" and U+0307).
-    value = _IDNA_DOTS.sub(".", unicodedata.normalize("NFKC", value)).casefold()
+    value = unicodedata.normalize("NFKC", value).casefold()
     value = "".join(
         "-" if unicodedata.category(ch) == "Pd" or ch == "−" else ch
         for ch in value
@@ -542,6 +562,8 @@ def _canonical(value: str) -> str:
         # precomposed letter, such as U+0903) would otherwise split a link token.
         if unicodedata.category(ch) != "Cf" and not unicodedata.category(ch).startswith("M")
     )
+    # Only now, with marks gone, so "evil" + U+0301 + "。com" is still read as a domain.
+    value = _idna_dots(value)
     for old, new in _DEFANGED:
         value = value.replace(old, new)
     return value
