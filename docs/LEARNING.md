@@ -855,3 +855,10 @@ Read [0123](implementation/0123-ai-quality-report.md). In `ai_quality.py`, remov
 hand whose reference looks like an AI one; predict which test fails. Then explain why the
 request id is compared as text rather than cast to `uuid`. Finally, say why the report shows
 the monthly budget but not how much of it is left.
+
+## Unknown is not zero
+
+Read [0123b](implementation/0123b-skipped-suggestion-counts.md). Insert an `ai_usage` row
+with `outcome='proposed'` and `proposed=0`, and name the CHECK that refuses it. Then change
+`_CANDIDATES` in `ai_quality.py` to treat NULL counts as zero and work out what happens to
+the duplicate rate in the weeks after this release.

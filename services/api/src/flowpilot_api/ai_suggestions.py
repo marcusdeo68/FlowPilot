@@ -23,7 +23,7 @@ import secrets
 import time
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, Protocol
@@ -788,6 +788,16 @@ class ConsentChange(BaseModel):
 
 
 @dataclass(frozen=True)
+class Candidates:
+    """What became of a request's candidates, stored with its usage row (0123b)."""
+
+    proposed: int
+    duplicate: int
+    ungrounded: int
+    not_task: int
+
+
+@dataclass(frozen=True)
 class SuggestionResult:
     proposed: int
     skipped_duplicate: int
@@ -1077,7 +1087,13 @@ class AiSuggestionService:
                 label = (
                     "proposed" if outcome.tasks else "abstained" if outcome.abstained else "none"
                 )
-                self._settle(c, usage, label, started, reply, prompt=prompt)
+                counts = Candidates(
+                    proposed=len(outcome.tasks),
+                    duplicate=outcome.skipped_duplicate,
+                    ungrounded=outcome.skipped_ungrounded,
+                    not_task=outcome.skipped_not_task,
+                )
+                self._settle(c, usage, label, started, reply, prompt=prompt, candidates=counts)
         except _Discarded as exc:
             self._settle_quietly(usage, "discarded", started, reply, prompt=prompt)
             raise exc.args[0] from None
@@ -1196,6 +1212,7 @@ class AiSuggestionService:
         reply: ModelReply | None = None,
         *,
         prompt: Prompt,
+        candidates: Candidates | None = None,
     ) -> None:
         latency = min(2_000_000_000, max(0, math.ceil((time.monotonic() - started) * 1000)))
         if reply is None:
@@ -1212,9 +1229,18 @@ class AiSuggestionService:
         c.execute(
             text("""UPDATE ai_usage SET settled_at=now(), outcome=:outcome,
                 input_tokens=:input, output_tokens=:output,
-                cost_microusd=COALESCE(:cost, reserved_microusd), latency_ms=:latency
+                cost_microusd=COALESCE(:cost, reserved_microusd), latency_ms=:latency,
+                proposed=:proposed, skipped_duplicate=:duplicate,
+                skipped_ungrounded=:ungrounded, skipped_not_task=:not_task
             WHERE id=:id AND settled_at IS NULL"""),
-            values | {"id": usage, "outcome": outcome, "latency": latency},
+            values
+            | {"id": usage, "outcome": outcome, "latency": latency}
+            # NULL when not recorded: a failure, or a reply, which has no candidates.
+            | (
+                dict.fromkeys(("proposed", "duplicate", "ungrounded", "not_task"))
+                if candidates is None
+                else asdict(candidates)
+            ),
         )
         # Metadata only: never the text, titles or provider messages.
         log.info(
@@ -1265,7 +1291,8 @@ def export_rows(connection: Connection, user_id: UUID, limit: int) -> dict[str, 
     usage = (
         connection.execute(
             text("""SELECT request_id, created_at, settled_at, model, prompt_version, outcome,
-                input_tokens, output_tokens, reserved_microusd, cost_microusd, latency_ms
+                input_tokens, output_tokens, reserved_microusd, cost_microusd, latency_ms,
+                proposed, skipped_duplicate, skipped_ungrounded, skipped_not_task
             FROM ai_usage WHERE user_id=:user ORDER BY created_at DESC, id DESC LIMIT :limit"""),
             {"user": user_id, "limit": limit},
         )

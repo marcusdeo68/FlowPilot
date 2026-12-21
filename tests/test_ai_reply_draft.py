@@ -148,6 +148,10 @@ def test_the_ai_fills_the_reply_and_the_person_still_approves_and_saves(env, rea
     assert "MARKER-email-text" in sent.user_content
     assert str(ready.source) not in sent.user_content and "ana@example.com" in sent.user_content
     assert usage(env) == [{"prompt_version": "reply-v1", "outcome": "proposed"}]
+    # A reply has no candidates, so nothing is counted (0123b).
+    assert rows(env, "SELECT proposed, skipped_duplicate FROM ai_usage") == [
+        {"proposed": None, "skipped_duplicate": None}
+    ]
     events = rows(env, "SELECT operation FROM reply_draft_events ORDER BY occurred_at")
     assert events[-1]["operation"] == "ai_filled"
     assert env.drafts.creates == 0  # Nothing reached Gmail.

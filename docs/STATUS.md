@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0123b](implementation/0123b-skipped-suggestion-counts.md) stores, with each settled note
+  or email AI request, how many candidates were proposed or skipped as duplicate,
+  ungrounded or not a task (migration 0035, decision 0067), and the AI quality report shows
+  those rates. Billing is unchanged. Older requests show as unknown, not zero.
 - [0123](implementation/0123-ai-quality-report.md) adds `GET /api/v2/ai/quality-report`:
   a person's own AI use as counts and money (requests by outcome, suggestions accepted,
   corrected or dismissed, AI replies saved, spend, latency), from existing records only

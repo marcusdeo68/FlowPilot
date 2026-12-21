@@ -40,16 +40,20 @@ def usage(
     cost=100,
     latency=200,
     request=None,
+    counts=None,
 ):
     settled = outcome is not None
+    proposed, duplicate, ungrounded, not_task = counts or (None, None, None, None)
     with engine.begin() as c:
         c.execute(
             text("""INSERT INTO ai_usage (id, user_id, request_id, created_at, settled_at,
-                model, prompt_version, reserved_microusd, cost_microusd, latency_ms, outcome)
+                model, prompt_version, reserved_microusd, cost_microusd, latency_ms, outcome,
+                proposed, skipped_duplicate, skipped_ungrounded, skipped_not_task)
             VALUES (:id, :user, :request, statement_timestamp() - CAST(:age AS interval),
                 CASE WHEN :settled THEN now() END, 'claude-haiku-5-5', :prompt, 5000,
                 CASE WHEN :settled THEN CAST(:cost AS bigint) END,
-                CASE WHEN :settled THEN CAST(:latency AS integer) END, :outcome)"""),
+                CASE WHEN :settled THEN CAST(:latency AS integer) END, :outcome,
+                :proposed, :duplicate, :ungrounded, :not_task)"""),
             {
                 "id": uuid4(),
                 "user": user,
@@ -60,6 +64,10 @@ def usage(
                 "cost": cost,
                 "latency": latency,
                 "outcome": outcome,
+                "proposed": proposed,
+                "duplicate": duplicate,
+                "ungrounded": ungrounded,
+                "not_task": not_task,
             },
         )
 
@@ -123,7 +131,27 @@ def test_an_empty_account_gets_zeros(ai_client):
     client, *_, sign, _, _ = ai_client
     body = report(client, sign)
     assert body["window"]["days"] == 30
-    assert set(body) == {"window", "requests", "suggestions", "reply_drafts", "cost", "latency_ms"}
+    assert set(body) == {
+        "window",
+        "requests",
+        "candidates",
+        "suggestions",
+        "reply_drafts",
+        "cost",
+        "latency_ms",
+    }
+    assert body["candidates"]["from_email"] == {
+        "requests_counted": 0,
+        "requests_unknown": 0,
+        "candidates": 0,
+        "proposed": 0,
+        "duplicate": 0,
+        "ungrounded": 0,
+        "not_task": 0,
+        "duplicate_rate": None,
+        "ungrounded_rate": None,
+        "not_task_rate": None,
+    }
     assert set(body["requests"]) == {"notes", "email", "replies"}
     assert all(n == 0 for prompt in body["requests"].values() for n in prompt.values())
     assert body["suggestions"]["from_notes"] == {
@@ -342,6 +370,36 @@ def test_with_ai_off_a_signed_in_tab_still_sees_its_history(setup, token_tools):
         assert answer.status_code == 200, answer.text
         assert answer.json()["cost"]["window_microusd"] == 120
         assert answer.json()["requests"]["notes"]["proposed"] == 1
+
+
+def test_candidate_counts_rates_and_requests_without_counts(ai_client):
+    client, _, _, users, sign, _, engine = ai_client
+    me = users["member"]
+    usage(engine, me, counts=(2, 1, 1, 0))
+    usage(engine, me, outcome="none", counts=(0, 0, 1, 1))
+    usage(engine, me, outcome="abstained", counts=(0, 0, 0, 0))
+    usage(engine, me)  # settled before counts were stored: unknown, not zero
+    usage(engine, me, outcome="provider_error")  # no candidates: neither counted nor unknown
+    usage(engine, me, outcome=None)  # still running
+    usage(engine, me, prompt="email-v1", counts=(1, 0, 0, 0))
+    usage(engine, me, prompt="reply-v1", cost=1)  # replies have no candidates
+    usage(engine, users["owner"], counts=(5, 0, 0, 0))  # someone else's
+    usage(engine, me, outcome="none", age="40 days", counts=(0, 3, 0, 0))  # outside the window
+    body = report(client, sign)
+    assert body["candidates"]["from_notes"] == {
+        "requests_counted": 3,
+        "requests_unknown": 1,
+        "candidates": 6,
+        "proposed": 2,
+        "duplicate": 1,
+        "ungrounded": 2,
+        "not_task": 1,
+        "duplicate_rate": 0.167,
+        "ungrounded_rate": 0.333,
+        "not_task_rate": 0.167,
+    }
+    email = body["candidates"]["from_email"]
+    assert (email["requests_counted"], email["candidates"], email["duplicate_rate"]) == (1, 1, 0.0)
 
 
 @pytest.mark.parametrize("days", ["0", "91", "x", "1.5", "-3"])
