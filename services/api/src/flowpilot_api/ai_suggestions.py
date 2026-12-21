@@ -484,15 +484,15 @@ TASK_TYPES = ("commitment", "request")
 # the minus sign) becomes "-", the text is case-folded, and defanged or
 # percent-encoded separators ("[.]", "(dot)", "%2e", "[at]", "%40", "%2f")
 # become ".", "@" and "/".
-# Ideographic full stops count as a dot only between Latin letters or digits (judged by
-# the base letter, so "ĺ" counts), as in a domain; elsewhere they end a Chinese or
-# Japanese sentence ("发给你。谢谢").
+# Ideographic full stops count as a dot between letters or digits of any script ("ł",
+# "ð"), as in a domain, except next to Chinese, Japanese or Korean text, where they end a
+# sentence ("发给你。谢谢").
 _IDNA_DOTS = frozenset("。．｡﹒․")
+_CJK_NAMES = ("CJK ", "HIRAGANA", "KATAKANA", "HALFWIDTH KATAKANA", "HANGUL", "IDEOGRAPHIC")
 
 
-def _latin_or_digit(ch: str) -> bool:
-    base = unicodedata.normalize("NFKD", ch)[:1]
-    return base.isascii() and base.isalnum()
+def _domain_neighbour(ch: str) -> bool:
+    return ch.isalnum() and not unicodedata.name(ch, "").startswith(_CJK_NAMES)
 
 
 def _idna_dots(value: str) -> str:
@@ -500,8 +500,8 @@ def _idna_dots(value: str) -> str:
     for i in range(1, len(chars) - 1):
         if (
             chars[i] in _IDNA_DOTS
-            and _latin_or_digit(chars[i - 1])
-            and _latin_or_digit(chars[i + 1])
+            and _domain_neighbour(chars[i - 1])
+            and _domain_neighbour(chars[i + 1])
         ):
             chars[i] = "."
     return "".join(chars)

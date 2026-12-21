@@ -167,6 +167,8 @@ def test_unusable_replies_are_refused(model_reply, reason):
         ("Content\u2010Type: text/html", "header_line"),
         ("Pay at evil。example/pay", "invented_detail"),
         ("Visit evil\u0301。com today.", "invented_detail"),
+        ("Visit ev\u0142\u3002com today.", "invented_detail"),
+        ("Visit \u0131vil\u3002com today.", "invented_detail"),
         ("Visit evil。\u0301com today.", "invented_detail"),
         ("Visit evil\u200b。com today.", "characters"),
         ("Content\u2e17Type: text/html", "header_line"),
