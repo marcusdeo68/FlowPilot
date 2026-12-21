@@ -1,5 +1,15 @@
 # Architecture decisions
 
+## 0066 - The AI quality report counts only a person's own use, from existing records
+
+**Decision:** The AI quality report (0123) reads only what the app already stores:
+`ai_usage`, suggestion events and reply events. It returns counts and money for the
+signed-in person, never text, titles, identifiers, other people's use or the deployment's
+total spend.
+
+**Why:** A quality measure should not create new personal data to protect. Limiting it to
+the person's own use keeps it a tool for them, not a way to watch other members.
+
 ## 0065 - The AI may only fill an empty reply, under its own notice
 
 **Decision:** The AI writes the first text of a reply to an imported email when the person

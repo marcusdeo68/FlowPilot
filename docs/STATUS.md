@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0123](implementation/0123-ai-quality-report.md) adds `GET /api/v2/ai/quality-report`:
+  a person's own AI use as counts and money (requests by outcome, suggestions accepted,
+  corrected or dismissed, AI replies saved, spend, latency), from existing records only
+  (decision 0066). No page yet. Gaps: skipped suggestions are not stored, missed
+  suggestions cannot be measured, synthetic data only.
 - 0121c (see [0121b](implementation/0121b-ai-reply-drafts.md#follow-up-after-review-0121c))
   adds Anthropic's retention terms and a line about the sender to the AI reply notice, which
   the owner approved on 2026-12-19, and stops refusing ordinary replies such as "Date:

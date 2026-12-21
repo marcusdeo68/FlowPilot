@@ -847,3 +847,11 @@ transactions. In `apply_ai_body`, drop the version check and predict which test 
 `tests/test_ai_reply_draft.py` fails, and what the person would lose. Then explain why the
 reply is not simply kept locked during the call. Finally, find the line in the tool schema
 that keeps the model from choosing who the reply goes to.
+
+## Measuring without collecting more
+
+Read [0123](implementation/0123-ai-quality-report.md). In `ai_quality.py`, remove the
+`EXISTS (SELECT 1 FROM ai_usage ...)` line from the suggestion query and write a source by
+hand whose reference looks like an AI one; predict which test fails. Then explain why the
+request id is compared as text rather than cast to `uuid`. Finally, say why the report shows
+the monthly budget but not how much of it is left.

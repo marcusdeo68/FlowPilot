@@ -178,6 +178,10 @@ Gmail `gmail.send` is sensitive, while `gmail.compose` is a restricted scope; th
 - Measure missed/incorrect proposals, duplicate rate, user corrections, time to resolve, action success, latency, and model/API costs.
 - Improve observability, retries, data deletion/export, permission transparency, and recovery from provider outages.
 
+- [x] Show each person their own AI quality: requests by outcome, suggestions accepted,
+  corrected or dismissed, AI replies saved, spend and latency, from existing records
+  ([0123](implementation/0123-ai-quality-report.md)).
+
 ## Stage 8 — Hosted portfolio pilot
 
 The first hosted release is a signed-in personal project for a small group of
