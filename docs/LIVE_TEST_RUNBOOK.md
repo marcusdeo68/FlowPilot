@@ -40,8 +40,8 @@ Only the owner can do these, because they need the owner's accounts, secrets, co
    `calendar_connections.py` and `slack_connections.py`) and say whether you approve
    them. The docs record approval only for the AI suggestion and Gmail notices (2026-12-15)
    and the AI reply notice (2026-12-19).
-4. Approve the cost of one live model run ([part 2](#2-ai-email-suggestions)), after
-   re-checking Anthropic's price and data terms ([SECURITY](SECURITY.md#anthropic-model-provider-for-ai-task-suggestions-0068)).
+4. Approve the cost of the two live model runs in [part 2](#2-ai-email-suggestions)
+   (emails and pasted text, about $0.15 together at most), after re-checking Anthropic's price and data terms ([SECURITY](SECURITY.md#anthropic-model-provider-for-ai-task-suggestions-0068)).
 5. Before Slack: test the failure email of the weekly cleanup
    ([pilot guide](PILOT_GUIDE.md#clean-up-old-records), step 6).
 
@@ -56,7 +56,7 @@ Only the owner can do these, because they need the owner's accounts, secrets, co
 9. Create a third Google Cloud project for drafts ([part 5](#5-gmail-reply-drafts)).
 10. Approve or change the Gmail drafts connection notice (`disclosure` in
     `gmail_drafts.py`). **The server does not enforce this**: hosted mode starts with
-    `FLOWPILOT_GMAIL_DRAFTS=1` whether or not you approved it.
+    `FLOWPILOT_GMAIL_DRAFTS=1` whether or not you approved it (FP-088, fix planned in 0129).
 
 **Time limits**
 
@@ -179,7 +179,7 @@ There is no OAuth. The owner approved the notices on 2026-12-15.
 | --- | --- | --- |
 | 2.1 | Choose **Turn on AI suggestions** if it is shown (the notice changed, so earlier consent no longer counts) | "AI suggestions are on. …" |
 | 2.2 | Open email A, choose **Suggest tasks with AI** | One suggestion about the room list, due that Friday. None about the catering |
-| 2.3 | Open email D, choose **Suggest tasks with AI** | "No tasks found for you in this email." |
+| 2.3 | Open email D, choose **Suggest tasks with AI** | "No tasks found for you in this email." or "No new tasks found. …" No suggestion is added |
 | 2.4 | Accept the suggestion from A | It appears in **Work items** only now |
 | 2.5 | Owner: open the Anthropic Console usage page | The requests appear, within the spend limit |
 | 2.6 | Run the live evaluation below | 16 email cases, `stopped_at_cost_cap` is `false` |
@@ -199,7 +199,9 @@ Remove-Item Env:FLOWPILOT_ANTHROPIC_API_KEY
 
 For the 0068 gap, run it again before the last line with
 `--dataset evals/task_suggestions_v1.jsonl --out eval-tasks-live.json`. At these prices
-the worst case is about $0.05 for the emails and $0.10 for the pasted-text cases.
+the worst case is about $0.05 for the emails and $0.10 for the pasted-text cases. This
+spending is not in FlowPilot's usage records, so `FLOWPILOT_AI_MONTHLY_BUDGET_USD` does not
+limit it. Only `--max-cost-usd` and the Anthropic Console limit do.
 
 Record the overall figures and failed case IDs in
 [the evaluation page](evals/task-suggestions.md). The reports hold no email text. No pass
@@ -283,7 +285,9 @@ FlowPilot expects. The messages are then **not** deleted: run `delete_slack_data
 **Gap to close** ([0115](implementation/0115-key-rotation.md)): "Not yet run on the live
 deployment."
 
-Do this while at least one test account is connected. The owner follows
+Do this while at least one test account is connected. Parts 3 and 4 end with Calendar and
+Slack disconnected or removed, so connect them again first if this should cover all three.
+The owner follows
 [Replace the token encryption key](PILOT_GUIDE.md#replace-the-token-encryption-key). It
 takes three deployments; the order matters.
 
@@ -301,7 +305,7 @@ takes three deployments; the order matters.
 
 - A third Google Cloud project, used for nothing else, with the Gmail API enabled, the app
   in **Testing** and the same test account as a test user. **FlowPilot does not check that
-  this project is separate** from Gmail's. If they were the same, disconnecting one would
+  this project is separate** from Gmail's (FP-087, fix planned in 0129). If they were the same, disconnecting one would
   also end the other. The [settings check](#before-every-part) compares them.
 - Variables: `FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET`.
   `FLOWPILOT_GMAIL=1` is required, or the app won't start.
@@ -340,8 +344,9 @@ word them differently.
 For 5.8, **Download my data** has `last_outcome` under `gmail_drafts`, `replies`. The
 download holds personal data: delete it afterwards.
 
-Script for 5.5, in the container, with the test user's subject. It only reads, and prints
-no address or text:
+Script for 5.5, in the container, with the test user's subject. It changes nothing in Gmail
+and prints no address or text. If Google says the drafts access has expired, it marks that
+connection expired in FlowPilot, as a save would:
 
 ```sh
 python - 'auth0|<test user id from Auth0>' <<'PY'
@@ -408,17 +413,42 @@ end the access.
    python -m flowpilot_api.delete_slack_data --subject 'auth0|<user id from Auth0>'
    ```
 
-   The others are `delete_gmail_draft_data`, `delete_gmail_data` and
-   `delete_calendar_data`. Expect "… confirmed the access was revoked."
-2. **Slack only:** run `python -m flowpilot_api.purge_expired`. Go on only if it exits
-   with 0. If a Slack connection remains when Slack is off, this command and the weekly job
-   fail every time.
+   Expect "… confirmed the access was revoked." Each command also deletes more than the
+   connection, for that person in every workspace:
+
+   | Command | Also deletes | Keeps |
+   | --- | --- | --- |
+   | `delete_gmail_draft_data` | All their reply drafts in FlowPilot, with the approvals and history | Drafts already in Gmail |
+   | `delete_gmail_data` | The record of imported emails, so replies to those emails can't be opened any more | The imported emails |
+   | `delete_calendar_data` | The record of imported events, so a later import adds the same events **again**, beside the old ones | The imported events |
+   | `delete_slack_data` | All their imported messages. One that a task uses reads "(removed)" | Tasks made from them |
+
+2. Count the connections that are left. This only reads, and prints only provider names and
+   numbers:
+
+   ```sh
+   python - <<'PY'
+   from sqlalchemy import text
+   from flowpilot_api.storage import create_database_engine
+   with create_database_engine().connect() as c:
+       for provider in ("gmaildraft", "gmail", "calendar", "slack"):
+           print(provider, c.execute(text("SELECT count(*) FROM provider_connections WHERE provider=:p AND status='active'"), {"p": provider}).scalar_one())
+   PY
+   ```
+
+   Go on only when every provider you will switch off shows `0`. For Slack, `purge_expired`
+   exiting with 0 while Slack is on is **not** enough: it means every connection could be
+   checked, not that none is left.
 3. Set the switches to `0` in this order, or all in one deployment:
-   `FLOWPILOT_AI_REPLIES`, `FLOWPILOT_GMAIL_DRAFTS`, `FLOWPILOT_GMAIL`. Another order stops
-   the app at startup. `FLOWPILOT_CALENDAR` and `FLOWPILOT_SLACK` are independent. Leave
+   `FLOWPILOT_AI_REPLIES`, `FLOWPILOT_GMAIL_DRAFTS`, `FLOWPILOT_GMAIL`. In another order the
+   new deployment can't start, and the previous one, with everything still on, can keep
+   serving. `FLOWPILOT_CALENDAR` and `FLOWPILOT_SLACK` are independent. Leave
    `FLOWPILOT_AI_SUGGESTIONS` as it was.
-4. Reload FlowPilot: the panels are gone. For Slack, run `purge_expired` once more and
-   expect exit code 0.
+4. Confirm that the new deployment is live, then reload FlowPilot: the panels are gone. For
+   Slack, run `python -m flowpilot_api.purge_expired` and expect exit code 0. If it exits
+   with 1 and says "Could not check N Slack connection(s)", a connection was left, and the
+   weekly job will fail too. Set `FLOWPILOT_SLACK=1`, wait until it is live, disconnect or
+   run `delete_slack_data`, count again, then switch Slack off again.
 5. Delete the "Live test" workspace under **Your data** (**Delete workspace permanently**).
    This removes the imported emails and events. Disconnecting Gmail or Calendar does not.
 6. FlowPilot still remembers which emails and events it imported, so they never return. To
@@ -433,19 +463,32 @@ the Slack app and `FLOWPILOT_TOKEN_KEYS` if you will test again.
 ## If something fails
 
 1. **Stop** that part. Don't repeat a failing step more than once.
-2. **The app doesn't start:** set the switch you just changed back to `0`. The deployment
-   log names the setting that is wrong.
+2. **The new deployment doesn't start:** the log names the setting that is wrong. If you
+   were switching on, set that switch back to `0`. If you were switching off, also set to
+   `0` the switches that need it (step 3 [above](#switch-off-and-clean-up)). Until a new
+   deployment is live, the previous one can keep serving with the old settings.
 3. **"… was not connected":** compare the redirect address, the scope and the test-user
    list. "This link expired or was already used" means: start again within ten minutes, in
-   the same browser.
-4. **"Could not reach …" or "temporarily unavailable":** wait a minute and try once more. At
-   import, a client secret that was replaced at the provider looks the same, so check that next.
+   the same browser. "…'s answer could not be used" means that the client secret is probably wrong or, for
+   Gmail and Gmail drafts, that the Gmail API is not enabled in that project.
+4. **"Could not reach …" or "temporarily unavailable":** wait a minute and try once more. If
+   it repeats, it is probably a setting:
+   - **Google Calendar, while connecting or importing:** the Calendar API is not enabled in
+     its project. FlowPilot treats Google's 403 as an outage.
+   - **Any import:** the client secret was replaced at Google, or for Gmail the API is off.
 5. **"access expired":** the seven days may be over. Connect again.
-6. **Personal data or a secret appears somewhere it shouldn't:** disconnect, switch off, and
+6. **Personal data or a secret appears somewhere it shouldn't:** disconnect, switch off in the
+   [safe order](#switch-off-and-clean-up) (for Gmail, `FLOWPILOT_AI_REPLIES`,
+   `FLOWPILOT_GMAIL_DRAFTS` and `FLOWPILOT_GMAIL` go to `0` in one deployment), and
    replace the affected secret at the provider or, for `FLOWPILOT_TOKEN_KEYS`, with
    [the guide](PILOT_GUIDE.md#replace-the-token-encryption-key).
-7. **Something reached Gmail that nobody approved, or was sent:** switch off drafts at once
-   and remove FlowPilot's access in the Google Account.
+7. **Something reached Gmail that nobody approved, or was sent:**
+   1. At once, remove FlowPilot's access in the affected Google Account. This works whatever
+      state the deployment is in.
+   2. Set `FLOWPILOT_AI_REPLIES=0` and `FLOWPILOT_GMAIL_DRAFTS=0` in **one** deployment, and
+      `FLOWPILOT_GMAIL=0` too if needed. Setting only `FLOWPILOT_GMAIL_DRAFTS=0` while AI
+      replies are on stops startup, so the old deployment can keep serving with drafts on.
+   3. Confirm that the new deployment is live.
 8. Record a defect with an `FP-` number in [STATUS](STATUS.md): the check number, what you
    expected and what happened, without personal data. Then
    [clean up](#switch-off-and-clean-up).
