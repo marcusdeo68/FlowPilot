@@ -4,8 +4,8 @@
 
 **Decision:** The AI writes the first text of a reply to an imported email when the person
 asks. It fills only an empty reply that is still being edited, never chooses recipients or
-subject, and needs its own notice. Hosted mode waits for the owner to approve that notice
-(version 2 approved on 2026-12-19).
+subject, and needs its own notice. Hosted mode needs the owner's approval of that notice;
+version 2 was approved on 2026-12-19.
 
 **Why:** The person approves the exact text before anything reaches Gmail (0064), so the AI
 adds no new outside action. Filling only an empty reply means typed words are never lost.

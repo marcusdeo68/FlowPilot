@@ -273,7 +273,7 @@ class ReplyAiService:
                 )
             if hosted and not NOTICE_APPROVED:
                 raise ValueError(
-                    "FLOWPILOT_AI_REPLIES waits for the owner to approve the AI reply notice"
+                    "FLOWPILOT_AI_REPLIES needs the owner to approve the AI reply notice shown"
                 )
         return cls(ai, replies, on=flag == "1")
 

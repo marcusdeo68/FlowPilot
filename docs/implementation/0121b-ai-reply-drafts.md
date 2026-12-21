@@ -56,7 +56,7 @@ writing, step 4 drops the answer (`discarded`) and keeps what they did.
   take seconds. The same version number already protects approvals.
 - **Its own notice**, because sending an email to draft a reply is a different purpose from
   finding tasks, and the person should agree to each.
-- **Hosted mode waits for the owner.** The notice text needed the owner's approval;
+- **Hosted mode needs the owner's approval.** The notice text needed the owner's approval;
   they approved version 2 on 2026-12-19. A code constant that only a reviewed change can flip is harder to turn on by accident than a setting.
 
 ## Example
@@ -73,12 +73,12 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Validation
 
-- `tests/test_ai_reply_draft_unit.py` (46): the prompt pinned by hash, the two-field tool,
+- `tests/test_ai_reply_draft_unit.py` (120): the prompt pinned by hash, the two-field tool,
   every refusal reason with its own example, details from the email allowed, plain text in
   several scripts kept, the refusal never carries the text, and the startup checks (off by
   default, wrong values, missing AI or Gmail drafts, a budget too small for one reply,
   hosted before approval, hosted after).
-- `tests/test_ai_reply_draft.py` (28, PostgreSQL, fake model and fake Google): the full path
+- `tests/test_ai_reply_draft.py` (29, PostgreSQL, fake model and fake Google): the full path
   to a saved draft, off by default, the notice (task notice does not count, stale version,
   withdrawal), only the person's own reply, text never replaced, a stale version, an edit,
   deletion, loss of access and an approval during the call, a reused request ID, six kinds
@@ -146,7 +146,9 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   check, so a mark such as U+0903 cannot split "javascript" or a domain. Marks are removed
   after case folding, which can add one ("İ" folds to "i" and U+0307). As a result, a
   copy of a link from the email with a mark added ("paypa\u0903l.com") counts as that
-  link, and a copy cannot point anywhere new: such a domain does not resolve. Marks are
+  link. Such a copy may name a different internationalized domain ("e" + U+0331 +
+  "vil.com"); marks that compose with a letter ("é") are not removed, so those copies are
+  refused. The person reads the reply before approving it. Marks are
   removed before "。" is read as a dot, so a mark next to it does not hide a domain. Colon look-alikes
   that NFKC keeps (U+2236, U+A789, U+02D0, U+02D1, U+0589) count as a colon.
 - Known limit: look-alike letters are not mapped, in any script. Cyrillic "ј", the
