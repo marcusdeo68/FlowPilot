@@ -50,7 +50,8 @@ Cold start, after the app had been idle (four samples, 5 s apart):
 | 4 | 401 | 202.6 |
 
 The first request took 9.3 s; later ones had a median of 0.2 s. The 0080 "warm" figures
-of 2 to 4 s were mostly process startup.
+were 2 to 4 s; process startup, which 0080 counted and this tool does not, is the likely
+reason for the gap, though the old method was not rerun the same day to confirm it.
 
 Usage and Free-plan limits (read-only `railway usage` and `railway metrics`; raw output
 kept untracked in `.tools/coordination/`):
@@ -60,13 +61,17 @@ kept untracked in `.tools/coordination/`):
 | Project cost, Nov 30 to Dec 21 | $0.42 (memory $0.40, CPU $0.01, volume $0.01) | $5 of usage a month, no card |
 | Projected month | about $0.59 | |
 | App memory, 4-minute readings | usually 0.13 to 0.21 GB; highest 0.33 GB during a deploy | 0.5 GB per service |
+| App memory, hourly and 4-hour summaries | up to 0.45 GB (hourly) and 0.64 GB (4-hour) | 0.5 GB per service |
 | Postgres memory | about 0.045 GB | 0.5 GB per service |
-| Postgres volume | 118 MB | 0.5 GB |
+| Postgres volume | 118 MB | not checked; confirm on the Plans page |
 | Services | 2 | 3 per project |
 
-Railway's hourly and four-hourly summaries showed higher app memory (up to 0.64 GB);
-those buckets disagree with the 4-minute readings for the same hours and appear to add
-overlapping deploys, so this note uses the 4-minute readings.
+**Memory is unresolved.** The readings disagree: for 2026-12-15 the hourly summary
+reports 0.45 GB at 06:00 and the 4-hour summary 0.64 GB, while the highest 4-minute
+reading that whole day is 0.25 GB. Railway does not document how its summaries are
+aggregated, and the trial allows 1 GB, so a peak over 0.5 GB would not have shown as a
+restart. Cost fits the Free plan with a wide margin; memory probably does, but that is
+not proven. Watch for restarts after the switch.
 
 ## Example
 
@@ -78,10 +83,10 @@ First request 9312.7 ms; later median 202.6 ms (slow first request, consistent w
 
 ## Validation
 
-`tests/test_measure_railway.py` (13, no network): spaced anonymous GETs with closed
+`tests/test_measure_railway.py` (14, no network): spaced anonymous GETs with closed
 connections; both slow-first thresholds and their edges; the median of an even count;
 502, timeout and TLS failure reported as results without their messages; other origins
-and out-of-range samples or gaps refused before any request.
+and out-of-range samples or gaps refused before any request, also through the command (exit 2).
 
 ## Limitations
 
@@ -90,10 +95,10 @@ and out-of-range samples or gaps refused before any request.
   signed-in trial ([0080](0080-pilot-measurements.md)) is the way to see it.
 - The Free plan stops services when its $5 is used up; at current use that is far off, but
   heavier pilot use or a memory spike over 0.5 GB would stop or restart the app.
-- Railway's docs say the trial does not move to the Free plan by itself; the owner
-  switches it on the Plans page.
+- Railway's docs say the trial does not move to the Free plan by itself: switch on the
+  Plans page, then redeploy.
 
 ## Next
 
-The owner switches the workspace to the Free plan before the trial ends; then repeat one
-cold run and a usage reading on the Free plan.
+Switch the workspace to the Free plan before the trial ends and redeploy; then repeat one
+cold run and a usage reading, and check the deployment for memory restarts.

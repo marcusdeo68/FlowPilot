@@ -107,3 +107,11 @@ def test_bounds_are_usage_errors(monkeypatch, args):
     with pytest.raises(SystemExit) as exit_:
         measure_railway.main([ORIGIN, *args])
     assert exit_.value.code == 2 and calls == []
+
+
+def test_a_bad_origin_is_a_usage_error_through_the_command(monkeypatch, capsys):
+    calls, _, _ = fake(monkeypatch, [], [])
+    with pytest.raises(SystemExit) as exit_:
+        measure_railway.main(["https://example.test"])
+    assert exit_.value.code == 2 and calls == []
+    assert "Railway" in capsys.readouterr().err
