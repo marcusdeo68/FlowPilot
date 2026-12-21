@@ -211,7 +211,9 @@ See [Railway's free plan](https://docs.railway.com/pricing/free-plan).
   that writes and rollbacks work with PostgreSQL. See [0033](implementation/0033-idle-database-connections.md).
 - [x] Cap anonymous sign-in starts per deployment before enabling live identity. See [0056](implementation/0056-bounded-sign-in-starts.md).
 - [ ] Measure Railway sleep, cold-start latency, and combined app and database
-  usage during staging.
+  usage during staging. Sleep is confirmed by configuration, and cold
+  start and cost are measured, in [0124](implementation/0124-railway-measurement.md); the memory fit under the Free
+  plan and the database wake remain.
 - [x] Implement and test the Railway-only ingress and a public HTTPS smoke check locally. See [0035](implementation/0035-railway-direct-pilot.md).
 - [x] Rehearse packaged startup, migrations, and Railway-mode responses with disposable PostgreSQL (0046).
 - [x] Publish a [synthetic workspace demo with screenshots](implementation/0049-workspace-demo.md) for visitors to try while the hosted pilot is unavailable.
