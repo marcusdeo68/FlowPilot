@@ -9,7 +9,7 @@ and PostgreSQL consumed together over seven days.
 
 Since [0124](0124-railway-measurement.md), time requests with
 `python -m flowpilot_api.measure_railway <origin>`. The stopwatch method below times the
-whole process, including Python and `uv` startup, so its warm figures overstate latency;
+whole process, including Python and `uv` startup and five requests, so its warm figures overstate latency;
 it is kept for the earlier readings.
 
 Use the pilot HTTPS origin in the example and a local environment prepared

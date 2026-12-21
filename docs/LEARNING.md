@@ -867,5 +867,5 @@ the duplicate rate in the weeks after this release.
 
 Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` with
 `--samples 4` twice, a minute apart, and compare the first sample of each run. Explain
-why the 0080 stopwatch reported 2 to 4 s for "warm" requests that take 0.2 s, and why the
+why the 0080 stopwatch reported 2.4 and 2.9 s for a "warm" check whose requests take 0.2 s, and why the
 median, not the mean, is used for the later samples.

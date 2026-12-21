@@ -1,12 +1,18 @@
+import http.client
+
 import pytest
 from flowpilot_api import measure_railway
 
 ORIGIN = "https://flowpilot-test.up.railway.app"
 
 
+reads: list[bool] = []
+
+
 def fake(monkeypatch, outcomes, durations):
     """Each connection returns the next outcome; the clock advances by the next duration."""
     calls, closed, slept = [], [], []
+    reads.clear()
     ticks = iter(durations)
     state = {"t": 0.0}
 
@@ -18,6 +24,7 @@ def fake(monkeypatch, outcomes, durations):
             self.status = status
 
         def read(self):
+            reads.append(True)
             return b"secret-body"
 
     class Connection:
@@ -47,7 +54,7 @@ def fake(monkeypatch, outcomes, durations):
 def test_times_spaced_anonymous_gets_and_labels_a_slow_first_request(monkeypatch, capsys):
     calls, closed, slept = fake(monkeypatch, [401] * 4, [6400, 300, 200, 250])
     assert measure_railway.main([ORIGIN, "--samples", "4", "--gap-seconds", "5"]) == 0
-    assert len(calls) == len(closed) == 4 and slept == [5, 5, 5]
+    assert len(calls) == len(closed) == len(reads) == 4 and slept == [5, 5, 5]
     out = capsys.readouterr().out
     assert "#1 /api/v2/session 401 6400.0 ms" in out
     assert "First request 6400.0 ms; later median 250.0 ms (slow first request)" in out
@@ -69,10 +76,21 @@ def test_slow_first_needs_both_thresholds(monkeypatch, durations, slow):
     assert measure_railway.summary(taken)["slow_first"] is slow
 
 
-def test_median_of_an_even_count(monkeypatch):
-    fake(monkeypatch, [401] * 3, [500, 100, 300])
-    taken = measure_railway.measure(ORIGIN, 3, 1)
-    assert measure_railway.summary(taken)["warm_median_ms"] == 200
+@pytest.mark.parametrize(
+    ("durations", "median"),
+    [([500, 100, 300], 200), ([500, 100, 200, 900], 200)],  # even count; not the mean (400)
+)
+def test_later_requests_are_summed_up_by_their_median(monkeypatch, durations, median):
+    fake(monkeypatch, [401] * len(durations), durations)
+    taken = measure_railway.measure(ORIGIN, len(durations), 1)
+    assert measure_railway.summary(taken)["warm_median_ms"] == median
+
+
+def test_a_broken_answer_is_a_result_named_by_class(monkeypatch, capsys):
+    fake(monkeypatch, [401, http.client.BadStatusLine("private line")], [100, 100])
+    assert measure_railway.main([ORIGIN, "--samples", "2"]) == 1
+    out = capsys.readouterr().out
+    assert "#2 /api/v2/session BadStatusLine" in out and "private line" not in out
 
 
 def test_wake_errors_are_results_not_crashes(monkeypatch, capsys):
@@ -81,13 +99,13 @@ def test_wake_errors_are_results_not_crashes(monkeypatch, capsys):
     fake(
         monkeypatch,
         [502, TimeoutError("host 10.0.0.1"), ssl.SSLCertVerificationError("detail"), 401],
-        [7000, 15000, 50, 100],
+        [7000, 15000, 5000, 100],
     )
     assert measure_railway.main([ORIGIN, "--gap-seconds", "1"]) == 1
     out = capsys.readouterr().out
     assert "#1 /api/v2/session 502" in out and "#2 /api/v2/session TimeoutError" in out
     assert "TLS certificate verification failed" in out
-    # Failed samples are not latencies: no first figure, no slow-first label.
+    # Failed samples are not latencies, or the later median would be 5000: no first figure, no slow-first label.
     assert "First request failed; later median 100.0 ms\n" in out
     assert "10.0.0.1" not in out and "detail" not in out and "Traceback" not in out
 
@@ -103,7 +121,16 @@ def test_other_origins_are_refused_before_any_request(monkeypatch, origin):
     assert calls == []
 
 
-@pytest.mark.parametrize("args", [["--samples", "1"], ["--samples", "11"], ["--gap-seconds", "0"]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--samples", "1"],
+        ["--samples", "11"],
+        ["--gap-seconds", "0"],
+        ["--gap-seconds", "61"],
+        ["--gap-seconds", "nan"],
+    ],
+)
 def test_bounds_are_usage_errors(monkeypatch, args):
     calls, _, _ = fake(monkeypatch, [], [])
     with pytest.raises(SystemExit) as exit_:

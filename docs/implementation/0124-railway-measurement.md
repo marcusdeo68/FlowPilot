@@ -55,8 +55,9 @@ Cold start, after the app had been idle (four samples, 5 s apart):
 | 4 | 401 | 202.6 |
 
 The first request took 9.3 s; later ones had a median of 0.2 s. The 0080 "warm" figures
-were 2 to 4 s; process startup, which 0080 counted and this tool does not, is the likely
-reason for the gap, though the old method was not rerun the same day to confirm it.
+were 2.4 s and 2.9 s for the whole check. That check also started Python and made five
+requests one after another, which likely explains the gap; the old method was not rerun
+the same day to confirm it.
 
 Usage and Free-plan limits (read-only `railway usage` and `railway metrics`; raw output
 kept untracked in `.tools/coordination/`):
@@ -84,21 +85,25 @@ the switch.
 ```text
 2026-12-21T20:36:36Z #1 /api/v2/session 401 9312.7 ms
 2026-12-21T20:36:50Z #2 /api/v2/session 401 256.8 ms
+(samples 3 and 4 omitted)
 First request 9312.7 ms; later median 202.6 ms (slow first request)
 ```
 
 ## Validation
 
-`tests/test_measure_railway.py` (14, no network): spaced anonymous GETs with closed
-connections; failed samples left out of the summary; both slow-first thresholds and their edges; the median of an even count;
-502, timeout and TLS failure reported as results without their messages; other origins
+`tests/test_measure_railway.py` (18, no network): spaced anonymous GETs with closed
+connections; failed samples left out of the summary; both slow-first thresholds and their edges; the later median (not the mean);
+502, timeout, broken answer and TLS failure reported as results without their messages; other origins
 and out-of-range samples or gaps refused before any request, also through the command (exit 2).
 
 ## Limitations
 
 - One cold run. Idle time is uncontrolled: any visitor, tester or check resets it.
-- The database wake is not measured: no anonymous route touches PostgreSQL, and a
-  signed-in trial ([0080](0080-pilot-measurements.md)) is the way to see it.
+- The database wake is not measured. The anonymous GET used here does not touch
+  PostgreSQL. Starting a sign-in does, but it writes a row, so this tool does not use it;
+  a signed-in trial ([0080](0080-pilot-measurements.md)) is the way to see it.
+- Railway says databases on the Free plan sleep too, so after the switch the first
+  signed-in request may wait for both the app and PostgreSQL.
 - The Free plan stops services when its $5 is used up; at current use that is far off, but
   heavier pilot use or a memory spike over 0.5 GB would stop or restart the app.
 - Railway's docs say the trial does not move to the Free plan by itself: switch on the
