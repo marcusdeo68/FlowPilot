@@ -1,5 +1,16 @@
 # Architecture decisions
 
+## 0067 - Store how many AI candidates were skipped, as counts on the usage row
+
+**Decision:** A settled note or email AI request records four counts on its `ai_usage`
+row: candidates proposed, and skipped as duplicate, ungrounded or not a task (0123b). NULL
+means not recorded. This refines 0066, which added no columns: the duplicate rate cannot be
+derived from what was stored.
+
+**Why:** The counts are integers about the person's own requests, like the token counts
+beside them, and follow the row's export, deletion and 90-day purge. Writing them in the
+same statement as the cost keeps one settlement per request.
+
 ## 0066 - The AI quality report counts only a person's own use, from existing records
 
 **Decision:** The AI quality report (0123) reads only what the app already stores:

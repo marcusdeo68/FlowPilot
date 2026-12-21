@@ -67,6 +67,22 @@ _COST_AND_LATENCY = text("""
     FROM ai_usage WHERE user_id=:me AND created_at >= LEAST(:start, :month)
 """)
 
+# What became of each request's candidates (0123b). A settled note or email request
+# without counts (made before 0035) is "unknown", never zero.
+_CANDIDATES = text("""
+    SELECT prompt_version,
+        count(*) FILTER (WHERE proposed IS NOT NULL) AS counted,
+        count(*) FILTER (WHERE proposed IS NULL
+            AND outcome IN ('proposed', 'none', 'abstained')) AS unknown,
+        COALESCE(sum(proposed), 0) AS proposed,
+        COALESCE(sum(skipped_duplicate), 0) AS duplicate,
+        COALESCE(sum(skipped_ungrounded), 0) AS ungrounded,
+        COALESCE(sum(skipped_not_task), 0) AS not_task
+    FROM ai_usage
+    WHERE user_id=:me AND created_at >= :start AND prompt_version IN (:notes, :email)
+    GROUP BY prompt_version
+""")
+
 # Suggestions made in the window, with what has happened to them since. An email suggestion
 # has a candidate number; a suggestion from pasted text has a source whose reference names a
 # request this person really made (the reference alone can be typed by hand).
@@ -140,6 +156,24 @@ def _suggestion_counts(row: Any = None) -> dict[str, Any]:
     }
 
 
+def _candidate_counts(row: Any = None) -> dict[str, Any]:
+    counts = {
+        key: int(row[key]) if row else 0
+        for key in ("proposed", "duplicate", "ungrounded", "not_task")
+    }
+    total = sum(counts.values())
+    return {
+        "requests_counted": int(row["counted"]) if row else 0,
+        "requests_unknown": int(row["unknown"]) if row else 0,
+        "candidates": total,
+        **counts,
+        **{
+            f"{key}_rate": round(counts[key] / total, 3) if total else None
+            for key in ("duplicate", "ungrounded", "not_task")
+        },
+    }
+
+
 def _measure(c: Connection, me: Any, start: datetime, month: datetime) -> dict[str, Any]:
     params = {"me": me, "start": start, "month": month}
     requests = {name: dict.fromkeys(OUTCOMES, 0) for name in PROMPTS.values()}
@@ -150,8 +184,18 @@ def _measure(c: Connection, me: Any, start: datetime, month: datetime) -> dict[s
     money = c.execute(_COST_AND_LATENCY, params).mappings().one()
     made = {row["kind"]: row for row in c.execute(_SUGGESTIONS, params).mappings()}
     replies = c.execute(_REPLIES, params).mappings().one()
+    found = {
+        row["prompt_version"]: row
+        for row in c.execute(
+            _CANDIDATES, params | {"notes": PROMPT_VERSION, "email": EMAIL_PROMPT_VERSION}
+        ).mappings()
+    }
     return {
         "requests": requests,
+        "candidates": {
+            "from_notes": _candidate_counts(found.get(PROMPT_VERSION)),
+            "from_email": _candidate_counts(found.get(EMAIL_PROMPT_VERSION)),
+        },
         "suggestions": {
             "from_notes": _suggestion_counts(made.get("notes")),
             "from_email": _suggestion_counts(made.get("email")),
@@ -175,6 +219,7 @@ def _measure(c: Connection, me: Any, start: datetime, month: datetime) -> dict[s
 def _empty() -> dict[str, Any]:
     return {
         "requests": {name: dict.fromkeys(OUTCOMES, 0) for name in PROMPTS.values()},
+        "candidates": {"from_notes": _candidate_counts(), "from_email": _candidate_counts()},
         "suggestions": {"from_notes": _suggestion_counts(), "from_email": _suggestion_counts()},
         "reply_drafts": {
             "ai_filled": 0,
@@ -212,6 +257,7 @@ def quality_report(
             "end": window["end_at"].isoformat(),
         },
         "requests": found["requests"],
+        "candidates": found["candidates"],
         "suggestions": found["suggestions"],
         "reply_drafts": found["reply_drafts"],
         "cost": {

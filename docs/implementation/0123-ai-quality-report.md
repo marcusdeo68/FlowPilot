@@ -92,9 +92,8 @@ tests fail.
   data removes the events it counts, while `ai_usage` stays for its 90 days.
 - It cannot measure suggestions the AI missed; that needs labelled examples (the offline
   evaluation in `docs/evals`).
-- Skipped suggestions (duplicate, ungrounded, not a task) are returned to the caller but not
-  stored, so they are not in the report. Storing them would touch the billing path; it is a
-  possible follow-up (three nullable counts on `ai_usage`).
+- Skipped suggestions (duplicate, ungrounded, not a task) were not stored at first; since
+  [0123b](0123b-skipped-suggestion-counts.md) they are, and the report shows their rates.
 - Email requests and email suggestions are separate counts; an email suggestion does not
   record which request made it.
 - A person can make a suggestion they typed by hand count as an AI one, by giving its source
@@ -104,4 +103,5 @@ tests fail.
 
 ## Next
 
-A page for the report (UI work), then, if the pilot wants it, storing skipped counts.
+A page for the report (UI work). Skipped counts were added in
+[0123b](0123b-skipped-suggestion-counts.md).

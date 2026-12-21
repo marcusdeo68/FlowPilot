@@ -227,7 +227,8 @@ PostgreSQL advisory lock with the worst-case cost of two attempts (the SDK
 retries at most once) reserved before the call; a retried attempt is charged
 at its worst case when the request settles.
 A reused `request_id` is 409 with no second call. Usage rows keep only
-metadata (no text, titles, or workspace) for 90 days and appear in the export.
+metadata (no text, titles, or workspace) for 90 days and appear in the export;
+since 0123b that includes four counts of how many candidates were proposed or skipped.
 Logs record the outcome, tokens, and latency only. `ANTHROPIC_LOG` is refused
 at startup, and a filter on every `anthropic`, `httpx2`, and `httpcore2`
 logger drops records below INFO even if a child logger is set to DEBUG.

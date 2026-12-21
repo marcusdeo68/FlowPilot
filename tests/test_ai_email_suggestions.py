@@ -348,6 +348,13 @@ def test_downgrade_refuses_while_email_suggestions_exist(ai_client, email, pg):
         command.downgrade(config, "0029_calendar_imports")
     path = f"/api/v2/workspaces/{workspace}/sources/{email}/delete"
     assert client.post(path, headers=base.auth(sign)).status_code == 204
+    # Stored candidate counts block downgrading past 0035 (tested in
+    # test_ai_usage_candidates.py); clear them so this test reaches 0030's constraints.
+    with engine.begin() as c:
+        c.execute(
+            text("""UPDATE ai_usage SET proposed=NULL, skipped_duplicate=NULL,
+            skipped_ungrounded=NULL, skipped_not_task=NULL""")
+        )
     names = text("""SELECT array_agg(conname::text ORDER BY conname) FROM pg_constraint
         WHERE conrelid='task_proposals'::regclass AND contype='u'""")
     with engine.begin() as c:
