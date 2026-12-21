@@ -196,9 +196,11 @@ wrapped in tags with a random ID and the system prompt treats it as data.
 The model cannot act: it answers through one forced tool whose output is
 validated by a strict schema, then by deterministic grounding. The supporting
 quote must be in the text. Title and text are compared in one canonical form:
-NFKC, the IDNA full stops (U+3002, U+FF0E, U+FF61, U+FE52, U+2024) as `.`,
-format characters (Unicode Cf, such as soft hyphens and zero-width spaces)
-removed, every dash (Pd and U+2212) as `-`, case-folded, and defanged or
+NFKC, case-folded, format characters (Unicode Cf, such as soft hyphens and
+zero-width spaces) and every combining mark (Mn, Mc, Me) removed, the IDNA full
+stops (U+3002, U+FF0E, U+FF61, U+FE52, U+2024) as `.` when between letters,
+digits, hyphens or underscores that are not Chinese (including Bopomofo),
+Japanese or Korean, every dash (Pd and U+2212) as `-`, case-folded, and defanged or
 percent-encoded `.`, `@`, and `/` (`[.]`, `(dot)`, `%2e`, `[at]`, `%40`,
 `%2f`, and similar) restored. One tokenizer then extracts link-like tokens
 (`scheme://…`, `www.…`, bracketed IPv6, IPv4, `local@domain` with or without
@@ -248,12 +250,18 @@ titles only, and a person accepts each task. A convincing request in an email ca
 become a suggestion, so the person must judge it, as they would the email itself.
 
 **Reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).** Off unless
-`FLOWPILOT_AI_REPLIES=1`, and hosted mode refuses it until the owner approves its notice.
+`FLOWPILOT_AI_REPLIES=1`. Hosted mode refuses it unless the owner approved the notice shown,
+which a test pins by hash (approved 2026-12-19, version 2).
 The person accepts a separate notice (`ai_reply_consents`) and asks for each draft. The
 stored email is sent as above; nothing else. The model answers with one tool holding only
-`abstain` and `body`; the text is refused if it holds a header-shaped line, a control,
-format, private-use or separator character, the prompt's tags, more than 5,000 characters,
-or a link, address, handle or phone-length number that is not in the email. It is written
+`abstain` and `body`; the text is refused if it holds a line starting with a header name
+no sentence starts with (`Bcc`, `Cc`, `Reply-To`, `Content-*` and the like), a control,
+format, private-use, separator or blank-looking character (Hangul fillers, the braille
+blank), the prompt's tags, more than 5,000 characters, a link, address, handle or
+phone-length number that is not in the email, or a `javascript:` or `vbscript:` link, or a
+`data:`, `file:` or `blob:` one (checked on text with compatibility forms folded and
+combining marks removed; look-alike letters from any script are a known gap, harmless in
+a plain-text body). The text is the plain-text body, so no line can become a header. It is written
 only into an empty reply in `editing`, at the version the person saw, rechecked after the
 call; anything else drops the answer. Recipient, subject and thread never come from the
 model, and the person approves the exact text before it can reach Gmail (0121a). Usage

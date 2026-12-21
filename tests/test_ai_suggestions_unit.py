@@ -258,6 +258,23 @@ BYPASSES = [
     "Call 555/867/5309",
     "Call 555_867_5309",
     "Call 555, 867, 5309",
+    # Combining marks, including one that case folding adds ("İ" is "i" and U+0307).
+    "Visit evil\u0903.example",
+    "Visit evil\u0130.example",
+    # A mark or format character next to an ideographic full stop.
+    "Visit evil\u0301\u3002example",
+    "Visit evil\u3002\u0301example",
+    "Visit evil\u200b\u3002example",
+    "Visit ev\u00efl\u3002example",
+    "Visit evil-\u3002example",
+    "Visit evil_\u3002example",
+    "Visit ev\u0142l\u3002example",
+    "Visit ev\u00f0l\u3002example",
+    "Visit ev\u0131l\u3002example",
+    "Visit ev\u00f8l\u3002example",
+    "Visit ev\u0111l\u3002example",
+    "Visit ev\u0127l\u3002example",
+    "Visit ev\u0167l\u3002example",
 ]
 
 
@@ -340,6 +357,12 @@ def test_a_plain_web_link_from_the_text_is_still_kept():
     title = "Read https://docs.example.org/plan"
     result = run(text, cand("request", title, "read https://docs.example.org/plan"))
     assert [task.title for task in result.tasks] == [title]
+
+
+def test_a_chinese_sentence_is_not_read_as_a_link():
+    text = "请把计划发给安娜。谢谢"
+    result = run(text, cand("request", "把计划发给安娜。谢谢", "请把计划发给安娜"))
+    assert [task.title for task in result.tasks] == ["把计划发给安娜。谢谢"]
 
 
 @pytest.mark.parametrize(

@@ -7,8 +7,9 @@ only then can it be saved to Gmail. Nothing is ever sent.
 
 Off unless `FLOWPILOT_AI_REPLIES=1`, which needs AI suggestions (`FLOWPILOT_AI_SUGGESTIONS=1`)
 and Gmail drafts (`FLOWPILOT_GMAIL_DRAFTS=1`). In hosted mode the server also refuses to start
-with it on until the owner approves the notice text (`NOTICE_APPROVED` in
-`ai_reply_draft.py`). There is no page yet: the routes are ready for one.
+with it on unless the owner approved the notice shown (`NOTICE_APPROVED` in
+`ai_reply_draft.py`; version 2 was approved on 2026-12-19). There is no page yet: the
+routes are ready for one.
 
 ## What changed
 
@@ -55,8 +56,8 @@ writing, step 4 drops the answer (`discarded`) and keeps what they did.
   take seconds. The same version number already protects approvals.
 - **Its own notice**, because sending an email to draft a reply is a different purpose from
   finding tasks, and the person should agree to each.
-- **Hosted mode waits for the owner.** The notice is a placeholder. A code constant that only a
-  reviewed change can flip is harder to turn on by accident than a setting.
+- **Hosted mode needs the owner's approval.** The notice text needed the owner's approval;
+  they approved version 2 on 2026-12-19. A code constant that only a reviewed change can flip is harder to turn on by accident than a setting.
 
 ## Example
 
@@ -72,12 +73,12 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Validation
 
-- `tests/test_ai_reply_draft_unit.py` (46): the prompt pinned by hash, the two-field tool,
+- `tests/test_ai_reply_draft_unit.py` (120): the prompt pinned by hash, the two-field tool,
   every refusal reason with its own example, details from the email allowed, plain text in
   several scripts kept, the refusal never carries the text, and the startup checks (off by
   default, wrong values, missing AI or Gmail drafts, a budget too small for one reply,
   hosted before approval, hosted after).
-- `tests/test_ai_reply_draft.py` (28, PostgreSQL, fake model and fake Google): the full path
+- `tests/test_ai_reply_draft.py` (29, PostgreSQL, fake model and fake Google): the full path
   to a saved draft, off by default, the notice (task notice does not count, stale version,
   withdrawal), only the person's own reply, text never replaced, a stale version, an edit,
   deletion, loss of access and an approval during the call, a reused request ID, six kinds
@@ -89,8 +90,8 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Limitations
 
-- The notice text awaits the owner's approval, so the feature cannot be turned on in hosted
-  mode yet.
+- Hosted mode refused the feature until the owner approved the notice; they approved the
+  version 2 wording on 2026-12-19 (see the follow-up below).
 - The model can still write something wrong or unwise in plain words. The checks stop links,
   contacts, headers and hidden characters, not bad advice: the person reads it before
   approving.
@@ -105,7 +106,70 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   second answer is dropped, but both are billed.
 - There is no page yet.
 
+## Follow-up after review (0121c)
+
+- The notice now says what is sent in full (the email's sender, date, subject and text, up
+  to 2,000 characters), that the person who wrote the email has not agreed to it being
+  sent, and Anthropic's terms: no training, deletion within 30 days, but longer if flagged
+  under its usage policy (up to 2 years) or where the law requires. That follows Anthropic's
+  privacy center (updated 2026-07-01) and Commercial Terms (effective 2025-06-17), read on
+  2026-12-19; a test keeps each fact in the text. The notice is now version 2, so an
+  acceptance of the earlier wording no longer counts. If the terms change, change the
+  sentence and bump `REPLY_DISCLOSURE_VERSION` again.
+- The checks refused ordinary replies. "Date: Friday works for me" or "Subject: the
+  budget" looked like headers, and "Data: see below" looked like a `data:` link. The
+  header check now covers only names no sentence starts with (`Bcc`, `Cc`, `Reply-To`,
+  `Content-Type` and the like). That is safe because the text is set as the email's body,
+  so no line can become a header, and an invented address is refused anyway. The test case
+  "subject : changed", once refused, is now among the kept sentences on purpose.
+- `javascript:` and `vbscript:` are refused however they are spaced. `data:`, `file:` and
+  `blob:` are refused when text follows the colon directly, or when the next word holds a
+  character URLs use and sentences rarely do there (`,` `;` `/` `<` `=` `(` `)`; a data URL
+  always has a comma). So "data: a,b" is refused while "Data: see below, thanks" is kept.
+  The check runs on folded text (compatibility forms as plain letters, combining marks
+  removed, case-folded), so fullwidth letters, a fullwidth colon or an accent cannot hide
+  a scheme. Words such as "Data: 3,4 rows" are refused too, a cost accepted for safety;
+  "javascript&colon;" or "javascript%3A" stay as text, since plain text decodes neither.
+- An ideographic full stop ("。") counts as a dot between letters, digits, hyphens or
+  underscores of any script (after marks are removed), except next to Chinese, Japanese
+  (including Bopomofo) or Korean characters, so an
+  ordinary Chinese or Japanese reply ("我明天把计划发给你。谢谢") is no longer refused as a
+  link (also in the 0068 task check). Trade-offs: "Ok。Thanks" is refused, and a domain
+  whose label is Chinese ("evil。中国") is not seen; the person still reads the reply.
+  After a space, a `data:` link needs an ASCII word (after marks are removed, so "file:
+  été/x" is refused too), so "Data: 见下文，谢谢" is kept. Header lines may be indented and use any dash.
+- `javascript:` and `vbscript:` are also looked for with every space, tab and line break
+  removed, since URL parsers drop tabs and line breaks inside a URL: "java\tscript:",
+  "java script:" and "xjavascript:" are refused. Header-shaped lines are checked on the
+  folded text too, so a fullwidth "Ｂｃｃ：" line is refused.
+- Every combining mark (Mn, Mc, Me) is removed before that check, also in the 0068 link
+  check, so a mark such as U+0903 cannot split "javascript" or a domain. Marks are removed
+  after case folding, which can add one ("İ" folds to "i" and U+0307). As a result, a
+  copy of a link from the email with a mark added ("paypa\u0903l.com") counts as that
+  link. Such a copy may name a different internationalized domain ("e" + U+0331 +
+  "vil.com"); marks that compose with a letter ("é") are not removed, so those copies are
+  refused. The person reads the reply before approving it. Marks are
+  removed before "。" is read as a dot, so a mark next to it does not hide a domain. Colon look-alikes
+  that NFKC keeps (U+2236, U+A789, U+02D0, U+02D1, U+0589) count as a colon.
+- Known limit: look-alike letters are not mapped, in any script. Cyrillic "ј", the
+  dotless "ı", the Latin alpha "ɑ" or a small capital "ᴊ" can disguise "javascript:", as
+  can rarer colon look-alikes. A `data:`, `file:` or `blob:` glued to a preceding letter,
+  digit or underscore ("x_data:a,b") is not seen.
+  The list of look-alikes never ends, and none of these make a link: the text is a plain
+  text body, which we expect Gmail not to turn into a `javascript:` or `data:` link (not
+  verified against Gmail), and the person
+  reads it before approving. The scheme check is a second layer, not the guarantee. Letters that
+  render as blank space (Hangul fillers, the braille blank) are refused; ordinary Hindi and
+  Tamil replies are kept. Known limit: invisible joiners (ZWJ, ZWNJ) are refused, so a
+  Persian word written with ZWNJ or an emoji built with ZWJ gets no AI draft.
+- A test stores an acceptance of version 1 and checks that it no longer counts.
+- The notice also says Anthropic may keep the email to enforce its usage policy, not only
+  when flagged. It stays version 2, since version 2 was never released.
+- The owner approved the version 2 wording on 2026-12-19, so `NOTICE_APPROVED` is now
+  `True` and a test pins the approved text by hash. Hosted mode can now start with the
+  feature on, but nothing turns it on: `FLOWPILOT_AI_REPLIES` stays unset, and there is no
+  page yet.
+
 ## Next
 
-A page for the reply (UI work), the owner's approval of the notice, and a paid live check
-with the owner's approval.
+A page for the reply (UI work), then a paid live check, which needs the owner's approval.

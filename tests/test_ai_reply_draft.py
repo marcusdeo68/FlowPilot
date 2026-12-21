@@ -99,7 +99,7 @@ def env(setup, token_tools, monkeypatch):
     )
 
 
-def consent(ready, version=1):
+def consent(ready, version=2):
     return ready.client.put(
         "/api/v2/ai/reply-consent", json={"disclosure_version": version}, headers=ready.headers
     )
@@ -179,7 +179,7 @@ def test_it_is_off_by_default(env, ready, monkeypatch):
     assert client.get("/api/v2/ai/reply-settings", headers=headers).json() == {"available": False}
     assert (
         client.put(
-            "/api/v2/ai/reply-consent", json={"disclosure_version": 1}, headers=headers
+            "/api/v2/ai/reply-consent", json={"disclosure_version": 2}, headers=headers
         ).status_code
         == 404
     )
@@ -198,7 +198,19 @@ def test_the_notice_must_be_accepted_first(env, ready):
     response = ask(ready, view)
     assert response.status_code == 409 and "Turn on AI reply drafts" in response.text
     assert env.model.calls == 0 and usage(env) == []
-    assert consent(ready, version=2).status_code == 409  # Not the current notice.
+    assert consent(ready, version=1).status_code == 409  # The earlier notice.
+
+
+def test_an_acceptance_of_the_earlier_notice_has_lapsed(env, ready):
+    view = prepare(ready)
+    with env.engine.begin() as c:
+        c.execute(
+            text("INSERT INTO ai_reply_consents (user_id, disclosure_version) VALUES (:u, 1)"),
+            {"u": env.users["member"]},
+        )
+    settings = ready.client.get("/api/v2/ai/reply-settings", headers=ready.headers).json()
+    assert settings["consented"] is False and settings["disclosure_version"] == 2
+    assert ask(ready, view).status_code == 409 and env.model.calls == 0
 
 
 def test_withdrawing_stops_further_requests(env, ready, blank):
@@ -214,7 +226,7 @@ def test_only_the_persons_own_reply_is_written(env, ready, blank):
     other, headers = gc.browser(env, "outsider")
     assert (
         other.put(
-            "/api/v2/ai/reply-consent", json={"disclosure_version": 1}, headers=headers
+            "/api/v2/ai/reply-consent", json={"disclosure_version": 2}, headers=headers
         ).status_code
         == 204
     )
@@ -406,7 +418,7 @@ def test_the_export_holds_the_notice_and_usage_but_no_text(env, ready, blank):
     exported = ready.client.get(f"/api/v2/workspaces/{env.workspace}/export", headers=ready.headers)
     assert exported.status_code == 200, exported.text
     ai = exported.json()["ai"]
-    assert ai["reply_consent"]["disclosure_version"] == 1
+    assert ai["reply_consent"]["disclosure_version"] == 2
     assert ai["usage"][0]["prompt_version"] == "reply-v1"
     assert "Here is the plan" not in str(ai)
     replies = exported.json()["gmail_drafts"]["replies"]

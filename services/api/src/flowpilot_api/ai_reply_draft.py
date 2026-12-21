@@ -40,15 +40,22 @@ from flowpilot_api.reply_drafts import ReplyConflict, ReplyDraftService, ReplyNo
 from flowpilot_api.reply_mime import MAX_BODY
 from flowpilot_api.work_service import Principal
 
-REPLY_DISCLOSURE_VERSION = 1
-# A placeholder until the owner approves the wording. Hosted mode refuses to start
-# with the feature on while NOTICE_APPROVED is False; a reviewed change flips it.
-NOTICE_APPROVED = False
+REPLY_DISCLOSURE_VERSION = 2
+# The owner approved this exact wording (version 2) on 2026-12-19. Hosted mode refuses to
+# start with the feature on while NOTICE_APPROVED is False. A test pins the approved text,
+# so any change to it must be approved again and the pin updated.
+NOTICE_APPROVED = True
+# The retention and training sentence follows Anthropic's privacy center (updated
+# 2026-07-01) and Commercial Terms (effective 2025-06-17), read on 2026-12-19. If either
+# changes, change the sentence and bump REPLY_DISCLOSURE_VERSION.
 REPLY_DISCLOSURE = (
-    "Sends the email you are replying to, including its sender, date and subject, to "
-    "Anthropic, the AI provider, to write a first draft of your reply. Nothing is sent "
-    "until you ask, and nothing reaches Gmail until you review, edit and approve the "
-    "reply. The draft can be wrong."
+    "Sends the email you are replying to (its sender, date, subject and text, up to 2,000 "
+    "characters) to Anthropic, the AI provider, to write a first draft of your reply. The "
+    "person who wrote the email has not agreed to this, so use it only for email you are "
+    "comfortable sharing. Nothing is sent until you ask, and nothing reaches Gmail until "
+    "you review, edit and approve the reply. Anthropic does not train on it. It deletes it "
+    "within 30 days, but may keep it longer to enforce its usage policy (up to 2 years if "
+    "flagged) or where the law requires. The draft can be wrong."
 )
 # Bump whenever the prompt or tool changes; a test pins it by hash.
 REPLY_PROMPT_VERSION = "reply-v1"
@@ -117,19 +124,63 @@ REPLY = Prompt(
 )
 
 # Lines a mail client could read as a header, at the start of the body or anywhere.
+# Names that also start ordinary sentences ("Date: Friday works", "Subject: the budget")
+# are left out. The text is set as the MIME body, so no line can become a header, and an
+# invented address is refused by the detail check.
 _HEADER_LINE = re.compile(
-    r"^(?:to|cc|bcc|from|sender|subject|reply-to|in-reply-to|references|message-id"
-    r"|date|return-path|mime-version|content-[a-z-]+)\s*:",
+    r"^[^\S\n]*(?:bcc|cc|sender|reply-to|in-reply-to|references|message-id"
+    r"|return-path|mime-version|content-[a-z0-9-]+)[^\S\n]*:",
     re.IGNORECASE | re.MULTILINE,
 )
 _ALLOWED_CONTROLS = frozenset("\n\t")
-# Schemes that work without "//", which the link check would not see.
-_BARE_SCHEME = re.compile(r"\b(?:data|javascript|vbscript|file|blob)\s*:", re.IGNORECASE)
+# Schemes that work without "//", which the link check would not see. Matched on folded
+# text (see _folded). "javascript:" and "vbscript:" are refused however they are spaced.
+# "data:", "file:" and "blob:" are refused when text follows the colon directly, or when
+# the next word holds a character that URLs use and sentences rarely do there: a data URL
+# always has a comma, and "/", ";", "<", "=", "(" or ")" mark a path, a type or markup.
+# So "Data: see below" and "the file: attached" stay ordinary text.
+_BARE_SCHEME = re.compile(
+    r"\b(?:javascript|vbscript)\s*:|\b(?:data|file|blob)\s*:(?:(?=\S)|\s+[\x21-\x7e]*?[,;/<=()])"
+)
+# URL parsers drop tabs and line breaks anywhere in a URL, so "java\tscript:" still runs.
+# These two are also looked for with every space removed ("java script:" is refused too).
+_SCRIPT_SCHEME = re.compile(r"(?:javascript|vbscript):")
+_SPACE = re.compile(r"\s+")
+
+
+# Colon look-alikes that NFKC leaves alone (ratio, modifier letter colon, triangular and
+# half triangular colon, Armenian full stop). Not complete: see the 0121b note.
+_COLON_LOOKALIKES = str.maketrans(
+    dict.fromkeys("\u2236\ua789\u02d0\u02d1\u0589", ":")
+    # Dash look-alikes that are not in category Pd.
+    | dict.fromkeys("\u2212\u2043", "-")
+)
+
+
+def _folded(body: str) -> str:
+    """Compatibility forms as plain letters (fullwidth "ｊ" as "j", "\uff1a" as ":"),
+    every combining mark (Mn, Mc, Me) removed, case-folded, so a look-alike cannot hide
+    a scheme."""
+    # Case-fold first: folding can add a mark ("İ" becomes "i" and U+0307).
+    decomposed = unicodedata.normalize("NFKD", body.casefold())
+    plain = "".join(ch for ch in decomposed if not unicodedata.category(ch).startswith("M"))
+    folded = unicodedata.normalize("NFKC", plain).casefold().translate(_COLON_LOOKALIKES)
+    # Every dash as "-", so "Content" + any dash + "Type" is a header name.
+    return "".join("-" if unicodedata.category(ch) == "Pd" else ch for ch in folded)
+
+
+# Letters that render as blank space (Hangul fillers, the braille blank), so they could
+# split a word such as "javascript" while looking like nothing.
+_BLANK_LETTERS = frozenset(
+    "\u115f\u1160\u3164\uffa0\u2800\U00013441\U00013442\U0001d159\U0001da7f\U0001da80"
+)
 
 
 def _bad_character(ch: str) -> bool:
     if ch in _ALLOWED_CONTROLS:
         return False
+    if ch in _BLANK_LETTERS:
+        return True
     # Cc: controls (NUL, C0, DEL, C1). Cf: format characters, including bidi
     # overrides and zero-width characters. Cs: lone surrogates. Co: private use.
     # Zl and Zp: line and paragraph separators, which some clients treat as line ends.
@@ -145,9 +196,11 @@ def validate_reply_body(body: str, email_text: str) -> str:
         raise InvalidModelOutput("too_long")
     if any(_bad_character(ch) for ch in body):
         raise InvalidModelOutput("characters")
-    if _HEADER_LINE.search(body):
+    folded = _folded(body)
+    # Also on folded text, so a fullwidth "Ｂｃｃ：" line counts as a header line.
+    if _HEADER_LINE.search(body) or _HEADER_LINE.search(folded):
         raise InvalidModelOutput("header_line")
-    if _BARE_SCHEME.search(body):
+    if _BARE_SCHEME.search(folded) or _SCRIPT_SCHEME.search(_SPACE.sub("", folded)):
         raise InvalidModelOutput("invented_detail")
     if "untrusted_text" in body.casefold():
         raise InvalidModelOutput("tag")
@@ -220,7 +273,7 @@ class ReplyAiService:
                 )
             if hosted and not NOTICE_APPROVED:
                 raise ValueError(
-                    "FLOWPILOT_AI_REPLIES waits for the owner to approve the AI reply notice"
+                    "FLOWPILOT_AI_REPLIES needs the owner to approve the AI reply notice shown"
                 )
         return cls(ai, replies, on=flag == "1")
 

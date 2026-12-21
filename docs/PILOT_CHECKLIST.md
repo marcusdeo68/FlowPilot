@@ -77,8 +77,9 @@ secrets or personal details here.
   4. Add the "Optional AI suggestions" paragraph to the privacy notice you
      send, and run the live AI check in section 3.
   5. Optional, later: AI-written reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).
-     The owner approves `REPLY_DISCLOSURE` in `ai_reply_draft.py`, a reviewed change sets
-     `NOTICE_APPROVED = True`, then set `FLOWPILOT_AI_REPLIES=1` (needs Gmail drafts too).
+     The owner approved its notice on 2026-12-19 (version 2). To turn it on, set
+     `FLOWPILOT_AI_REPLIES=1` (needs AI suggestions and Gmail drafts too). A changed notice
+     needs the owner's approval again.
 
 ## 2. Identity (Auth0)
 

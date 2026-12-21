@@ -484,7 +484,30 @@ TASK_TYPES = ("commitment", "request")
 # the minus sign) becomes "-", the text is case-folded, and defanged or
 # percent-encoded separators ("[.]", "(dot)", "%2e", "[at]", "%40", "%2f")
 # become ".", "@" and "/".
-_IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": ".", "﹒": ".", "․": "."})
+# Ideographic full stops count as a dot between letters or digits of any script ("ł",
+# "ð"), as in a domain, except next to Chinese, Japanese or Korean text, where they end a
+# sentence ("发给你。谢谢").
+_IDNA_DOTS = frozenset("。．｡﹒․")
+_CJK_NAMES = ("CJK ", "HIRAGANA", "KATAKANA", "HANGUL", "IDEOGRAPHIC", "BOPOMOFO")
+
+
+def _domain_neighbour(ch: str) -> bool:
+    # A hyphen or underscore counts too, as the link check reads them in a host name.
+    return (ch.isalnum() or ch in "-_") and not unicodedata.name(ch, "").startswith(_CJK_NAMES)
+
+
+def _idna_dots(value: str) -> str:
+    chars = list(value)
+    for i in range(1, len(chars) - 1):
+        if (
+            chars[i] in _IDNA_DOTS
+            and _domain_neighbour(chars[i - 1])
+            and _domain_neighbour(chars[i + 1])
+        ):
+            chars[i] = "."
+    return "".join(chars)
+
+
 _DEFANGED = (
     ("[.]", "."),
     ("(.)", "."),
@@ -531,12 +554,17 @@ _PLAIN_SCHEMES = frozenset({"http", "https"})
 
 
 def _canonical(value: str) -> str:
-    value = unicodedata.normalize("NFKC", value).translate(_IDNA_DOTS)
+    # Case-fold before dropping marks: folding can add one ("İ" becomes "i" and U+0307).
+    value = unicodedata.normalize("NFKC", value).casefold()
     value = "".join(
         "-" if unicodedata.category(ch) == "Pd" or ch == "−" else ch
         for ch in value
-        if unicodedata.category(ch) != "Cf"
-    ).casefold()
+        # Format characters and combining marks left after NFKC (a mark with no
+        # precomposed letter, such as U+0903) would otherwise split a link token.
+        if unicodedata.category(ch) != "Cf" and not unicodedata.category(ch).startswith("M")
+    )
+    # Only now, with marks gone, so "evil" + U+0301 + "。com" is still read as a domain.
+    value = _idna_dots(value)
     for old, new in _DEFANGED:
         value = value.replace(old, new)
     return value

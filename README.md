@@ -349,7 +349,7 @@ workspace API, set:
 | `FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK` | none | Input price in USD per million tokens, from Anthropic's pricing page. |
 | `FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK` | none | Output price in USD per million tokens. |
 | `FLOWPILOT_AI_MONTHLY_BUDGET_USD` | `5` | Deployment-wide spend cap per UTC month. |
-| `FLOWPILOT_AI_REPLIES` | `0` | `1` lets the AI write the first text of an empty reply ([0121b](docs/implementation/0121b-ai-reply-drafts.md)). Needs AI suggestions and Gmail drafts; hosted mode refuses it until the owner approves its notice. |
+| `FLOWPILOT_AI_REPLIES` | `0` | `1` lets the AI write the first text of an empty reply ([0121b](docs/implementation/0121b-ai-reply-drafts.md)). Needs AI suggestions and Gmail drafts; hosted mode refuses it unless the owner approved its notice (version 2 was, on 2026-12-19). |
 | `FLOWPILOT_AI_DAILY_LIMIT` | `20` | Requests per person per rolling 24 hours. |
 | `FLOWPILOT_AI_MODEL` | `claude-haiku-5-5` | Claude model ID. |
 
