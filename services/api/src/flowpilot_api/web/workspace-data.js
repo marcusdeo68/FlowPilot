@@ -1,6 +1,7 @@
 "use strict";
 
 function createWorkspaceData({ request, expired, lockNavigation, workspaceRemoved }) {
+  const quality = createWorkspaceQuality({ request, expired });
   const status = document.querySelector("#data-status");
   const actions = document.querySelector("#data-actions");
   const download = document.querySelector("#download-data");
@@ -47,6 +48,7 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
 
   function clear() {
     generation += 1;
+    quality.clear();
     workspace = csrf = summary = undefined;
     actions.hidden = confirmBox.hidden = leave.hidden = deleteArea.hidden = true;
     status.textContent = feedback.textContent = leaveSummary.textContent = details.textContent = "";
@@ -221,6 +223,7 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
       csrf = token;
       canWrite = write;
       void load();
+      quality.show();
     },
   };
 }

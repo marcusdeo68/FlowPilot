@@ -533,6 +533,14 @@ body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) main > p:not(:
 .danger-zone h3 { color: var(--fp-tone-alert-text); }
 .danger-zone h4 { margin-top: 20px; }
 #delete-area > button { margin-block: 8px; }
+#ai-quality { max-width: 44rem; margin-top: 32px; padding-top: 20px; border-top: var(--line); }
+#ai-quality table { width: 100%; margin-block: 20px; border-collapse: collapse; font-size: var(--small); }
+#ai-quality caption { padding-block: 8px; text-align: start; font-size: .9375rem; font-weight: 600; }
+#ai-quality :is(th, td) { padding: 8px 8px 8px 0; border-bottom: var(--line); text-align: start;
+  vertical-align: top; overflow-wrap: break-word; }
+#ai-quality th { font-weight: 500; }
+#ai-quality dt { color: var(--fp-muted); font-size: var(--small); }
+#ai-quality dd { margin: 0 0 12px; }
 @media (min-width: 40.01rem) {
   body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) > header { display: none; }
   #workspace:has(#workspace-views:not([hidden])) { min-height: 100dvh; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }

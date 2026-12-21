@@ -134,6 +134,9 @@ added stay with the workspace. You cannot rejoin. The only owner of a
 workspace cannot leave it. If you are the only member left, you can instead
 delete the workspace by typing its name. This cannot be undone.
 
+**AI quality** at the end of the page counts your own use of AI suggestions and replies, with
+an estimate of what they cost. It cannot show tasks the AI missed.
+
 The owner runs the database and can technically read it. The pilot keeps no
 database backups ([checklist](PILOT_CHECKLIST.md)), so deleted data is gone at
 once, but data can also be lost if the database fails: download anything you
