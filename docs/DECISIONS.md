@@ -218,6 +218,24 @@ tell a switched account from a renamed one.
 after seven days and people must reconnect. `gmail.readonly` exposes the whole
 mailbox to Google's grant even though FlowPilot only imports labelled email
 (0113), and a public launch would need Google's restricted-scope verification.
+## 0052 - The workspace page uses a plain-CSS design system with custom properties
+
+FlowPilot's look comes from one stylesheet of `--fp-` color tokens (light and
+dark) and `--ds-` size and font tokens, applied to the existing markup. Panels
+stay flat; one accent per view marks the active view, and a stripe of those
+accents runs under the header. The two-column shell uses `:has()` and falls
+back to one column. Only `box-shadow` and `opacity` animate, and
+`prefers-reduced-motion` turns them off. Rejected: a CSS framework or
+component library (a build step and a larger CSP surface for a small app); a
+web font now (needs `font-src` and a hosted file; system fonts look native);
+color transitions (tests read computed colors right after a state change). See
+[0109a](implementation/0109a-design-foundation.md).
+
+[0110](implementation/0110-workspace-visual-pass.md) updates the palette and uses a
+single evergreen header. The shell continues to use the same token approach.
+The [jade revision](implementation/0110b-jade-workspace.md) uses native
+disclosures to reveal filters and secondary actions while keeping the
+current selection readable in the closed summary.
 
 ## 0051 - In-app Help is a static copy of the friend guide, kept in step by a test
 
@@ -437,15 +455,18 @@ advisory lock (serializes every account's writes). Fixed windows allow a
 burst of about twice the minute limit across a boundary. Supersedes the
 deferral in 0034. See [0077](implementation/0077-write-rate-limits.md).
 
-## 0037 - The workspace follows the device's color scheme; no toggle
+## 0037 - The workspace follows the device's light or dark setting
+
+[0110g](implementation/0110g-workspace-palettes.md) updates the original
+decision. The user can choose a palette in Settings. Every palette still
+follows the device light or dark setting.
 
 The workspace follows `prefers-color-scheme` with CSS only. Every color in
 `workspace.css` is a `--fp-*` custom property set in `:root` (the previous
 light values, unchanged) and overridden in one
 `@media (prefers-color-scheme: dark)` block. The page declares
 `color-scheme: light dark` in the CSS and a matching meta tag so native
-controls follow. There is no in-app toggle: it would need a stored preference
-and a script that runs before paint, which this pilot does not need. A unit
+controls follow. The original version had no color chooser. A unit
 test forbids color literals outside the token blocks and checks WCAG AA
 contrast for both schemes (4.5:1 text, 3:1 focus rings and control borders).
 Sign-in interstitials and the legacy dashboard stay light. See

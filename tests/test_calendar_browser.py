@@ -37,7 +37,8 @@ def connect(page, origin):
     page.get_by_role("link", name="Allow").click()
     page.get_by_role("button", name="Finish connecting Google Calendar", exact=True).click()
     page.wait_for_url(origin + "/api/v2/workspace")
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    lb.wait_for_workspace_list(page)
+    mobile.view(page, "Private inbox")
 
 
 def test_connect_import_and_disconnect(calendar_browser, pg):
@@ -65,11 +66,11 @@ def test_connect_import_and_disconnect(calendar_browser, pg):
     expect(status).to_have_text(
         "Added 2 private events. Skipped 1 entry such as birthdays or focus time."
     )
-    page.get_by_role("button", name="Today", exact=True).click()
+    mobile.view(page, "Today")
     expect(page.locator("#today-events").get_by_text(hostile)).to_be_visible()
     assert page.locator("#today-events img").count() == 0
 
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    mobile.view(page, "Private inbox")
     import_now.click()
     expect(status).to_contain_text("a moment ago")
     with pg[0].begin() as c:

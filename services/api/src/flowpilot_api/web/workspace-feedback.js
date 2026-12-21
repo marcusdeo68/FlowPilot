@@ -76,6 +76,7 @@ function createWorkspaceFeedback({
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "Delete feedback";
+      remove.className = "btn-danger";
       remove.addEventListener("click", () => void deleteEntry(item.id, row, remove));
       row.append(remove);
     }

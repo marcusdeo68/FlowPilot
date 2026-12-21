@@ -8,7 +8,7 @@ function createWorkspacePlace() {
   const MAX_BYTES = 1_024;
   const WORKSPACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const VIEWS = ["today", "work", "inbox", "notes"];
-  const FIELDS = ["view", "status", "priority", "sort"];
+  const FIELDS = ["view", "status", "priority", "sort", "layout"];
   let detached = false;
 
   function storage() {

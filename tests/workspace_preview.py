@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from test_login_browser import create_workspace_in_browser, fetch, open_workspace
+from test_login_browser import create_workspace_in_browser, fetch, open_more_actions, open_workspace
 from test_login_browser import login_browser as login_browser
 from test_login_browser import login_browser_context as login_browser_context
 from test_login_browser import login_browser_provider_logout as login_browser_provider_logout
@@ -148,6 +148,7 @@ def test_workspace_preview(request, monkeypatch, login_browser_headless):
     assert saved["status"] == 200
     task = json.loads(saved["text"])
     assert task["visibility"] == "private" and task["data"]["title"] == title
+    open_more_actions(row)
     row.get_by_role("button", name="View source evidence").click()
     expect(row.get_by_role("list", name="Source evidence").get_by_text(excerpt)).to_be_visible()
     if capture:

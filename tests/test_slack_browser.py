@@ -48,7 +48,8 @@ def connect(page, origin):
     page.get_by_role("link", name="Allow").click()
     page.get_by_role("button", name="Finish connecting Slack", exact=True).click()
     page.wait_for_url(origin + "/api/v2/workspace")
-    page.get_by_role("button", name="Private inbox", exact=True).click()
+    lb.wait_for_workspace_list(page)
+    mobile.view(page, "Private inbox")
 
 
 def test_connect_import_and_disconnect(slack_browser, pg):

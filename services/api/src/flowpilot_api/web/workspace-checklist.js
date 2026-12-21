@@ -41,7 +41,7 @@ function createWorkspaceChecklist({
     panels.clear();
   }
 
-  function attach(row, item, onProgress) {
+  function attach(row, item, onProgress, menu) {
     const editable = () => canWrite() && item.creator_id === ownId() && !finished(item);
     if (!item.checklist_total && !editable()) return;
     const actions = document.createElement("div");
@@ -49,6 +49,7 @@ function createWorkspaceChecklist({
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.textContent = progress(item);
+    toggle.className = "btn-secondary";
     toggle.setAttribute("aria-expanded", "false");
     const panel = document.createElement("div");
     panel.className = "checklist";
@@ -92,7 +93,8 @@ function createWorkspaceChecklist({
       });
     }
     actions.append(toggle);
-    row.append(actions, panel);
+    menu.append(actions);
+    row.append(panel);
 
     let steps = [];
     let loadVersion = 0;
@@ -155,11 +157,13 @@ function createWorkspaceChecklist({
         const rename = document.createElement("button");
         rename.type = "button";
         rename.textContent = "Rename";
+        rename.className = "btn-secondary";
         rename.setAttribute("aria-label", "Rename step " + (index + 1));
         rename.dataset.rename = step.id;
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "Delete";
+        remove.className = "btn-danger";
         remove.setAttribute("aria-label", "Delete step " + (index + 1));
         controls.append(rename, remove);
         entry.append(controls);
@@ -192,6 +196,7 @@ function createWorkspaceChecklist({
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.textContent = "Cancel";
+      cancel.className = "btn-secondary";
       const controls = document.createElement("div");
       controls.className = "actions";
       controls.append(input, save, cancel);
@@ -207,7 +212,10 @@ function createWorkspaceChecklist({
       };
       cancel.addEventListener("click", back);
       input.addEventListener("keydown", event => {
-        if (event.key === "Escape") back();
+        if (event.key === "Escape") {
+          event.preventDefault();
+          back();
+        }
       });
       form.addEventListener("submit", event => {
         event.preventDefault();

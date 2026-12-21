@@ -19,7 +19,7 @@ AXE_PATH = Path(__file__).parent / "vendor" / "axe-core" / "axe.min.js"
 AXE_SHA256 = "29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c"
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
 WORKSPACE_CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; "
     "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 )
 MOBILE = {
@@ -116,6 +116,9 @@ def check_sign_in(page, name, width):
 
 
 def view(page, name):
+    lb.open_navigation(page)
+    if name == "Your data":
+        lb.open_settings(page)
     page.get_by_role("button", name=name, exact=True).click()
 
 
@@ -187,7 +190,7 @@ def test_mobile_views_fit_and_pass_axe(login_browser, login_browser_context):
     page.get_by_role("heading", name="Workspace access", exact=True).wait_for()
     check(page, "workspace access", width)
 
-    page.locator("details summary").first.click()
+    lb.open_settings(page)
     check(page, "reminder settings", width)
 
     with page.expect_response(
@@ -251,7 +254,7 @@ def test_keyboard_only_core_flows(login_browser):
     sign_out = page.get_by_role("button", name="Sign out", exact=True)
     tab_to(page, sign_out, reverse=True)
     outline = page.evaluate("(e) => getComputedStyle(e).outlineColor", sign_out.element_handle())
-    assert outline == "rgb(255, 255, 255)"
+    assert outline == "rgb(34, 87, 70)"
     page.keyboard.press("Enter")
     expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
 

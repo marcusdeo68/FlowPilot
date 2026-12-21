@@ -41,7 +41,7 @@ def workspace_ui(
             shell,
             headers={
                 "Content-Security-Policy": (
-                    "default-src 'none'; script-src 'self'; style-src 'self'; "
+                    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
                     "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
                 )
             },
@@ -55,7 +55,7 @@ def workspace_ui(
             help_page,
             headers={
                 "Content-Security-Policy": (
-                    "default-src 'none'; style-src 'self'; base-uri 'none'; "
+                    "default-src 'none'; style-src 'self'; font-src 'self'; base-uri 'none'; "
                     "frame-ancestors 'none'; form-action 'none'"
                 )
             },
@@ -133,5 +133,14 @@ def workspace_ui(
     @router.get(WORKSPACE_URL + ".css", include_in_schema=False)
     def styles():
         return FileResponse(ASSETS / "workspace.css", media_type="text/css")
+
+    # @fontsource-variable/inter 5.3.2, unmodified Latin weights. See Inter-OFL.txt.
+    @router.get("/api/v2/inter-latin.woff2", include_in_schema=False)
+    def inter_font():
+        return FileResponse(ASSETS / "inter-latin.woff2", media_type="font/woff2")
+
+    @router.get("/api/v2/Inter-OFL.txt", include_in_schema=False)
+    def inter_license():
+        return FileResponse(ASSETS / "Inter-OFL.txt", media_type="text/plain")
 
     return router

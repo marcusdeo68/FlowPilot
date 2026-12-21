@@ -49,9 +49,24 @@ def open_share(page, origin, provider, title):
     _, task, row = own_task(page, origin, provider, title)
     preview = page.get_by_role("form", name="Review workspace sharing")
     confirm = preview.get_by_role("button", name="Confirm sharing", exact=True)
+    lb.open_more_actions(row)
     row.get_by_role("button", name="Share with workspace", exact=True).click()
     expect(confirm).to_be_enabled()
     return task, row, preview, confirm
+
+
+@pytest.mark.parametrize("outer", [False, True], ids=["actions", "row"])
+def test_close_sharing_returns_focus_to_collapsed_actions(login_browser, outer):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    _, row, preview, _ = open_share(page, origin, provider, "Review a private draft")
+    summary = row.locator(".work-entry > summary" if outer else "details.more-actions summary")
+    summary.press("Space")
+    expect(row.get_by_role("button", name="Share with workspace")).to_be_hidden()
+    preview.get_by_role("button", name="Close sharing review").press("Enter")
+    expect(summary).to_be_focused()
+    expect(preview).to_be_hidden()
 
 
 @pytest.mark.parametrize("outcome", [503, "lost"], ids=["503", "lost"])
@@ -73,8 +88,14 @@ def test_unconfirmed_share_focuses_close_then_retry(login_browser, outcome):
     # A lost response was applied by the server; a 503 changed nothing.
     share = row.get_by_role("button", name="Share with workspace", exact=True)
     if outcome == 503:
+        lb.open_more_actions(row)
         expect(share).to_be_enabled()
     else:
+        lb.open_entry(row)
+        expect(row.get_by_text("Shared with workspace", exact=True)).to_be_visible()
+        expect(row.locator(".item-facts")).to_be_hidden()
+        expect(row.locator(".entry-kind")).to_have_text("Task")
+        lb.open_more_actions(row)
         expect(share).to_have_count(0)
     page.unroute("**/share")
 
@@ -103,6 +124,7 @@ def test_unconfirmed_checklist_write_focuses_retry(login_browser, outcome):
 
     page, _, origin, provider, _, _ = login_browser
     _, _, row = own_task(page, origin, provider, "Uncertain checklist", ["First"])
+    lb.open_more_actions(row)
     row.get_by_role("button", name="Checklist 0/1", exact=True).click()
     first = row.get_by_role("checkbox", name="First")
     expect(first).to_be_enabled()
@@ -116,6 +138,7 @@ def test_unconfirmed_checklist_write_focuses_retry(login_browser, outcome):
     fresh = page.locator("#work-items > li").filter(has_text="Uncertain checklist")
     # A lost response was applied by the server; a 503 changed nothing.
     done = "0/1" if outcome == 503 else "1/1"
+    lb.open_more_actions(fresh)
     expect(fresh.get_by_role("button", name=f"Checklist {done}", exact=True)).to_be_visible()
     page.unroute("**/check")
 
@@ -125,6 +148,7 @@ def test_unconfirmed_checklist_write_leaves_focus_moved_elsewhere(login_browser)
 
     page, _, origin, provider, _, _ = login_browser
     _, _, row = own_task(page, origin, provider, "Checklist moved focus", ["First"])
+    lb.open_more_actions(row)
     row.get_by_role("button", name="Checklist 0/1", exact=True).click()
     first = row.get_by_role("checkbox", name="First")
     expect(first).to_be_enabled()

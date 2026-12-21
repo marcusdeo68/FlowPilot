@@ -47,6 +47,7 @@ def test_failed_status_change_focuses_retry(login_browser, action, outcome):
         page, origin, provider, "Failed status", task("Fold laundry"), any_status=True
     )
     laundry = row(page, "Fold laundry")
+    lb.open_more_actions(laundry)
     start = laundry.get_by_role("button", name="Start task", exact=True)
     if action == "Undo completion":
         click_status(page, laundry, "Start task")
@@ -114,6 +115,7 @@ def test_failed_cancel_event_focuses_retry(login_browser, view, outcome):
     )
     page.get_by_label("Work view", exact=True).select_option(view)
     recital = row(page, "Synthetic recital")
+    lb.open_more_actions(recital)
     cancel = recital.get_by_role("button", name="Cancel event", exact=True)
     expect(cancel).to_be_enabled()
     if outcome == 409:
@@ -139,6 +141,7 @@ def test_failed_cancel_event_focuses_retry(login_browser, view, outcome):
     page.keyboard.press("Enter")
     if outcome == 409:
         expect(row(page, "Synthetic recital moved")).to_be_visible()
+        lb.open_more_actions(row(page, "Synthetic recital moved"))
         expect(
             row(page, "Synthetic recital moved").get_by_role("button", name="Cancel event")
         ).to_be_enabled()
@@ -154,8 +157,10 @@ def test_failed_status_change_leaves_focus_moved_elsewhere(login_browser):
     seeded(page, origin, provider, "Moved focus", task("Iron synthetic shirts"))
     held = []
     page.route(TRANSITIONS, lambda route: held.append(route))
+    lb.open_more_actions(row(page, "Iron synthetic shirts"))
     row(page, "Iron synthetic shirts").get_by_role("button", name="Start task", exact=True).click()
     expect(page.get_by_text("Updating task…", exact=True)).to_be_visible()
+    page.get_by_role("button", name="New workspace", exact=True).click()
     name = page.get_by_label("Workspace name", exact=True)
     name.focus()
     expect(name).to_be_focused()
@@ -171,7 +176,11 @@ def test_retry_load_failure_focuses_retry_again(login_browser):
 
     page, _, origin, provider, _, _ = login_browser
     workspace, _ = seeded(page, origin, provider, "Retry twice", task("File synthetic notes"))
-    start = row(page, "File synthetic notes").get_by_role("button", name="Start task", exact=True)
+    lb.open_more_actions(row(page, "File synthetic notes"))
+    # After a retry the fresh row starts closed. Check its control without moving focus.
+    start = row(page, "File synthetic notes").get_by_role(
+        "button", name="Start task", exact=True, include_hidden=True
+    )
     expect(start).to_be_enabled()
     fail(page, 503)
     start.press("Enter")
@@ -184,6 +193,8 @@ def test_retry_load_failure_focuses_retry_again(login_browser):
     expect(page.get_by_text("Could not load work items.", exact=True)).to_be_visible()
     expect(retry(page)).to_be_focused()
     page.keyboard.press("Enter")
+    expect(row(page, "File synthetic notes")).to_be_visible()
+    expect(start).to_be_hidden()
     expect(start).to_be_enabled()
     expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
 
@@ -193,7 +204,11 @@ def test_retry_load_preserves_focus_moved_elsewhere(login_browser):
 
     page, _, origin, provider, _, _ = login_browser
     workspace, _ = seeded(page, origin, provider, "Retry focus elsewhere", task("Fold paper"))
-    start = row(page, "Fold paper").get_by_role("button", name="Start task", exact=True)
+    lb.open_more_actions(row(page, "Fold paper"))
+    # After a retry the fresh row starts closed. Check its control without moving focus.
+    start = row(page, "Fold paper").get_by_role(
+        "button", name="Start task", exact=True, include_hidden=True
+    )
     expect(start).to_be_enabled()
     fail(page, 503)
     start.press("Enter")
@@ -206,15 +221,21 @@ def test_retry_load_preserves_focus_moved_elsewhere(login_browser):
     with page.expect_request(listing):
         page.keyboard.press("Enter")
     expect(page.get_by_text("Loading work items…", exact=True)).to_be_visible()
+    page.get_by_role("button", name="New workspace", exact=True).click()
     name = page.get_by_label("Workspace name", exact=True)
     name.focus()
     held.pop().continue_()
     page.unroute(listing)
+    expect(row(page, "Fold paper")).to_be_visible()
+    expect(start).to_be_hidden()
     expect(start).to_be_enabled()
     expect(name).to_be_focused()
 
 
-def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(login_browser):
+@pytest.mark.parametrize("collapsed", [False, True])
+def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(
+    login_browser, collapsed
+):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
@@ -224,6 +245,9 @@ def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(login
     api(page, f"/api/v2/workspaces/{workspace}/work", task("Water synthetic basil", today))
     page.reload()
     page.get_by_role("button", name="Today", exact=True).click()
+    if collapsed:
+        page.locator("#toggle-rail").click()
+    lb.open_more_actions(row(page, "Water synthetic basil"))
     start = row(page, "Water synthetic basil").get_by_role("button", name="Start task", exact=True)
     expect(start).to_be_enabled()
     fail(page, 503)
@@ -244,7 +268,10 @@ def test_today_retry_focuses_refresh_when_blocked_shortcut_is_denied_first(login
     expect(page.get_by_text("Today is unavailable.", exact=False)).to_be_visible()
     held.pop().fulfill(status=403)
     page.unroute(listing)
-    expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()
+    if collapsed:
+        expect(page.get_by_role("button", name="Expand sidebar")).to_be_focused()
+    else:
+        expect(page.get_by_role("button", name="Refresh workspaces", exact=True)).to_be_focused()
 
 
 @pytest.mark.parametrize("view", ["schedule", "events"])
@@ -255,6 +282,7 @@ def test_successful_event_cancel_focuses_heading(login_browser, view):
     setup_work(page, origin, provider, [(event("Synthetic recital"), False)], name="Cancel event")
     page.get_by_label("Work view", exact=True).select_option(view)
     recital = row(page, "Synthetic recital")
+    lb.open_more_actions(recital)
     cancel = recital.get_by_role("button", name="Cancel event", exact=True)
     expect(cancel).to_be_enabled()
     page.once("dialog", lambda dialog: dialog.accept())

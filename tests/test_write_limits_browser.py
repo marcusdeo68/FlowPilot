@@ -152,6 +152,7 @@ def test_title_search_keeps_the_notice_and_a_feedback_send_clears_it(login_brows
     show_limit_notice(page, origin, f"/api/v2/workspaces/{workspace_id}/work", pg[0])
 
     # A title search is a read-only POST the limit does not count.
+    lb.open_work_tools(page)
     page.get_by_role("searchbox", name="Search work titles").fill("anything")
     with page.expect_response(lambda r: r.url.endswith("/work-page/search")) as searched:
         page.get_by_role("button", name="Search", exact=True).click()

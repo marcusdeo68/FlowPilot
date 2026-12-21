@@ -200,11 +200,13 @@ function createWorkspaceInbox({
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.textContent = "Delete source";
+    confirm.className = "btn-danger-solid";
     confirm.setAttribute("aria-describedby", prompt.id);
     confirm.addEventListener("click", () => void removeSource(selection, confirm));
     const keep = document.createElement("button");
     keep.type = "button";
     keep.textContent = "Keep source";
+    keep.className = "btn-secondary";
     keep.addEventListener("click", () => closeConfirm(true));
     group.addEventListener("keydown", event => {
       if (event.key === "Escape" && !saving) closeConfirm(true);
@@ -266,6 +268,7 @@ function createWorkspaceInbox({
 
   function closeDetail() {
     closeConfirm(false);
+    opened?.source.button?.removeAttribute("aria-current");
     opened = undefined;
     detail.hidden = preview.hidden = proposalForm.hidden = true;
     suggest.hidden = reloadSource.hidden = openSavedTask.hidden = returnToWork.hidden = true;
@@ -311,10 +314,14 @@ function createWorkspaceInbox({
     button.type = "button";
     button.dir = "auto";
     button.textContent = entry.summary;
+    button.setAttribute("aria-controls", "source-detail");
+    if (opened?.source === source) button.setAttribute("aria-current", "true");
     const date = document.createElement("time");
     date.dateTime = entry.created_at;
     date.textContent = new Date(entry.created_at).toLocaleDateString();
     badge.textContent = statusLabels[source.entry.review?.state ?? entry.review?.state] ?? "No suggestion";
+    badge.className = "chip";
+    badge.dataset.state = source.entry.review?.state ?? entry.review?.state ?? "none";
     button.addEventListener("click", () => openSource(source));
     row.append(button, badge, date);
     return row;
@@ -391,6 +398,7 @@ function createWorkspaceInbox({
         selection.source.badge.textContent = listed === proposal
           ? state.textContent
           : statusLabels[listed.state];
+        selection.source.badge.dataset.state = listed.state;
       }
       title.value = proposal.title;
       selection.displayTitle = title.value;
@@ -511,6 +519,7 @@ function createWorkspaceInbox({
     closeDetail();
     const selection = { source };
     opened = selection;
+    source.button?.setAttribute("aria-current", "true");
     detail.hidden = false;
     detailHeading.focus();
     loading.textContent = "Loading source details…";

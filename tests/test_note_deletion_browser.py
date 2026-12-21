@@ -50,7 +50,7 @@ def archived_notes(page, origin, provider, bodies, name="Note deletion"):
                 {"expected_version": 1, "archived": True},
             )
         )
-    page.get_by_role("button", name="Notes", exact=True).click()
+    mobile.view(page, "Notes")
     page.get_by_label("Note view", exact=True).select_option("archived")
     return workspace, path, notes
 
@@ -224,8 +224,9 @@ def test_read_only_member_sees_no_delete(login_browser, pg):
         )
     page.reload()
     lb.wait_for_workspace_list(page)
+    lb.open_navigation(page)
     page.get_by_label("Workspace", exact=True).select_option(workspace)
-    page.get_by_role("button", name="Notes", exact=True).click()
+    mobile.view(page, "Notes")
     page.get_by_label("Note view", exact=True).select_option("archived")
     expect(cards(page).get_by_text("Read only archive", exact=True)).to_be_visible()
     expect(cards(page).get_by_role("button")).to_have_count(0)

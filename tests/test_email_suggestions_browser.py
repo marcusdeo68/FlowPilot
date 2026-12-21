@@ -219,8 +219,8 @@ def test_checking_a_running_request_never_sends_the_email_twice(email_browser, p
         expect(status).to_contain_text("temporarily unavailable")
         page.unroute(pattern)
         # Looking at another view does not forget the request.
-        page.get_by_role("button", name="Notes", exact=True).click()
-        page.get_by_role("button", name="Private inbox", exact=True).click()
+        mobile.view(page, "Notes")
+        mobile.view(page, "Private inbox")
         page.locator("#source-items button").click()
         ask_button(page).click()
         expect(status).to_contain_text("Still working on this email.")
