@@ -128,7 +128,7 @@ REPLY = Prompt(
 # are left out. The text is set as the MIME body, so no line can become a header, and an
 # invented address is refused by the detail check.
 _HEADER_LINE = re.compile(
-    r"^(?:bcc|cc|sender|reply-to|in-reply-to|references|message-id"
+    r"^[ \t]*(?:bcc|cc|sender|reply-to|in-reply-to|references|message-id"
     r"|return-path|mime-version|content-[a-z-]+)\s*:",
     re.IGNORECASE | re.MULTILINE,
 )
@@ -140,7 +140,7 @@ _ALLOWED_CONTROLS = frozenset("\n\t")
 # always has a comma, and "/", ";", "<", "=", "(" or ")" mark a path, a type or markup.
 # So "Data: see below" and "the file: attached" stay ordinary text.
 _BARE_SCHEME = re.compile(
-    r"\b(?:javascript|vbscript)\s*:|\b(?:data|file|blob)\s*:(?:(?=\S)|\s+[^\s,;/<=()]*[,;/<=()])"
+    r"\b(?:javascript|vbscript)\s*:|\b(?:data|file|blob)\s*:(?:(?=\S)|\s+[\x21-\x7e]*?[,;/<=()])"
 )
 # URL parsers drop tabs and line breaks anywhere in a URL, so "java\tscript:" still runs.
 # These two are also looked for with every space removed ("java script:" is refused too).
@@ -150,7 +150,11 @@ _SPACE = re.compile(r"\s+")
 
 # Colon look-alikes that NFKC leaves alone (ratio, modifier letter colon, triangular and
 # half triangular colon, Armenian full stop). Not complete: see the 0121b note.
-_COLON_LOOKALIKES = str.maketrans(dict.fromkeys("\u2236\ua789\u02d0\u02d1\u0589", ":"))
+_COLON_LOOKALIKES = str.maketrans(
+    dict.fromkeys("\u2236\ua789\u02d0\u02d1\u0589", ":")
+    # Dashes NFKC leaves alone, so "Content‐Type" is a header name too.
+    | dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2e3a\u2e3b\ufe58", "-")
+)
 
 
 def _folded(body: str) -> str:

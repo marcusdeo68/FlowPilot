@@ -484,7 +484,9 @@ TASK_TYPES = ("commitment", "request")
 # the minus sign) becomes "-", the text is case-folded, and defanged or
 # percent-encoded separators ("[.]", "(dot)", "%2e", "[at]", "%40", "%2f")
 # become ".", "@" and "/".
-_IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": ".", "﹒": ".", "․": "."})
+# Ideographic full stops count as a dot only between ASCII letters or digits, as in a
+# domain; elsewhere they end a Chinese or Japanese sentence ("发给你。谢谢").
+_IDNA_DOTS = re.compile(r"(?<=[0-9A-Za-z])[。．｡﹒․](?=[0-9A-Za-z])")
 _DEFANGED = (
     ("[.]", "."),
     ("(.)", "."),
@@ -532,7 +534,7 @@ _PLAIN_SCHEMES = frozenset({"http", "https"})
 
 def _canonical(value: str) -> str:
     # Case-fold before dropping marks: folding can add one ("İ" becomes "i" and U+0307).
-    value = unicodedata.normalize("NFKC", value).translate(_IDNA_DOTS).casefold()
+    value = _IDNA_DOTS.sub(".", unicodedata.normalize("NFKC", value)).casefold()
     value = "".join(
         "-" if unicodedata.category(ch) == "Pd" or ch == "−" else ch
         for ch in value

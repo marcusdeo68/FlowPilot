@@ -345,6 +345,12 @@ def test_a_plain_web_link_from_the_text_is_still_kept():
     assert [task.title for task in result.tasks] == [title]
 
 
+def test_a_chinese_sentence_is_not_read_as_a_link():
+    text = "请把计划发给安娜。谢谢"
+    result = run(text, cand("request", "把计划发给安娜。谢谢", "请把计划发给安娜"))
+    assert [task.title for task in result.tasks] == ["把计划发给安娜。谢谢"]
+
+
 @pytest.mark.parametrize(
     "text",
     [

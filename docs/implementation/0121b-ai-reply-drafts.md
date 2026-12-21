@@ -56,8 +56,8 @@ writing, step 4 drops the answer (`discarded`) and keeps what they did.
   take seconds. The same version number already protects approvals.
 - **Its own notice**, because sending an email to draft a reply is a different purpose from
   finding tasks, and the person should agree to each.
-- **Hosted mode waits for the owner.** The notice is a placeholder. A code constant that only a
-  reviewed change can flip is harder to turn on by accident than a setting.
+- **Hosted mode waits for the owner.** The notice text needs the owner's approval (version 2
+  was approved on 2026-12-19). A code constant that only a reviewed change can flip is harder to turn on by accident than a setting.
 
 ## Example
 
@@ -130,6 +130,10 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   removed, case-folded), so fullwidth letters, a fullwidth colon or an accent cannot hide
   a scheme. Words such as "Data: 3,4 rows" are refused too, a cost accepted for safety;
   "javascript&colon;" or "javascript%3A" stay as text, since plain text decodes neither.
+- An ideographic full stop ("。") counts as a dot only between ASCII letters or digits, so
+  an ordinary Chinese or Japanese reply ("我明天把计划发给你。谢谢") is no longer refused as a
+  link (also in the 0068 task check). After a space, a `data:` link needs an ASCII word, so
+  "Data: 见下文，谢谢" is kept. Header lines may be indented and use any dash.
 - `javascript:` and `vbscript:` are also looked for with every space, tab and line break
   removed, since URL parsers drop tabs and line breaks inside a URL: "java\tscript:",
   "java script:" and "xjavascript:" are refused. Header-shaped lines are checked on the
