@@ -566,7 +566,7 @@ def test_migration_round_trips_with_counters_present(pg):
         assert (
             connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
             == SCHEMA_REVISION
-            == "0035_ai_usage_candidates"
+            == "0037_display_names"
         )
     with engine.begin() as connection:
         columns = set(

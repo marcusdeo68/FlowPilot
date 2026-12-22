@@ -197,9 +197,11 @@ other edits still work. See [0066](implementation/0066-reopen-finished-tasks.md)
 
 | Method and path | Contract |
 | --- | --- |
-| `GET /api/v2/me` | Own internal user ID; 404 before onboarding |
+| `GET /api/v2/me` | Own internal user ID and `display_name` (`null` until set); 404 before onboarding |
+| `PUT /api/v2/me/name` (0140) | `{ "name": "Ana" }`, or `null` to clear it. Write scope; Origin and CSRF for cookies. Changes only the caller's own name and returns the profile. 404 before onboarding; 422 with fixed text that never repeats the input |
 | `GET /api/v2/workspaces?limit=50` | Caller's active workspaces only; empty for a new identity |
 | `POST /api/v2/workspaces` | `{ "name": "Synthetic team" }`; atomically registers verified identity if needed, creates workspace/owner and audit; 201 |
+| `GET /api/v2/workspaces/{id}/people?limit=100` (0140) | Any active member, observers included. `user_id` and `display_name` of active members only; no roles. The only read of other people's names |
 | `GET /api/v2/workspaces/{id}/members?limit=50` | Owner-only active/inactive members with versions |
 | `POST /api/v2/workspaces/{id}/members` | `{ "user_id": "UUID", "role": "member" }`; owner grants already registered same-issuer user membership; 201 |
 | `PATCH /api/v2/workspaces/{id}/members/{user_id}` | Explicit `role`, strict boolean `active`, and positive integer `expected_version`; owner-only |
@@ -228,6 +230,8 @@ timeout. See [implementation 0008](implementation/0008-workspace-onboarding.md).
 | `POST /api/v2/workspaces/{id}/delete` (0062b) | Write scope plus Origin and CSRF for cookies; active owner, no other active member. 422 for an invalid body. Body `{expected_version, confirm_name}`. 204 on success; 409 if stale, the name does not match, or others are active; 403 if not an active owner |
 
 `my-data` also returns `can_delete`. Owners cannot reactivate a member who left (409). See [0062a](implementation/0062a-export-and-leave.md).
+
+The export's `account` includes the caller's own `display_name`, never anyone else's (0140).
 
 The export also has `feedback`: the caller's own pilot feedback (`id`,
 `category`, `screen`, `message`, `created_at`), oldest first, in every

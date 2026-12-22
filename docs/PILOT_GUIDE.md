@@ -373,6 +373,11 @@ To delete a person's account data:
    ```
    Expect `Deleted N Gmail drafts connection(s), M pending connection(s), K
    connection event(s) and I reply draft record(s).`
+10. Delete the name they chose for shared workspaces:
+    ```
+    python -m flowpilot_api.delete_name --subject 'auth0|<user id from Auth0>'
+    ```
+    Expect `Deleted N name(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

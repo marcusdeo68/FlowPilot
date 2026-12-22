@@ -744,7 +744,7 @@ def test_http_onboarding_without_manual_user_sql(workspace_client):
     workspace = response.json()
     assert workspace["name"] == "My workspace" and workspace["role"] == "owner"
     profile = client.get("/api/v2/me", headers=headers).json()
-    assert set(profile) == {"id"}
+    assert set(profile) == {"id", "display_name"}
     assert client.get("/api/v2/workspaces", headers=headers).json() == [workspace]
     path = f"/api/v2/workspaces/{workspace['id']}/work"
     assert (

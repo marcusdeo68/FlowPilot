@@ -671,6 +671,7 @@ narrow the window below 8.5rem of content width: which value stops the
 overflow? Check your answers against
 `tests/test_workspace_layout_browser.py`. See
 [0079](implementation/0079-workspace-ux-polish.md).
+
 ## Who may see an audit event
 
 Read [0085](implementation/0085-private-evidence-history.md) and
@@ -701,6 +702,7 @@ Read [0088](implementation/0088-first-run-name-focus.md). Trace
 heading and the status text do not. Then explain why writing `input.value`
 while someone has the box focused can append their typing to it, and why
 Playwright's `fill` (focus, select, then insert) hit the same race.
+
 ## Browser storage versus server state
 
 Read [0089](implementation/0089-persistent-reminder-choices.md). In DevTools,
@@ -831,6 +833,7 @@ fails. Explain why the source cannot simply be deleted there, and what another m
 sees on the task before and after. Then describe how FlowPilot learns that someone
 removed the app in Slack, and what would happen if nobody ran `purge_expired` for a
 month.
+
 ## Design tokens and the cascade
 
 Read [0109a](implementation/0109a-design-foundation.md) and
@@ -919,6 +922,7 @@ Read [0123b](implementation/0123b-skipped-suggestion-counts.md). Insert an `ai_u
 with `outcome='proposed'` and `proposed=0`, and name the CHECK that refuses it. Then change
 `_CANDIDATES` in `ai_quality.py` to treat NULL counts as zero and work out what happens to
 the duplicate rate in the weeks after this release.
+
 ## One task list at two widths
 
 Read [0125](implementation/0125-workspace-shell.md). Open a project on a
@@ -938,6 +942,13 @@ Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` w
 `--samples 4` twice, a minute apart, and compare the first sample of each run. Explain
 why the 0080 stopwatch reported 2.4 and 2.9 s for a "warm" check whose requests take 0.2 s, and why the
 median, not the mean, is used for the later samples.
+
+## One query decides who sees a name
+
+Read [0140](implementation/0140-names.md). In `list_people` in `membership_service.py`, remove
+`AND m.active` and predict which tests in `tests/test_display_names.py` fail. Put it back, then
+remove the `resolve_member` call instead and compare. Finally, run `unicodedata.normalize` on
+`"น้ำ"` with NFC and NFKC, and explain why a name is stored in one form but searched in the other.
 
 ## Change one thing at a time
 

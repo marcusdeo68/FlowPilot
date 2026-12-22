@@ -120,6 +120,10 @@ class MyDataService:
     def _export(self, connection: Connection, principal: Principal, workspace_id: UUID) -> dict:
         member, row = self._member_row(connection, principal, workspace_id)
         params = {"ws": workspace_id, "user": member.user_id}
+        # Only the person's own name; other people stay as IDs (0140).
+        own_name = connection.execute(
+            text("SELECT display_name FROM users WHERE id=:user"), params
+        ).scalar_one()
         projects = _bounded(
             connection,
             """SELECT id, name, created_at FROM workspace_projects WHERE workspace_id=:ws
@@ -253,7 +257,11 @@ class MyDataService:
         return {
             "format_version": 1,
             "exported_at": datetime.now(UTC).isoformat(),
-            "account": {"user_id": member.user_id, "subject": principal.subject},
+            "account": {
+                "user_id": member.user_id,
+                "subject": principal.subject,
+                "display_name": own_name,
+            },
             "workspace": {
                 "id": workspace_id,
                 "name": row["name"],
