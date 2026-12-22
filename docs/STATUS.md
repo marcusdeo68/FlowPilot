@@ -6,6 +6,12 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- 0126 adds the [live-test runbook](LIVE_TEST_RUNBOOK.md): how to test Gmail, Calendar, Slack,
+  reply drafts and the AI features against the real providers, the owner's steps, and how to
+  switch off safely. No live check was run and every switch is unchanged. It found
+  FP-087 (startup does not check that Gmail drafts uses its own Google project) and FP-088
+  (nor that the owner approved the drafts notice); 0129 is to fix both. Reply checks wait
+  for the page.
 - [0124](implementation/0124-railway-measurement.md) adds `measure_railway`, which times
   public requests without process startup. On 2026-12-21 the first request after idle took
   9.3 s and later ones 0.2 s; App Sleeping is on in the Railway config. Usage was $0.42
@@ -1312,6 +1318,7 @@ verification for each revision. Update this file when an item's state changes.
 
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
+| FP-089 | Retention gap / low, open | Found by the #139 audit, by reading the code: `delete_gmail_data` deletes the import records but keeps the emails, and the 90-day cleanup finds unused emails only through those records (`_OLD_SOURCES` in `gmail_import.py`). Emails kept this way stay until the person deletes them or the workspace, although the Gmail notice promises removal after 90 days. Gmail import is off, so nobody is affected yet. | Decide whether the command deletes unused emails too or keeps the records the cleanup needs; close with a PostgreSQL test that runs the command, then the cleanup on a 91-day-old email. |
 | FP-078 | Reopen precedence / low, open | Found by the #117 audit (probe P2): if loading the person's profile fails, a view or filter chosen before **Refresh workspaces** is replaced by the saved place when the pending reopen runs ([0105b](implementation/0105b-remember-where-i-was.md)). Only a workspace pick cancels it. Nothing is lost on the server; it happens only in that degraded state. | Clear `placePending` on explicit view and filter changes. Close with a browser test that fails on 7442997. |
 | FP-067 | Browser CI setup timeout / mitigation in verification | In run `47167205128` Playwright setup took 9m26s. The 10-minute job canceled the browser suite and skipped the preview. It passed on retry. Run `47245090143` canceled during Chromium installation. Run `47252978691` canceled during Firefox and WebKit installation. Setup can consume the budget before pytest runs, delaying sign-off. | [0082](implementation/0082-browser-ci-time-budget.md) raises both browser job budgets to 20 minutes. Require green candidate CI for all browser tests and record the next run that completes after slow setup. If a job times out again, capture step timings and the setup output. |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. [0075](implementation/0075-browser-engine-smoke.md) adds Firefox and WebKit smoke coverage for sign-in, task persistence, and dark mode. [0081](implementation/0081-mobile-sign-in-targets.md) checks the 44 px targets on FlowPilot's sign-in forms. Open areas include broader alternate-engine coverage, iOS Safari, real devices, visual comparison, manual screen-reader review, and moderate and minor axe items. | Expand browser coverage based on pilot issues and do a manual screen-reader check. |

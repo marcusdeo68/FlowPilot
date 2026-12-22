@@ -136,6 +136,8 @@ secrets or personal details here.
   test email that says "Can you send me the room list by Friday? I'll book the
   catering." Open it and choose **Suggest tasks with AI**. Expect one suggestion about
   the room list and none about the catering, which is the sender's task.
+- [ ] **Gmail, Calendar, Slack and replies:** before offering any of them, run its part of
+  the [live-test runbook](LIVE_TEST_RUNBOOK.md) with a test account.
 
 ## 4. Inviting friends
 
