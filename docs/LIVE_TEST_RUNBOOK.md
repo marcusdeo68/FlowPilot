@@ -421,7 +421,7 @@ end the access.
    | Command | Also deletes | Keeps |
    | --- | --- | --- |
    | `delete_gmail_draft_data` | All their reply drafts in FlowPilot, with the approvals and history | Drafts already in Gmail |
-   | `delete_gmail_data` | The record of imported emails, so replies to those emails can't be opened any more | The imported emails. They are no longer removed after 90 days (FP-089): delete them, or the workspace, yourself |
+   | `delete_gmail_data` | The record of imported emails, and the imported emails no task uses, with their replies in FlowPilot | Emails a task uses, whose reply is saving or uncertain, or in a workspace they can no longer write in. The 90-day cleanup still covers them |
    | `delete_calendar_data` | The record of imported events, so a later import adds the same events **again**, beside the old ones | The imported events |
    | `delete_slack_data` | All their imported messages. One that a task uses reads "(removed)" | Tasks made from them |
 

@@ -535,6 +535,7 @@ def test_operator_deletion_and_retention(env, monkeypatch, capsys):
     assert captured.out == (
         "Deleted 1 Gmail connection(s), 1 pending connection(s), 0 connection event(s) and"
         " 0 imported-email record(s).\n"
+        "Deleted 0 imported email(s) that no task uses and kept 0.\n"
         "Gmail is turned off here, so Google was not asked to revoke the access. The person can"
         " remove FlowPilot in their Google Account.\n"
     )
