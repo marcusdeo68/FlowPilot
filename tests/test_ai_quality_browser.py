@@ -227,7 +227,7 @@ def test_an_answer_held_while_leaving_shows_nothing_later(login_browser, leave):
         page.get_by_label("Workspace", exact=True).select_option(first)
     else:
         page.get_by_role("button", name="Sign out", exact=True).click()
-        expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
     expect(page.locator("#ai-quality-days")).to_have_value("30")
     with page.expect_event("requestfinished", lambda r: r.url.endswith("days=90")):
         held[0].fulfill(status=503, json={"detail": "synthetic"})
