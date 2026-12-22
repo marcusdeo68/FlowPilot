@@ -9,7 +9,7 @@ import pytest
 import test_gmail_connections as gc
 from alembic import command
 from fastapi.testclient import TestClient
-from flowpilot_api import delete_gmail_data, gmail_import, purge_expired
+from flowpilot_api import delete_gmail_data, gmail_connections, gmail_import, purge_expired
 from flowpilot_api.gmail_connections import GmailConnectionService, delete_for_subject
 from flowpilot_api.gmail_import import (
     IMPORT_LIMIT,
@@ -31,7 +31,7 @@ from flowpilot_api.work_service import ManualSource, Principal, WorkService
 from flowpilot_api.workspace_api import create_workspace_app
 from flowpilot_api.write_limits import WriteLimiter, WriteRateLimited
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 from test_gmail_text import message, part
 
 pytestmark = pytest.mark.postgres
@@ -552,19 +552,93 @@ def test_each_import_deletes_only_the_persons_year_old_tombstones(env, connected
     assert {r["message_id"] for r in left} == {"a0", "a1", "a2", "new1", "old2"}
 
 
-def test_operator_deletion_removes_the_import_records(env, connected, monkeypatch, capsys):
-    client, headers = connected
-    run(env, client, headers)
+@pytest.fixture
+def delete_data(env, monkeypatch, capsys):
+    """Run the operator command for the importing person and return what it printed."""
     monkeypatch.setattr(
         delete_gmail_data, "create_database_engine", lambda: gc._Undisposed(env.engine)
     )
     monkeypatch.setenv("FLOWPILOT_OIDC_ISSUER", env.issuer)
     monkeypatch.setenv("FLOWPILOT_OIDC_AUDIENCE", "flowpilot-api")
     monkeypatch.setenv("FLOWPILOT_OIDC_JWKS_URL", env.issuer + "/jwks")
-    assert delete_gmail_data.main(["--subject", "member"]) == 0
-    assert "and 3 imported-email record(s)." in capsys.readouterr().out
-    assert rows(env, "SELECT * FROM gmail_imported_messages") == []
-    assert len(rows(env, "SELECT * FROM source_items")) == 3  # Removed with the workspace.
+
+    def delete():
+        assert delete_gmail_data.main(["--subject", "member"]) == 0
+        return capsys.readouterr().out
+
+    return delete
+
+
+def test_operator_deletion_removes_unused_emails_and_their_records(env, connected, delete_data):
+    client, headers = connected
+    run(env, client, headers)
+    with env.engine.begin() as c:  # Someone else's import record is not touched.
+        c.execute(
+            text("INSERT INTO gmail_imported_messages (user_id, message_id) VALUES (:u, 'other')"),
+            {"u": env.users["owner"]},
+        )
+    out = delete_data()
+    assert "and 3 imported-email record(s)." in out
+    assert "Deleted 3 imported email(s) that no task uses and kept 0." in out
+    assert rows(env, "SELECT * FROM source_items") == []
+    assert [r["message_id"] for r in rows(env, "SELECT * FROM gmail_imported_messages")] == [
+        "other"
+    ]
+    assert "Deleted 0 imported email(s) that no task uses and kept 0." in delete_data()
+
+
+def test_an_email_the_command_keeps_is_still_cleaned_up_later(env, connected, delete_data):
+    """FP-089: a kept email keeps its record, which the 90-day cleanup needs."""
+    client, headers = connected
+    run(env, client, headers)
+    by_ref = {r["reference"]: r["id"] for r in rows(env, "SELECT id, reference FROM source_items")}
+    base = f"/api/v2/workspaces/{env.workspace}"
+    path = f"{base}/sources/{by_ref['gmail:a0']}/task-proposal"
+    proposed = client.put(path, headers=headers).json()
+    accepted = client.post(
+        f"{base}/proposals/{proposed['id']}/review",
+        json={"expected_version": proposed["version"], "decision": "accept"},
+        headers=headers,
+    )
+    assert accepted.status_code == 200, accepted.text
+    out = delete_data()
+    assert "and 2 imported-email record(s)." in out
+    assert "Deleted 2 imported email(s) that no task uses and kept 1." in out
+    assert [r["message_id"] for r in rows(env, "SELECT * FROM gmail_imported_messages")] == ["a0"]
+    age(env, 91)
+    assert purge_imported_sources(env.engine) == 0  # The task still uses it.
+    with env.engine.begin() as c:
+        c.execute(text("DELETE FROM evidence_links"))
+    assert purge_imported_sources(env.engine) == 1
+    assert rows(env, "SELECT * FROM source_items") == []
+
+
+def test_operator_deletion_keeps_what_the_person_may_not_delete_now(env, connected, delete_data):
+    client, headers = connected
+    run(env, client, headers)
+    set_role(env, "observer")
+    assert "Deleted 0 imported email(s) that no task uses and kept 3." in delete_data()
+    assert len(rows(env, "SELECT * FROM source_items")) == 3
+    set_role(env, "member")
+    age(env, 91)
+    assert purge_imported_sources(env.engine) == 3
+
+
+def test_a_failed_cleanup_still_revokes_the_access(env, connected, monkeypatch):
+    client, headers = connected
+    run(env, client, headers)
+    revoked = []
+
+    def fail(*args, **kwargs):
+        raise OperationalError("SELECT 1", {}, Exception("down"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gmail_connections, "revoke_deleted", lambda *a: revoked.append(a) or True)
+        patch.setattr(gmail_import, "purge_imported_sources", fail)
+        with pytest.raises(OperationalError):
+            delete_for_subject(env.engine, env.issuer, "member")
+    assert len(revoked) == 1 and len(revoked[0][0].rows) == 1
+    assert delete_for_subject(env.engine, env.issuer, "member").sources == 3
 
 
 def test_erasing_the_sources_by_any_route_leaves_tombstones(env, connected):

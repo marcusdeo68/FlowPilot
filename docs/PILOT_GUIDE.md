@@ -307,8 +307,10 @@ To delete a person's account data:
    python -m flowpilot_api.delete_gmail_data --subject 'auth0|<user id from Auth0>'
    ```
    Expect `Deleted N Gmail connection(s), M pending connection(s), K connection
-   event(s) and I imported-email record(s).` Emails already imported are sources
-   in their workspaces, which step 1 deletes.
+   event(s) and I imported-email record(s).`, then `Deleted N imported email(s) that
+   no task uses and kept M.` Step 1 deletes emails in workspaces only they belong to.
+   A kept email is one a task uses, one whose reply may be in Gmail, or one in a
+   workspace they can no longer write in.
 7. Do the same for Google Calendar:
    ```
    python -m flowpilot_api.delete_calendar_data --subject 'auth0|<user id from Auth0>'

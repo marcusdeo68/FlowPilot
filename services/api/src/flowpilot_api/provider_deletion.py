@@ -8,7 +8,7 @@ token.
 import argparse
 import sys
 from collections.abc import Callable
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -31,6 +31,9 @@ class Deleted(Protocol):
     def revoked(self) -> bool: ...
 
 
+D = TypeVar("D", bound=Deleted)
+
+
 def run(
     argv: list[str] | None,
     *,
@@ -41,7 +44,8 @@ def run(
     where: str = "their Google Account",
     load_settings: Callable[[], ProviderSettings],
     create_engine: Callable[[], Engine],
-    delete: Callable[[Engine, str, str, ProviderSettings], Deleted],
+    delete: Callable[[Engine, str, str, ProviderSettings], D],
+    detail: Callable[[D], str] | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(
         prog=f"python -m flowpilot_api.{command}",
@@ -79,6 +83,8 @@ def run(
         f" connection(s), {deleted.events} connection event(s) and {deleted.imported}"
         f" {records} record(s)."
     )
+    if detail is not None:
+        print(detail(deleted))
     if deleted.connections and settings.enabled:
         print(
             f"{company} confirmed the access was revoked."
