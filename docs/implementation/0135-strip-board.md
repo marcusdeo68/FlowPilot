@@ -98,7 +98,7 @@ Contrast limits, target sizes, overflow, focus and axe checks are the same or st
 | --- | --- | --- |
 | `test_dark_mode.py` | New color names and exact values; more pairs, on the board, strips, bays and rail | The old names are gone |
 | `test_dark_mode_browser.py`, `test_workspace_browser_smoke.py` | New background colors | The page is a green board, not white |
-| `test_app_shell_browser.py` | The open view is a tab with strip fill and ink that touches the board; was icon color and a colored line on the panel | That line is gone |
+| `test_app_shell_browser.py` | The open view is a tab with strip fill and ink that touches the board; also with the pointer still on it; was icon color and a colored line on the panel | That line is gone |
 | `test_work_cards_browser.py` | Hover is read from the strip against exact colors; one filled button in the whole view, was one per card | The strip is now an element inside the row |
 | `test_workspace_layout_browser.py` | The reminders toggle is compared with another toggle, on and off, fill and text | The menu tab no longer looks like a toggle |
 | `test_mobile_accessibility_browser.py` | The header focus ring is white in light mode | The header is dark in both modes |

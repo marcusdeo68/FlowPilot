@@ -89,6 +89,9 @@ def test_the_open_view_is_a_tab_in_the_strip_color(login_browser):
     assert before["today"]["fill"] != open_tab["fill"]
     assert before["today"]["icon"] != open_tab["icon"]
     mobile.view(page, "Today")
+    # The pointer is still on the tab it opened, which must look open all the same.
+    assert page.evaluate("document.querySelector('#show-today').matches(':hover')")
+    assert page.evaluate(read)["today"] == open_tab
     page.mouse.move(700, 850)
     after = page.evaluate(read)
     assert after["today"] == open_tab

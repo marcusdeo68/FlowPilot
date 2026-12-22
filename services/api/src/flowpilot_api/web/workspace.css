@@ -473,7 +473,7 @@ details:not([open]) > :not(summary) { display: none !important; }
   :is(#refresh-workspaces, #project-links h3, #workspace-views .icon, #find-work .icon, kbd,
       #workspace-status, #create-status, .workspace-utilities) { color: var(--fp-header-muted); }
   .account :is(button, a) { color: var(--fp-header-muted); }
-  :is(#workspace-views button, #project-links button, #find-work, #new-workspace, #refresh-workspaces,
+  :is(#workspace-views button:not([aria-pressed=true]), #project-links button, #find-work, #new-workspace, #refresh-workspaces,
       .account button, .account a, .workspace-utilities > details > summary):hover,
   #project-links [aria-current], & details[open] > summary {
     color: var(--fp-header-text); background: var(--fp-header-raised);
