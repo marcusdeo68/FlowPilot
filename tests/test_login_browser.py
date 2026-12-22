@@ -458,6 +458,21 @@ def create_workspace_in_browser(page, origin, name):
     return created
 
 
+def list_no_workspaces(page, origin, *, answered=lambda: None):
+    """Answer every workspace list with [], as if its limit had left them all out.
+
+    Keep this route installed. When a page's last route expires (times=1), Playwright turns
+    interception off, and it can lose the events of a request the page is just sending: the
+    page gets its answer, but expect_response never sees it (FP-065).
+    """
+
+    def answer(route):
+        route.fulfill(json=[])
+        answered()
+
+    page.route(origin + "/api/v2/workspaces?limit=100", answer)
+
+
 def seed_browser_work(page, workspace_id, titles, *, due_date=None, priority=None):
     session = fetch(page, "/api/v2/session")
     assert session["status"] == 200
@@ -3583,9 +3598,7 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
 
         offer()
         # A bounded list can omit the newly joined workspace. Recover through an authorized read.
-        recipient.route(
-            origin + "/api/v2/workspaces?limit=100", lambda route: route.fulfill(json=[]), times=1
-        )
+        list_no_workspaces(recipient, origin)
         seen = []
         recipient.on("request", lambda r: seen.append(f"{r.method} {r.url.removeprefix(origin)}"))
         recipient.on("response", lambda r: seen.append(f"{r.status} {r.url.removeprefix(origin)}"))
@@ -3602,15 +3615,13 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
                     incoming.get_by_role("button", name="Accept invitation", exact=True).click()
                 assert decision.value.status == 200, (decision.value.status, decision.value.text())
         except PlaywrightTimeoutError as error:
-            # FP-065 has no known cause yet, so show what the page did.
+            # Show what the page did. If it opened the workspace, only events were lost (FP-065).
             messages = recipient.locator("[role=status]").all_text_contents()
-            raise AssertionError(f"{seen} {[m for m in messages if m]}") from error
+            opened = selection.input_value() == workspace_id
+            raise AssertionError(f"{opened=} {seen} {[m for m in messages if m]}") from error
         assert selected.value.status == 200
         expect(recipient.get_by_text("Invitation accepted.", exact=True)).to_be_visible()
         expect(selection).to_have_value(workspace_id)
-        recipient.route(
-            origin + "/api/v2/workspaces?limit=100", lambda route: route.fulfill(json=[]), times=1
-        )
         with recipient.expect_response(origin + f"/api/v2/workspaces/{workspace_id}") as refreshed:
             recipient.get_by_role("button", name="Refresh workspaces", exact=True).click()
         assert refreshed.value.status == 200
@@ -3644,6 +3655,51 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
     expect(roster.get_by_role("listitem")).to_have_count(0)
     expect(history.get_by_role("listitem")).to_have_count(0)
     expect(panel.get_by_role("button", name="Send invitation")).to_be_hidden()
+
+
+def test_accepting_reports_the_workspace_read_that_follows_an_empty_list(login_browser, pg):
+    """Force FP-065's order: the list route is done before the next read reaches Playwright."""
+    from flowpilot_api.access import Role
+    from playwright.sync_api import expect
+
+    page, context, origin, provider, _, _ = login_browser
+    memberships = MembershipService(pg[0])
+    owner = Principal(provider, "synthetic-teammate")
+    recipient_id = memberships.register_profile(Principal(provider, "new-browser-user")).id
+    workspace = memberships.create_workspace(owner, WorkspaceCreate(name="Synthetic book club")).id
+    memberships.invite(owner, workspace, recipient_id, role=Role.MEMBER)
+    open_workspace(page, origin, provider)
+    open_invitations(page)
+
+    # Hold the direct read in front of Playwright, as a busy computer can.
+    direct = origin + f"/api/v2/workspaces/{workspace}"
+    held, answered = [], []
+    devtools = context.new_cdp_session(page)
+    devtools.on("Fetch.requestPaused", lambda event: held.append(event["requestId"]))
+
+    def wait_until(ready):
+        for _ in range(1_000):
+            if ready:
+                return
+            page.wait_for_timeout(10)
+        raise AssertionError("The page did not send the direct read.")
+
+    def after_list():
+        wait_until(held)
+        answered.append(True)
+
+    list_no_workspaces(page, origin, answered=after_list)
+    devtools.send("Fetch.enable", {"patterns": [{"urlPattern": direct}]})
+    with page.expect_response(direct) as read:
+        page.get_by_role("button", name="Accept invitation", exact=True).click()
+        wait_until(answered)
+        for _ in range(2):  # Two round trips: Playwright has acted on the finished list route.
+            page.evaluate("() => true")
+        devtools.send("Fetch.continueRequest", {"requestId": held[0]})
+        # The person sees the joined workspace, whatever Playwright reports.
+        expect(page.get_by_label("Workspace", exact=True)).to_have_value(str(workspace))
+        expect(page.get_by_text("Invitation accepted.", exact=True)).to_be_visible()
+    assert read.value.status == 200
 
 
 def test_workspace_access_reloads_stale_versions_and_removes_own_workspace(login_browser, pg):

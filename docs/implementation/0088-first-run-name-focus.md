@@ -71,9 +71,8 @@ Builder runs: the new case fails on the earlier code and passes with the change.
 
 - If the person focuses the box and then leaves it empty, the default does not
   come back. The next list load, or a reload, suggests it again.
-- FP-065's other symptom, a timeout after Accept invitation, is a separate
-  cause. It is still open; the new decision assertion will show its status if it
-  recurs.
+- FP-065's other symptom, a timeout after Accept invitation, has a separate
+  cause, found in [0133](0133-one-time-route-events.md).
 
 ## Next increment
 
