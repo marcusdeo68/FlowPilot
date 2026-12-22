@@ -5,6 +5,7 @@ import re
 import pytest
 import test_login_browser as lb
 import test_mobile_accessibility_browser as mobile
+from test_dark_mode import contrast
 from test_feedback_browser import watch_csp
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
@@ -136,7 +137,17 @@ def test_open_rows_stay_readable_in_every_palette(login_browser, scheme):
     lb.open_entry(row)
     check_all("open row", "#work-items > li:has(.work-entry[open])")
     lb.open_work_tools(page)
-    check_all("open filters", "#work-tools[open] > summary")
+    # axe skips this button because its label is visually hidden, so compare its colors.
+    for name in PALETTES:
+        page.evaluate("name => { document.documentElement.dataset.palette = name; }", name)
+        colors = page.locator("#work-tools[open] > summary").evaluate(
+            "e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]"
+        )
+        text, fill = (
+            "#" + "".join(f"{int(part):02x}" for part in re.findall(r"\d+", color)[:3])
+            for color in colors
+        )
+        assert contrast(text, fill) >= 4.5, f"open filters, {name} {scheme}: {text} on {fill}"
 
 
 def test_unknown_stored_palette_falls_back_to_default(login_browser):

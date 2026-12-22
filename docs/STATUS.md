@@ -38,15 +38,17 @@ verification for each revision. Update this file when an item's state changes.
   FP-083. The #138 audit and CI found lost focus after a fast project error, unreadable
   text on open rows in three dark palettes, a toggle that looked off while hovered,
   invitations closing on refresh, and a permission test that no longer tested anything;
-  all are fixed with tests. The results below are from before that merge. The signed-in workspace shares a responsive rail,
-  quick search, compact rows, side inspector and Settings. No deployment.
+  all are fixed with tests. An independent audit signed off 07c4e80, where every CI job
+  passed (377 browser and 747 PostgreSQL tests). The signed-in workspace shares a
+  responsive rail, quick search, compact rows, side inspector and Settings.
+  Before that merge, on Codex's branch:
   Default pytest passed 1,146 with 1,089 skipped. The earlier PostgreSQL
   run passed 714 with two Help failures during edits. All five Help cases
   passed after the update. Chromium passed 341 of 371 on the first run.
   Of 30 retries, 27 passed. A sign-in timeout, a failed setup fetch and a
   task facts whitespace assertion passed on the next targeted run. These
-  are incremental results across edits. A clean full CI run on the final
-  revision, Docker and assistive technology review remain outstanding.
+  are incremental results across edits. An assistive technology review
+  remains outstanding.
   WebKit passed two smoke cases. Firefox crashed opening a blank page
   before navigation. Retry on a working Firefox host. Pyright, Node and
   the package build passed. All 24 packaged web assets matched the source.

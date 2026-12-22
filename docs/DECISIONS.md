@@ -218,6 +218,7 @@ tell a switched account from a renamed one.
 after seven days and people must reconnect. `gmail.readonly` exposes the whole
 mailbox to Google's grant even though FlowPilot only imports labelled email
 (0113), and a public launch would need Google's restricted-scope verification.
+
 ## 0052 - The workspace page uses a plain-CSS design system with custom properties
 
 FlowPilot's look comes from one stylesheet of `--fp-` color tokens (light and
