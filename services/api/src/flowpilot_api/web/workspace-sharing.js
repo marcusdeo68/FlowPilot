@@ -49,6 +49,7 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
       ["Description", data.description ?? "None"], ["Status", data.status],
     ];
     if (data.kind === "event") rows.push(
+      ["Your time", eventLine(data)],
       ["Start", data.starts_at], ["End", data.ends_at], ["Time zone", data.time_zone],
     );
     else rows.push(["Due date", data.due_date ?? "None"]);
@@ -60,7 +61,7 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
       const term = document.createElement("dt");
       const description = document.createElement("dd");
       term.textContent = label;
-      description.textContent = value;
+      description.append(value);
       fields.append(term, description);
     }
     for (const projection of projections) {

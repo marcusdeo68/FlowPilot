@@ -6,6 +6,12 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0138](implementation/0138-event-times.md) shows every event in the viewer's own time
+  (FP-091). Today and an event's details used the event's own zone, so an imported meeting
+  could read an hour off from the other views. The other zone's time now follows as a short
+  note, such as "10:00 AM in London". Nothing stored or sent changed. The event, Today,
+  Schedule, Week, Calendar and reminder browser tests pass locally; the PR's CI runs the
+  whole suite.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at
   the end of **Your data**, for the last 7, 30 or 90 days. Missing numbers read "Unknown" or
   "Not enough data", never zero. No API, migration or permission change. Built on 0125.
@@ -1348,6 +1354,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-091 | Fixed in [0138](implementation/0138-event-times.md). The same event showed different times in different places: Today and an event's details used the event's own time zone, while the Date column, Calendar, Week and reminders used the viewer's. An imported event read 10:00 AM GMT+1 on Today and 11:00 AM elsewhere, so someone could turn up an hour late. Every view now shows the viewer's time first. | `tests/test_event_times_browser.py` (8 cases) and the updated Today test in `tests/test_login_browser.py` fail before the change and pass after. One case follows a real event through Today, the Date column, its details, the sharing review, Calendar, Week and reminders. |
 | FP-086 | When another tab created the first workspace, refreshing left the creation form open with the automatic suggestion. The chooser now distinguishes the untouched suggestion from user input. | The independent audit reproduced this on first run. `tests/test_login_browser.py::test_single_workspace_is_selected_on_load` now checks the collapsed form and blank name after refresh. |
 | FP-085 | Closing a sharing review after collapsing More actions tried to focus the hidden Share button. [0110b](implementation/0110b-jade-workspace.md) returns focus to the visible summary in that case and retains the Retry path for uncertain writes. | The independent Chromium audit reproduced focus falling to the page body. `tests/test_recovery_focus_browser.py::test_close_sharing_returns_focus_to_collapsed_actions` and both uncertain-write cases passed with the fix. |
 | FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_beside_the_workspace` passed with static positioning during first run and sticky positioning after creation. |

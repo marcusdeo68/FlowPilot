@@ -2246,7 +2246,14 @@ def test_reminder_settings_ignore_superseded_results_and_auth_errors(
             reminder_filter.select_option(obsolete_value)
 
 
-def test_workspace_browser_today_events_render_retry_and_clear_on_workspace_change(login_browser):
+@pytest.mark.parametrize(
+    "login_browser_context",
+    [{"locale": "en-US", "timezone_id": "America/Los_Angeles"}],
+    ids=["en-US-Los_Angeles"],
+)
+def test_workspace_browser_today_events_render_retry_and_clear_on_workspace_change(
+    login_browser, login_browser_context
+):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
@@ -2301,13 +2308,15 @@ def test_workspace_browser_today_events_render_retry_and_clear_on_workspace_chan
     timestamps = rows.first.locator("time")
     assert datetime.fromisoformat(timestamps.nth(0).get_attribute("datetime")) == starts_at
     assert datetime.fromisoformat(timestamps.nth(1).get_attribute("datetime")) == ends_at
-    zone_label = page.evaluate(
-        """({ value, zone }) => new Intl.DateTimeFormat(undefined, {
-            hour: 'numeric', timeZone: zone, timeZoneName: 'short'
-        }).formatToParts(new Date(value)).find(part => part.type === 'timeZoneName').value""",
-        {"value": starts_at.isoformat(), "zone": zone},
-    )
-    expect(timestamps.first).to_contain_text(zone_label)
+
+    def clock(name):
+        moment = starts_at.astimezone(ZoneInfo(name))
+        return f"{moment.hour % 12 or 12}:{moment:%M}", "AM" if moment.hour < 12 else "PM"
+
+    # The viewer's own time comes first, then the time in the event's zone (0138).
+    own_time, _ = clock(login_browser_context["timezone_id"])
+    expect(timestamps.first).to_contain_text(", " + own_time)
+    expect(rows.first).to_contain_text(" ".join(clock(zone)) + " in New York")
 
     work.click()
     page.route(origin + path, lambda route: route.fulfill(status=403), times=1)
@@ -2317,23 +2326,22 @@ def test_workspace_browser_today_events_render_retry_and_clear_on_workspace_chan
     expect(page.get_by_text(pending_title, exact=True)).to_have_count(0)
     expect(rows).to_have_count(0)
 
-    utc_label = page.evaluate(
-        """({ value, zone }) => {
+    page.evaluate(
+        """zone => {
             const OriginalFormatter = Intl.DateTimeFormat;
             Intl.DateTimeFormat = function(locale, options) {
                 if (options?.timeZone === zone) throw new RangeError('Unsupported test time zone');
                 return new OriginalFormatter(locale, options);
             };
             window.restoreEventFormatter = () => { Intl.DateTimeFormat = OriginalFormatter; };
-            return new OriginalFormatter(undefined, {
-                hour: 'numeric', timeZone: 'UTC', timeZoneName: 'short'
-            }).formatToParts(new Date(value)).find(part => part.type === 'timeZoneName').value;
         }""",
-        {"value": starts_at.isoformat(), "zone": zone},
+        zone,
     )
     page.get_by_role("button", name="Refresh workspaces", exact=True).click()
     expect(rows.first.get_by_text(title, exact=True)).to_be_visible()
-    expect(timestamps.first).to_contain_text(utc_label)
+    expect(timestamps.first).to_contain_text(", " + own_time)
+    expect(rows.first).to_contain_text(" ".join(clock("UTC")) + " UTC")
+    expect(rows.first).not_to_contain_text("New York")
     page.evaluate("() => window.restoreEventFormatter()")
 
     work.click()
