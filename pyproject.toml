@@ -48,7 +48,7 @@ where = ["services/api/src"]
 "" = "services/api/src"
 
 [tool.setuptools.package-data]
-flowpilot_api = ["web/*.html", "web/*.css", "web/*.js", "web/inter-latin.woff2", "web/Inter-OFL.txt"]
+flowpilot_api = ["web/*.html", "web/*.css", "web/*.js", "web/archivo-latin.woff2", "web/Archivo-OFL.txt"]
 
 [tool.ruff]
 line-length = 100

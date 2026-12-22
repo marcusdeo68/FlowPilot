@@ -157,13 +157,13 @@ function createWorkspaceChecklist({
         const rename = document.createElement("button");
         rename.type = "button";
         rename.textContent = "Rename";
-        rename.className = "btn-secondary";
+        rename.className = "btn-quiet";
         rename.setAttribute("aria-label", "Rename step " + (index + 1));
         rename.dataset.rename = step.id;
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "Delete";
-        remove.className = "btn-danger";
+        remove.className = "btn-quiet btn-danger";
         remove.setAttribute("aria-label", "Delete step " + (index + 1));
         controls.append(rename, remove);
         entry.append(controls);
@@ -196,7 +196,7 @@ function createWorkspaceChecklist({
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.textContent = "Cancel";
-      cancel.className = "btn-secondary";
+      cancel.className = "btn-quiet";
       const controls = document.createElement("div");
       controls.className = "actions";
       controls.append(input, save, cancel);

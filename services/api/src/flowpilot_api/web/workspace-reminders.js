@@ -399,6 +399,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
           const button = document.createElement("button");
           button.type = "button";
           button.textContent = name;
+          button.className = "btn-quiet";
           button.setAttribute("aria-label", name + " " + item.title);
           button.dataset.reminderAction = name;
           button.addEventListener("click", () => {
@@ -406,7 +407,8 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
           });
           actions.append(button);
         }
-        row.append(title, label, actions);
+        const event = item.key.startsWith("event:");
+        row.append(stripHolder(event ? "calendar" : "work", event ? "event" : "due"), title, label, actions);
         return row;
       }));
       if (oldIndex >= 0 && action && next.length) {

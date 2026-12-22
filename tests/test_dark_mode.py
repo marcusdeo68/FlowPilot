@@ -20,56 +20,34 @@ COLOR_LITERAL = re.compile(
     re.IGNORECASE,
 )
 
+GROUNDS = ("bg", "surface", "surface-alt")
+HOLDERS = ("late", "event", "ask", "done", "plain")
+TONES = ("info", "active", "warn", "alert", "done")
 TEXT_PAIRS = [
-    ("berry", "blush"),
-    ("text", "blush"),
-    ("accent", "blush"),
-    ("text", "bg"),
-    ("text", "surface"),
-    ("muted", "surface"),
-    ("muted", "bg"),
-    ("muted", "note-bg"),
-    ("muted", "popup-bg"),
-    ("link", "surface"),
-    ("link", "bg"),
-    ("accent", "surface"),
-    ("bg", "accent"),
-    ("muted", "header-bg"),
-    ("button-text", "button-bg"),
-    ("text", "note-bg"),
-    ("text", "popup-bg"),
+    # The board, the strips and sheets on it, and what a sheet quotes.
+    *((ink, ground) for ink in ("text", "muted", "link", "accent") for ground in GROUNDS),
+    *((f"tone-{tone}-text", ground) for tone in TONES for ground in GROUNDS),
+    *((f"tone-{tone}-text", f"tone-{tone}-bg") for tone in TONES),
+    # Group labels and empty lists sit straight on the bay, in ink.
+    ("text", "bay"),
     ("header-text", "header-bg"),
-    ("text", "surface-alt"),
-    ("muted", "surface-alt"),
-    ("accent", "surface-alt"),
-    ("accent", "popup-bg"),
-    ("danger-text", "danger"),
-    ("tone-info-text", "tone-info-bg"),
-    ("tone-active-text", "tone-active-bg"),
-    ("tone-warn-text", "tone-warn-bg"),
-    ("tone-alert-text", "tone-alert-bg"),
-    ("tone-done-text", "tone-done-bg"),
-    ("tone-alert-text", "surface"),
-    ("tone-alert-text", "surface-alt"),
-    ("tone-warn-text", "surface"),
-    ("tone-warn-text", "surface-alt"),
-    ("link", "surface-alt"),
+    ("header-text", "header-raised"),
+    ("header-muted", "header-bg"),
+    ("header-muted", "header-raised"),
+    ("key-text", "accent"),
+    ("key-text", "key-edge"),
+    ("button-text", "button-bg"),
+    # The holders carry icons and one red button's label, so they meet the text minimum.
+    *(("on-holder", holder) for holder in HOLDERS),
+    ("on-due", "due"),
 ]
 NON_TEXT_PAIRS = [
-    ("focus", "bg"),
-    ("focus", "surface"),
-    ("focus", "note-bg"),
-    ("focus", "popup-bg"),
-    ("control-border", "surface"),
-    ("control-border", "bg"),
-    ("control-border", "popup-bg"),
+    *((mark, ground) for mark in ("focus", "control-border") for ground in (*GROUNDS, "bay")),
     ("header-focus", "header-bg"),
-    ("header-border", "header-bg"),
-    ("focus", "surface-alt"),
-    ("control-border", "surface-alt"),
-    ("tone-alert-text", "surface"),
-    ("tone-info-text", "surface"),
-    ("view-data", "surface"),
+    ("header-focus", "header-raised"),
+    ("mark", "header-bg"),
+    # Yellow is left out: its icon, "Today" in words and the holder's shape carry it.
+    *((holder, "surface") for holder in HOLDERS),
 ]
 
 
@@ -164,50 +142,51 @@ def test_contrast_helper_rejects_a_known_low_contrast_pair():
 
 
 def test_light_tokens_keep_the_design_palette():
-    """The workspace uses neutral surfaces and mint selection states."""
+    """The strip board: a mint board, white strips and a dark rail."""
     light, _, _ = token_blocks()
     assert tokens(light["rose-mint"]) == {
-        "text": "#202824",
-        "bg": "#ffffff",
-        "blush": "#f1f4f2",
-        "berry": "#3a5548",
-        "header-bg": "#f7f8f7",
-        "header-text": "#202824",
-        "header-border": "#627369",
-        "header-focus": "#225746",
+        "text": "#0f2620",
+        "muted": "#40574e",
+        "bg": "#b8d5c8",
+        "bay": "#93b8a9",
+        "bay-edge": "#789f90",
         "surface": "#ffffff",
-        "surface-alt": "#f4f6f5",
-        "section-border": "#e4e8e5",
-        "divider": "#e4e8e5",
-        "muted": "#626d66",
-        "control-border": "#77837c",
-        "button-bg": "#e5f2ea",
-        "button-text": "#1e5742",
-        "accent": "#287a5b",
-        "link": "#226c50",
-        "focus": "#206b50",
-        "danger-text": "#fff",
-        "danger": "#c0263a",
-        "shadow": "#abb6af",
-        "note-bg": "#f7f8f7",
-        "note-border": "#e4e8e5",
-        "popup-bg": "#f4f6f5",
-        "view-today": "#196754",
-        "view-work": "#287a5b",
-        "view-inbox": "#49756b",
-        "view-notes": "#756647",
-        "view-access": "#49756b",
-        "view-data": "#5f6b7d",
-        "tone-info-text": "#235e56",
-        "tone-info-bg": "#e1f1ec",
-        "tone-active-text": "#175e4a",
-        "tone-active-bg": "#d8f3e6",
-        "tone-warn-text": "#8a4600",
-        "tone-warn-bg": "#fff0d6",
-        "tone-alert-text": "#a3182c",
-        "tone-alert-bg": "#ffe3e6",
-        "tone-done-text": "#166437",
-        "tone-done-bg": "#dcf5e6",
+        "surface-alt": "#edf4f0",
+        "divider": "#c5d6ce",
+        "edge": "#5d7f71",
+        "control-border": "#40574e",
+        "header-bg": "#12382e",
+        "header-raised": "#1d4a3e",
+        "header-text": "#e4f1eb",
+        "header-muted": "#a9c8bb",
+        "header-focus": "#fff",
+        "mark": "#f58a45",
+        "accent": "#12382e",
+        "key-text": "#ffffff",
+        "key-edge": "#04130e",
+        "button-bg": "#0f2620",
+        "button-text": "#ffffff",
+        "link": "#12382e",
+        "focus": "#0b3fa8",
+        "shadow": "#04130e",
+        "late": "#bf2a2e",
+        "due": "#f2b81f",
+        "event": "#1d5e9e",
+        "ask": "#c84a08",
+        "done": "#1f7748",
+        "plain": "#5b7a6d",
+        "on-holder": "#ffffff",
+        "on-due": "#2b2000",
+        "tone-info-text": "#174c82",
+        "tone-info-bg": "#dbe9f7",
+        "tone-active-text": "#14553a",
+        "tone-active-bg": "#d5ebdf",
+        "tone-warn-text": "#6b4a00",
+        "tone-warn-bg": "#fbe8b2",
+        "tone-alert-text": "#a81f24",
+        "tone-alert-bg": "#fbdedd",
+        "tone-done-text": "#17603a",
+        "tone-done-bg": "#d3ecdc",
     }
 
 
@@ -215,8 +194,9 @@ def test_dark_block_overrides_every_light_token():
     light, dark, _ = token_blocks()
     for palette in PALETTES:
         assert set(tokens(dark[palette])) == set(tokens(light[palette]))
-    # The header focus ring stays white in both schemes.
-    assert tokens(dark["rose-mint"])["header-focus"] == "#fff"
+    # The rail is dark in both schemes, so its focus ring stays white in both.
+    for scheme in (light, dark):
+        assert tokens(scheme["rose-mint"])["header-focus"] == "#fff"
 
 
 COLOR_PROPERTY = re.compile(
@@ -245,11 +225,10 @@ def color_literals(css: str) -> list[str]:
     properties: any identifier left after removing var(), lengths, and
     style keywords, so named colors such as rebeccapurple are caught too.
     """
-    # Resolve each semantic alias to its actual value before checking for literals.
-    for alias in ("line", "elevation", "selected", "hover", "primary-ink"):
-        declaration = re.search(rf"--{alias}:\s*([^;]+);", css)
-        if declaration:
-            css = css.replace(f"var(--{alias})", declaration[1])
+    # Resolve the one semantic alias to its actual value before checking for literals.
+    declaration = re.search(r"--line:\s*([^;]+);", css)
+    if declaration:
+        css = css.replace("var(--line)", declaration[1])
     found = []
     stripped = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     for body in re.findall(r"\{([^{}]*)\}", stripped):
@@ -307,7 +286,7 @@ def test_motion_policy_and_no_external_assets():
         assert properties <= {"box-shadow", "opacity", "background-color", "border-color"}, value
         assert all("var(--ds-ease)" in part for part in value.split(","))
     assert "--ds-ease: 150ms ease-out;" in stripped
-    assert re.findall(r"url\((.*?)\)", stripped) == ['"/api/v2/inter-latin.woff2"']
+    assert re.findall(r"url\((.*?)\)", stripped) == ['"/api/v2/archivo-latin.woff2"']
     assert "@import" not in stripped
     # Non-color design tokens use --ds-, so --fp- stays the color namespace.
     values = re.findall(r"--fp-[a-z-]+\s*:\s*([^;]+);", stripped)
