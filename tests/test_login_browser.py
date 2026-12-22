@@ -983,7 +983,7 @@ def test_workspace_browser_ignores_late_inbox_details_after_switch(
         held[0].fulfill(response=response)
     else:
         held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.sourceHandled === true")
+    page.wait_for_function("() => window.sourceHandled === true")
     expect(page.get_by_text(secret, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name=name, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
@@ -3503,7 +3503,7 @@ def test_workspace_browser_ignores_late_transition_after_workspace_switch(login_
     expect(empty).to_be_visible()
     assert len(held) == 1
     held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.transitionHandled === true")
+    page.wait_for_function("() => window.transitionHandled === true")
     expect(selector).to_have_value(second)
     expect(empty).to_be_visible()
     expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
@@ -4079,7 +4079,7 @@ def test_workspace_browser_ignores_late_work_from_previous_selection(login_brows
         held[0].fulfill(response=stale)
     else:
         held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.delayedWorkHandled === true")
+    page.wait_for_function("() => window.delayedWorkHandled === true")
     expect(selector).to_have_value(second)
     expect(current_item).to_be_visible()
     expect(page.get_by_text(first_title, exact=True)).to_have_count(0)

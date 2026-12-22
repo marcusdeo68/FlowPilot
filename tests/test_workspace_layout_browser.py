@@ -170,7 +170,7 @@ def test_reminder_toggle_shows_its_state(login_browser, scheme):
     assert off["toggle"] == off["surface"] != off["pressed"]
     toggle.click()
     page.wait_for_function(
-        "document.querySelector('#toggle-reminders').getAttribute('aria-pressed') === 'true'"
+        "() => document.querySelector('#toggle-reminders').getAttribute('aria-pressed') === 'true'"
     )
     on = colors()
     assert on["toggle"] == on["pressed"] != on["surface"]
