@@ -419,7 +419,7 @@ end the access.
    | Command | Also deletes | Keeps |
    | --- | --- | --- |
    | `delete_gmail_draft_data` | All their reply drafts in FlowPilot, with the approvals and history | Drafts already in Gmail |
-   | `delete_gmail_data` | The record of imported emails, so replies to those emails can't be opened any more | The imported emails |
+   | `delete_gmail_data` | The record of imported emails, so replies to those emails can't be opened any more | The imported emails. They are no longer removed after 90 days (FP-089): delete them, or the workspace, yourself |
    | `delete_calendar_data` | The record of imported events, so a later import adds the same events **again**, beside the old ones | The imported events |
    | `delete_slack_data` | All their imported messages. One that a task uses reads "(removed)" | Tasks made from them |
 
@@ -483,7 +483,8 @@ the Slack app and `FLOWPILOT_TOKEN_KEYS` if you will test again.
    replace the affected secret at the provider or, for `FLOWPILOT_TOKEN_KEYS`, with
    [the guide](PILOT_GUIDE.md#replace-the-token-encryption-key).
 7. **Something reached Gmail that nobody approved, or was sent:**
-   1. At once, remove FlowPilot's access in the affected Google Account. This works whatever
+   1. At once, remove every FlowPilot entry in the affected Google Account's third-party
+      connections. Reading, drafts and Calendar are separate entries. This works whatever
       state the deployment is in.
    2. Set `FLOWPILOT_AI_REPLIES=0` and `FLOWPILOT_GMAIL_DRAFTS=0` in **one** deployment, and
       `FLOWPILOT_GMAIL=0` too if needed. Setting only `FLOWPILOT_GMAIL_DRAFTS=0` while AI
