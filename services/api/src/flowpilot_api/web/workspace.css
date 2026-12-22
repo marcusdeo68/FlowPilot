@@ -331,7 +331,7 @@ button, #sign-in {
   border-color: var(--fp-late); box-shadow: 0 3px 0 var(--fp-key-edge);
 }
 .btn-quiet {
-  padding-inline: 10px; font-weight: 560; border: 0; background: none; box-shadow: none;
+  padding-inline: 0; font-weight: 560; border: 0; background: none; box-shadow: none;
   text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 5px;
 }
 /* On and off, for filters, layouts and reminders: on is ink. */
@@ -361,6 +361,7 @@ button:enabled:active, #sign-in:active { box-shadow: none; }
 button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .actions > :not(button) { min-width: 0; }
+.actions > :is(:not([hidden]) + .btn-quiet, .btn-quiet:not([hidden]) + button) { margin-inline-start: 10px; }
 .actions > input { flex: 1 1 12rem; }
 form .actions { margin-top: var(--ds-space-3); }
 .icon { width: 20px; height: 20px; flex: none; }
@@ -688,7 +689,8 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .entry-details > span:has(time) { border-top: var(--line); font-stretch: 90%; }
 .entry-details .chips { display: grid; }
 .entry-details .chip { border-top: var(--line); border-radius: 0; }
-.entry-details .chip:not([class*="chip-"]) { color: var(--fp-text); background: none; }
+.entry-details .chip { background: none; }
+.entry-details .chip:not([class*="chip-"]) { color: var(--fp-text); }
 .entry-details .chip[data-label]::before { content: attr(data-label); display: inline-block; width: 6rem; font-weight: 450; }
 .entry-details .chips .visually-hidden { position: absolute; }
 .entry-inspector > .task-actions:not(.delete-confirm) { margin-top: 0; }
@@ -764,7 +766,8 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   color: var(--fp-text); background: var(--fp-surface); border: 1px solid var(--fp-text); border-radius: var(--ds-radius-md); }
 #work-tools > summary::-webkit-details-marker { display: none; }
 #work-tools[open] > summary { color: var(--fp-button-text); background: var(--fp-button-bg); }
-.work-controls-end:has(#work-tools[open]), #work-tools[open], #work-tools::details-content { display: contents; }
+.work-controls-end:has(#work-tools[open]), #work-tools[open] { display: contents; }
+#work-tools::details-content { display: contents; } /* On its own: a browser without it drops the whole rule. */
 .work-controls-end:has(#work-tools[open]) #work-view { margin-inline-start: auto; }
 .filter-popover { width: 100%; order: 1; }
 .filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 12px; align-items: end; }
@@ -856,7 +859,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 #notes-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 20px; align-items: start; margin-top: 16px; }
 #notes-items li { padding: 18px 22px 6px; }
 #notes-items p { max-width: 76ch; margin: 0; font-size: 1.0313rem; line-height: 1.55; }
-#notes-items .actions { gap: 0 4px; margin: 14px -22px 0; padding: 4px 12px 0; border-top: var(--line); }
+#notes-items .actions { gap: 0 10px; margin: 14px -22px 0; padding: 4px 22px 0; border-top: var(--line); }
 #notes-items .actions + .actions, #notes-items .actions:has(> p) { padding: 10px 22px 10px; gap: 10px; }
 
 #inbox-panel > .work-toolbar, #notes-panel > .work-toolbar { margin-bottom: 14px; }
@@ -988,9 +991,10 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   .app-content > section { padding-block: 18px 32px; }
   .btn-toggle { padding-inline: 11px; }
   .work-toolbar .actions, .work-controls, .work-controls-end, #work-quick { gap: 8px; }
-  .work-toolbar button { padding-inline: 14px; }
+  .work-toolbar button:not(.btn-quiet) { padding-inline: 14px; }
   .work-toolbar button .icon { display: none; }
-  .work-controls-end { margin-inline-start: 0; }
+  #work-quick { flex-basis: 100%; }
+  .work-controls-end, .work-controls-end:has(#work-tools[open]) #work-view { margin-inline-start: 0; }
   #work-view { max-width: 8.5rem; }
   :is(input, select, textarea) { font-size: 1rem; }
   #quick-query { flex-basis: 100%; }
