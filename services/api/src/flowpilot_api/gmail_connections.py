@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from flowpilot_api.google_client import (
     AUTHORIZE_URL,
@@ -93,6 +94,9 @@ class DeletedGmailData:
     events: int
     imported: int
     revoked: bool
+    sources: int = 0
+    kept: int = 0
+    complete: bool = True
 
 
 def delete_for_subject(
@@ -103,23 +107,50 @@ def delete_for_subject(
     keys: TokenKeys | None = None,
     client: GoogleClient | None = None,
 ) -> DeletedGmailData:
-    """Operator deletion of one identity's connection, pending starts, events and
-    imported-email records. Imported sources go with their workspaces, not here.
+    """Operator deletion of one identity's connection, pending starts, events, imported
+    emails that no task uses, and import records.
 
-    Rows are deleted in one transaction first; revoking at Google afterwards is best
-    effort and needs the token keys and a Google client.
+    An email that has to stay (a task uses it, its reply may be in Gmail, or the person
+    may not delete it now) keeps its record, which the 90-day cleanup needs (FP-089).
+    The connection goes first, so no import can add more. Revoking at Google follows at
+    once, because the grant's only copy is then in memory; it is best effort and needs the
+    token keys and a client. If the database fails during the emails, ``complete`` is
+    False, and running this again finishes the work.
     """
+    from flowpilot_api.gmail_import import purge_imported_sources  # It imports this module.
+
     with engine.begin() as c:
         deleted = delete_connections(c, issuer, subject, GMAIL.name)
-        imported = c.execute(
-            text("""DELETE FROM gmail_imported_messages g USING users u
-            WHERE g.user_id=u.id AND u.issuer=:issuer AND u.subject=:subject"""),
+        user_id = c.execute(
+            text("SELECT id FROM users WHERE issuer=:issuer AND subject=:subject"),
             {"issuer": issuer, "subject": subject},
-        ).rowcount
+        ).scalar_one_or_none()
+    revoked = revoke_deleted(deleted, GMAIL.name, keys, client)
+    sources = imported = kept = 0
+    complete = True
+    if user_id is not None:
+        try:
+            sources = purge_imported_sources(engine, user_id=user_id, days=0)
+            with engine.begin() as c:
+                imported = c.execute(
+                    text("""DELETE FROM gmail_imported_messages
+                    WHERE user_id=:user AND source_id IS NULL"""),
+                    {"user": user_id},
+                ).rowcount
+                kept = c.execute(
+                    text("SELECT count(*) FROM gmail_imported_messages WHERE user_id=:user"),
+                    {"user": user_id},
+                ).scalar_one()
+        except SQLAlchemyError:
+            complete = False
+            imported = 0  # A failure rolls back the deletion of the records.
     return DeletedGmailData(
         len(deleted.rows),
         deleted.pending,
         deleted.events,
         imported,
-        revoke_deleted(deleted, GMAIL.name, keys, client),
+        revoked,
+        sources,
+        kept,
+        complete,
     )

@@ -75,7 +75,8 @@ access.**
    object with the connection metadata and recent events, never a token or key
    ID. `python -m flowpilot_api.delete_gmail_data --subject <id>` deletes the
    account's connection, pending starts and events, then revokes the token when
-   Gmail is configured ([PILOT_GUIDE](../PILOT_GUIDE.md)). `purge_expired` drops
+   Gmail is configured ([PILOT_GUIDE](../PILOT_GUIDE.md)). Since
+   [0130](0130-gmail-deletion.md) it also deletes imported emails that no task uses. `purge_expired` drops
    pending starts older than a day and events older than 365 days.
 
 ## Why it is structured this way
