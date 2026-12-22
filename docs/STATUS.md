@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0140](implementation/0140-names.md) lets a person choose a name that active members of
+  their shared workspaces can read (decision 0068, migration 0037). Server only: the page
+  comes next, and the owner has not approved the privacy notice text yet. The unmerged
+  `0036b-title-search` has a migration on the same parent; whichever merges second must be
+  re-pointed, never placed underneath a deployed one.
 - [0131](implementation/0131-split-browser-ci.md) runs the browser suite in three CI jobs at
   once, because #143's 476 tests no longer fit in one 20-minute job. No test changed.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at

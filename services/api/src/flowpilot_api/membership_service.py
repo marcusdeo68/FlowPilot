@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Connection, Engine, text
 
 from flowpilot_api.access import AccessDenied, Membership, Role
+from flowpilot_api.display_names import NameChange
 from flowpilot_api.erasure import purge_member, purge_workspace
 from flowpilot_api.member_context import resolve_member
 from flowpilot_api.work_service import Principal
@@ -65,6 +66,13 @@ class WorkspaceCreate(BaseModel):
 @dataclass(frozen=True)
 class OwnProfile:
     id: UUID
+    display_name: str | None
+
+
+@dataclass(frozen=True)
+class Person:
+    user_id: UUID
+    display_name: str | None
 
 
 @dataclass(frozen=True)
@@ -180,6 +188,15 @@ class MembershipService:
             raise ProfileNotFound
         return user_id
 
+    def _own_profile(self, connection: Connection, principal: Principal) -> OwnProfile:
+        row = connection.execute(
+            text("SELECT id, display_name FROM users WHERE issuer=:issuer AND subject=:subject"),
+            {"issuer": principal.issuer, "subject": principal.subject},
+        ).first()
+        if row is None:
+            raise ProfileNotFound
+        return OwnProfile(row.id, row.display_name)
+
     def _ensure_profile(self, connection: Connection, principal: Principal) -> UUID:
         connection.execute(
             text("""INSERT INTO users (id, issuer, subject)
@@ -190,11 +207,48 @@ class MembershipService:
 
     def profile(self, principal: Principal) -> OwnProfile:
         with self.engine.begin() as connection:
-            return OwnProfile(self._profile_id(connection, principal))
+            return self._own_profile(connection, principal)
 
     def register_profile(self, principal: Principal) -> OwnProfile:
         with self.engine.begin() as connection:
-            return OwnProfile(self._ensure_profile(connection, principal))
+            self._ensure_profile(connection, principal)
+            return self._own_profile(connection, principal)
+
+    def set_name(self, principal: Principal, payload: NameChange) -> OwnProfile:
+        """Set or clear the caller's own name. Earlier names are not kept (decision 0068)."""
+        with self.engine.begin() as connection:
+            connection.execute(
+                text("""UPDATE users SET display_name=:name
+                WHERE issuer=:issuer AND subject=:subject"""),
+                {
+                    "name": payload.name,
+                    "issuer": principal.issuer,
+                    "subject": principal.subject,
+                },
+            )
+            return self._own_profile(connection, principal)
+
+    def list_people(
+        self, principal: Principal, workspace_id: UUID, *, limit: int = 100
+    ) -> list[Person]:
+        """Active members only, for any active member. The only read of other people's names."""
+        if not 1 <= limit <= 100:
+            raise ValueError("Limit must be between 1 and 100")
+        with self.engine.begin() as connection:
+            resolve_member(
+                connection,
+                issuer=principal.issuer,
+                subject=principal.subject,
+                workspace_id=workspace_id,
+            )
+            rows = connection.execute(
+                text("""SELECT u.id, u.display_name FROM memberships m
+                JOIN users u ON u.id = m.user_id
+                WHERE m.workspace_id=:workspace AND m.active
+                ORDER BY u.id LIMIT :limit"""),
+                {"workspace": workspace_id, "limit": limit},
+            )
+            return [Person(row.id, row.display_name) for row in rows]
 
     def create_workspace(self, principal: Principal, payload: WorkspaceCreate) -> WorkspaceInfo:
         with self.engine.begin() as connection:

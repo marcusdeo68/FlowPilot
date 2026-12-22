@@ -1,5 +1,19 @@
 # Architecture decisions
 
+## 0068 - People choose the name others see, and FlowPilot keeps no name history
+
+**Decision:** A person may type one optional name for their account. Only people who are
+active members of the same workspace right now can read it, through one endpoint. It is never
+taken from Auth0 or an email address, is not checked or unique, and always goes with an ID
+code. This narrows 0021, which said FlowPilot stores no profile data.
+
+**Why:** Shared workspaces showed people as ID codes. A typed name stores only what the person
+chose, and one endpoint leaves one rule to check.
+
+**No audit event:** Changing or clearing a name is not recorded, an exception to append-only
+audit events. A record of old names would outlive the person's choice to remove them, and
+history already records who did what by user ID.
+
 ## 0067 - Store how many AI candidates were skipped, as counts on the usage row
 
 **Decision:** A settled note or email AI request records four counts on its `ai_usage`

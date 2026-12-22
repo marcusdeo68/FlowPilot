@@ -938,3 +938,10 @@ Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` w
 `--samples 4` twice, a minute apart, and compare the first sample of each run. Explain
 why the 0080 stopwatch reported 2.4 and 2.9 s for a "warm" check whose requests take 0.2 s, and why the
 median, not the mean, is used for the later samples.
+
+## One query decides who sees a name
+
+Read [0140](implementation/0140-names.md). In `list_people` in `membership_service.py`, remove
+`AND m.active` and predict which tests in `tests/test_display_names.py` fail. Put it back, then
+remove the `resolve_member` call instead and compare. Finally, run `unicodedata.normalize` on
+`"น้ำ"` with NFC and NFKC, and explain why a name is stored in one form but searched in the other.
