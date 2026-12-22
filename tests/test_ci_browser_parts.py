@@ -18,5 +18,8 @@ def test_every_test_file_belongs_to_exactly_one_browser_part():
     assert files
     for path in files:
         name = path.relative_to(ROOT / "tests").as_posix()
-        owners = [part for part in parts if fnmatchcase(name, f"test_[{part}]*.py")]
+        # The shell's * stops at a folder, unlike fnmatch's.
+        owners = [
+            part for part in parts if "/" not in name and fnmatchcase(name, f"test_[{part}]*.py")
+        ]
         assert len(owners) == 1, f"{name} runs in browser parts {owners}"

@@ -23,16 +23,19 @@ results from the others.
 
 ## Example
 
-`tests/test_reply_browser.py` has 80 tests. It runs in **m-r**, which has 142 in total with
-that file; **a-l** has 183 and **s-z** 151.
+On main the parts have 183, 62 and 151 tests, 396 in total. #143 adds
+`tests/test_reply_browser.py` with 80 tests, which brings **m-r** to 142 and the total to 476.
 
 ## Validation
 
 The parts together collect the same browser tests as the whole suite. The guard fails when a
-part is removed, when two parts overlap, and when a test file is named outside a to z.
+part is removed, when two parts overlap, and when a test file is named outside a to z or
+sits in a subfolder.
 
 ## Limitations
 
+- The guard reads the workflow as text. It does not notice a step that was commented out or
+  given a condition, so review changes to that job.
 - Three jobs each install Chromium, so a run uses more runner minutes in total.
 - The parts are balanced by hand. If one nears the limit, change the letters in `ci.yml`.
 
