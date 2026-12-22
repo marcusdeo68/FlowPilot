@@ -329,11 +329,12 @@ def create_workspace_app(
             )
         )
     )(engine)
+    # Off by default; on without its own project or (hosted) an approved notice fails here.
     drafts_service = (
         gmail_drafts
         or (
             lambda e: GmailDraftConnectionService.from_environment(
-                e, None if browser_config is None else browser_config.origin
+                e, None if browser_config is None else browser_config.origin, hosted=hosted
             )
         )
     )(engine)
