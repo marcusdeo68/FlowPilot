@@ -1,4 +1,4 @@
-"""Workspace page layout: setup-only first run, work before invitations, compact filters (0079)."""
+"""Workspace layout, disclosure controls, and refresh recovery."""
 
 import json
 
@@ -29,7 +29,11 @@ def test_first_run_shows_only_setup_until_a_workspace_exists(login_browser):
     expect(views(page)).to_be_hidden()
     for panel in ("#work-panel", "#inbox-panel", "#notes-panel", "#access-panel", "#data-panel"):
         expect(page.locator(panel)).to_be_hidden()
+    expect(page.locator("#invitation-tools > summary")).to_be_visible()
+    expect(page.get_by_role("heading", name="Invitations", exact=True)).to_be_hidden()
+    lb.open_invitations(page)
     expect(page.get_by_role("heading", name="Invitations", exact=True)).to_be_visible()
+    page.locator("#invitation-tools > summary").click()
     expect(page.get_by_role("button", name="Create workspace", exact=True)).to_be_visible()
 
     workspace = lb.create_workspace_in_browser(page, origin, "Disposable workspace")
@@ -55,6 +59,7 @@ def test_first_run_shows_only_setup_until_a_workspace_exists(login_browser):
     expect(views(page)).to_be_visible()
 
     # Deleting the last workspace returns to the setup-only view.
+    lb.open_settings(page)
     page.get_by_role("button", name="Your data", exact=True).click()
     page.get_by_label("Type Disposable workspace to confirm").fill("Disposable workspace")
     with page.expect_response(lambda r: r.url.endswith("/delete")) as deleted:
@@ -93,7 +98,7 @@ def boxes(page):
     [{"viewport": {"width": 1280, "height": 900}}, mobile.MOBILE["360"], mobile.MOBILE_DARK],
     ids=["1280", "360", "360-dark"],
 )
-def test_work_comes_before_invitations_and_filters_share_rows(login_browser, login_browser_context):
+def test_work_keeps_a_compact_filter_trigger(login_browser, login_browser_context):
     from playwright.sync_api import expect
 
     page, context, origin, provider, _, _ = login_browser
@@ -110,14 +115,18 @@ def test_work_comes_before_invitations_and_filters_share_rows(login_browser, log
         body=json.dumps({"name": "x" * 100}),
     )
     assert created["status"] == 201
-    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
+    page.reload()
     row = page.locator("#work-items > li").filter(has_text="Water the plants")
     expect(row).to_be_visible()
 
-    task = row.bounding_box()
-    invitations = page.get_by_role("heading", name="Invitations", exact=True).bounding_box()
-    assert task and invitations and task["y"] < invitations["y"]
+    expect(page.get_by_role("heading", name="Invitations", exact=True)).to_be_hidden()
+    trigger = page.locator("#work-tools > summary")
+    expect(trigger).to_have_accessible_name("Filters & search")
+    bounds = trigger.bounding_box()
+    assert bounds and 44 <= bounds["width"] <= 56 and 44 <= bounds["height"] <= 56
+    expect(page.get_by_label("Priority filter", exact=True)).to_be_hidden()
 
+    lb.open_work_tools(page)
     filters = boxes(page)
     assert all(filters)
     tops = [round(box["y"]) for box in filters if box]
@@ -126,11 +135,15 @@ def test_work_comes_before_invitations_and_filters_share_rows(login_browser, log
     else:
         assert tops[0] == tops[1] and tops[2] == tops[3] and tops[0] < tops[2], tops
 
+    page.get_by_label("Project filter", exact=True).select_option(label="x" * 100)
+    mobile.check(page, f"filters {width}", width)
+    trigger.click()
+    expect(page.locator("#create-project input")).to_be_hidden()
+    page.locator("#project-tools summary").click()
     project = page.get_by_role("button", name="Create project", exact=True).bounding_box()
     items = page.locator("#work-items").bounding_box()
     assert project and items and project["y"] > items["y"]
 
-    page.get_by_label("Project filter", exact=True).select_option(label="x" * 100)
     mobile.check(page, f"layout {width}", width)
 
 
@@ -140,13 +153,14 @@ def test_reminder_toggle_shows_its_state(login_browser, scheme):
     page.emulate_media(color_scheme=scheme)
     lb.open_workspace(page, origin, provider)
     lb.create_workspace_in_browser(page, origin, "Reminder workspace")
+    lb.open_settings(page)
     toggle = page.get_by_role("button", name="In-app reminders", exact=True)
 
     def colors():
         return page.evaluate(
             """() => ({
                 toggle: getComputedStyle(document.querySelector("#toggle-reminders")).backgroundColor,
-                surface: getComputedStyle(document.querySelector("#show-today")).backgroundColor,
+                surface: getComputedStyle(document.querySelector("#task-editor")).backgroundColor,
                 pressed: getComputedStyle(document.querySelector("#show-work")).backgroundColor,
             })"""
         )
@@ -156,7 +170,7 @@ def test_reminder_toggle_shows_its_state(login_browser, scheme):
     assert off["toggle"] == off["surface"] != off["pressed"]
     toggle.click()
     page.wait_for_function(
-        "document.querySelector('#toggle-reminders').getAttribute('aria-pressed') === 'true'"
+        "() => document.querySelector('#toggle-reminders').getAttribute('aria-pressed') === 'true'"
     )
     on = colors()
     assert on["toggle"] == on["pressed"] != on["surface"]
@@ -199,6 +213,7 @@ def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser,
 
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
+    lb.open_invitations(page)
     register = page.get_by_role("button", name="Register profile", exact=True)
     copy = page.get_by_role("button", name="Copy user ID", exact=True)
     if registered:
@@ -235,6 +250,7 @@ def test_a_failed_refresh_keeps_the_setup_and_invitation_controls(login_browser,
     # Creating a workspace registers the profile, so Copy user ID is the control now.
     lb.create_workspace_in_browser(page, origin, "Refresh workspace")
     expect(views(page)).to_be_visible()
+    lb.open_invitations(page)
     refresh_and_fail(copy, register, "#copy-user-id", welcome=False)
 
 
@@ -244,6 +260,7 @@ def test_deleting_the_last_workspace_reports_a_failed_reload(login_browser):
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
     lb.create_workspace_in_browser(page, origin, "Last workspace")
+    lb.open_settings(page)
     page.get_by_role("button", name="Your data", exact=True).click()
     page.get_by_label("Type Last workspace to confirm").fill("Last workspace")
     held = hold_next_list(page, origin)
@@ -317,6 +334,7 @@ def test_a_decided_invitation_does_not_return_when_the_reload_fails(login_browse
         )
         assert issued["status"] == 201
         recipient.goto(origin + "/api/v2/workspace")
+        lb.open_invitations(recipient)
         recipient.get_by_role("button", name="Register profile", exact=True).click()
         expect(recipient.get_by_text("Profile registered.", exact=True)).to_be_visible()
         teammate_id = recipient.locator("#invitation-user-id").inner_text()

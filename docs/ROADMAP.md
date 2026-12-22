@@ -119,6 +119,20 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
   [0053](implementation/0053-task-source-evidence.md),
   [0055](implementation/0055-review-private-note-as-task.md)).
 
+- [x] Design tokens in light and dark, a sidebar for the workspace switcher
+  and views, and button roles
+  ([0109a](implementation/0109a-design-foundation.md)).
+- [x] Work cards, status and priority chips, and button roles
+  ([0109b](implementation/0109b-work-cards.md)).
+- [x] Mint and lavender visual pass with compact workspace controls and a
+  responsive Today layout ([0110](implementation/0110-workspace-visual-pass.md)).
+- Jade workspace and on-demand filters, creation forms and secondary actions
+  ([0110b](implementation/0110b-jade-workspace.md)).
+- Planned redesign: Today dashboard summaries and empty states, then
+  additional polish and screenshots.
+
+- [x] Compact work list, phone menu, and quick filters ([0110f](implementation/0110f-mint-workspace.md)).
+
 ## Stage 3 — AI proposal pipeline and evaluation
 
 - Structured proposals for commitments, tasks, dates, owners, events, and changed/canceled work.

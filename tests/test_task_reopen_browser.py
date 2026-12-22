@@ -30,6 +30,7 @@ def seeded(page, origin, provider, name, *tasks, any_status=False):
 
 def show_any_status(page):
     lb.wait_for_workspace_list(page)
+    lb.open_work_tools(page)
     with page.expect_response(lambda response: "/work-page" in response.url):
         page.get_by_label("Task status", exact=True).select_option("")
 
@@ -46,6 +47,7 @@ def row(page, text):
 
 
 def click_status(page, item, label):
+    lb.open_more_actions(item)
     with page.expect_response(lambda r: r.url.endswith("/transitions")) as moved:
         item.get_by_role("button", name=label, exact=True).click()
     assert moved.value.status == 200, moved.value.text()
@@ -176,6 +178,7 @@ def test_reopen_task_from_filters_and_after_cancel(login_browser):
     expect(page.get_by_text("Task reopened.", exact=True)).to_be_visible()
     expect(dropped).to_contain_text("open")
     expect(dropped.get_by_role("button", name="Start task", exact=True)).to_be_visible()
+    lb.open_more_actions(chore)
     expect(chore.get_by_role("button", name="Start task", exact=True)).to_be_visible()
 
 
@@ -211,6 +214,7 @@ def test_undo_conflict_and_view_change(login_browser):
     retry = page.get_by_role("button", name="Retry work list", exact=True)
     expect(retry).to_be_visible()
     retry.click()
+    lb.open_more_actions(conflict)
     expect(conflict.get_by_role("button", name="Start task", exact=True)).to_be_visible()
 
     switch = row(page, "Switch chore")
@@ -252,6 +256,7 @@ def test_editor_explains_a_continued_series(login_browser):
     page.reload()
     first = row(page, "Due 2026-01-31")
     expect(first).not_to_contain_text("Repeats")
+    lb.open_more_actions(first)
     first.get_by_role("button", name="Edit task", exact=True).click()
     page.get_by_label("Repeat", exact=True).select_option("weekly")
     save = page.get_by_role("button", name="Save changes", exact=True)
@@ -299,6 +304,7 @@ def test_reopen_controls_fit_phones_and_pass_axe(login_browser, login_browser_co
     click_status(page, chore, "Start task")
     click_status(page, chore, "Complete task")
     expect(page.get_by_role("button", name="Undo completion", exact=True)).to_be_visible()
+    lb.open_more_actions(chore)
     expect(chore.get_by_role("button", name="Reopen task", exact=True)).to_be_visible()
     mobile.check(page, "undo completion", width)
     assert csp == []
@@ -325,6 +331,7 @@ def test_denied_status_change_focuses_retry(login_browser, action, status):
         expect(undo).to_be_focused()
         control = undo
     else:
+        lb.open_more_actions(cat)
         control = cat.get_by_role("button", name="Start task", exact=True)
         control.focus()
     page.route("**/work/*/transitions", lambda route: route.fulfill(status=status), times=1)

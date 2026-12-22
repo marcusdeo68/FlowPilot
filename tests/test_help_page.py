@@ -15,7 +15,7 @@ HELP = (WEB / "help.html").read_text(encoding="utf-8")
 GUIDE = (ROOT / "docs" / "PILOT_GUIDE.md").read_text(encoding="utf-8")
 ORIGIN = "https://app.flowpilot.example"
 HELP_CSP = (
-    "default-src 'none'; style-src 'self'; base-uri 'none'; "
+    "default-src 'none'; style-src 'self'; font-src 'self'; base-uri 'none'; "
     "frame-ancestors 'none'; form-action 'none'"
 )
 NAVIGATE = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
@@ -91,6 +91,16 @@ def test_help_page_is_static_and_opens_from_links(pg, token_tools, site):
         assert shown.headers["cache-control"] == "no-store"
         assert "set-cookie" not in shown.headers
         assert shown.text == HELP
+        font = client.get("/api/v2/inter-latin.woff2")
+        assert font.status_code == 200
+        assert font.headers["content-type"] == "font/woff2"
+        assert font.content.startswith(b"wOF2")
+        assert font.content == (WEB / "inter-latin.woff2").read_bytes()
+        assert "set-cookie" not in font.headers
+        notice = client.get("/api/v2/Inter-OFL.txt")
+        assert notice.status_code == 200
+        assert "The Inter Project Authors" in notice.text
+        assert "SIL Open Font License" in notice.text
         framed = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"}
         expected = 200 if site == "same-origin" else 403
         assert client.get("/api/v2/help", headers=framed).status_code == expected

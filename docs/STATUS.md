@@ -1,6 +1,6 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-14 UTC. This file records implementation evidence, known issues, and
+Updated: 2026-12-21 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
@@ -39,6 +39,64 @@ verification for each revision. Update this file when an item's state changes.
   adds Anthropic's retention terms and a line about the sender to the AI reply notice, which
   the owner approved on 2026-12-19, and stops refusing ordinary replies such as "Date:
   Friday works for me". `FLOWPILOT_AI_REPLIES` stays off.
+- [0125](implementation/0125-workspace-shell.md) brings the workspace
+  redesign (0109a to 0110h and this note) onto main from Codex's local branch
+  `0123-shell` (86200c6). It was numbered 0123 there; FP-085 and FP-086 were FP-082 and
+  FP-083. The #138 audit and CI found lost focus after a fast project error, unreadable
+  text on open rows in three dark palettes, a toggle that looked off while hovered,
+  invitations closing on refresh, and a permission test that no longer tested anything;
+  all are fixed with tests. An independent audit signed off 07c4e80, where every CI job
+  passed (377 browser and 747 PostgreSQL tests). The signed-in workspace shares a
+  responsive rail, quick search, compact rows, side inspector and Settings.
+  Before that merge, on Codex's branch:
+  Default pytest passed 1,146 with 1,089 skipped. The earlier PostgreSQL
+  run passed 714 with two Help failures during edits. All five Help cases
+  passed after the update. Chromium passed 341 of 371 on the first run.
+  Of 30 retries, 27 passed. A sign-in timeout, a failed setup fetch and a
+  task facts whitespace assertion passed on the next targeted run. These
+  are incremental results across edits. An assistive technology review
+  remains outstanding.
+  WebKit passed two smoke cases. Firefox crashed opening a blank page
+  before navigation. Retry on a working Firefox host. Pyright, Node and
+  the package build passed. All 24 packaged web assets matched the source.
+
+  - FP-0125-01. Opening Settings blocked reminder actions. Expanding the
+    rail in flow leaves those actions usable. The reminders, snooze,
+    multi-tab and persistence checks passed on retry. Closed.
+  - FP-0125-02. Escape while renaming a checklist step also closed its
+    parent. The rename handler now consumes Escape. The keyboard and
+    rejected-write checks passed. Closed.
+  - FP-0125-03. Reloading Events omitted projects and Calendar could
+    reopen on a previous list. Request the catalog for event-only views
+    and remember the schedule layout. Independent reload, project and
+    workspace switch checks passed. Closed.
+  - FP-0125-04. In Mint, the muted deadline label on overdue tasks was
+    below 4.5 to 1. Inheriting the chip foreground restores contrast.
+    The rendered label color check passed. Closed.
+
+- [0110h](implementation/0110h-workspace-calendar.md) combines the local frontend
+  with 0118 and 0119. Calendar uses scoped week reads. Desktop navigation is
+  vertical and Settings contains Your data. All 38 focused calendar, preview,
+  theme and Help tests passed. The independent default run passed 1,036
+  checks with 988 service cases skipped. The separate PostgreSQL run passed
+  633 and Chromium passed 365. A checklist token expired and one browser
+  launch timed out across a host clock jump. Both passed on isolated retry.
+  The 23 synthetic provider and 42 workspace checks passed. WebKit passed
+  both smoke cases. Firefox crashed even on a blank page. Docker, hosted CI
+  and live providers are unverified. The tested application is 4a58e19.
+  Ruff, Pyright, Node and the build passed. All 22 wheel assets matched.
+  FP-0110H-01 affected the accessible name of a date with a count. Select a
+  busy date on a phone and run axe to reproduce the mismatch. Rendering the
+  count as a decorative badge while announcing the total in the button label
+  passed the three phone checks. Closed.
+  FP-0110H-02 affected the mobile provider test after OAuth. Returning before
+  the workspace list was restored could leave Menu closed. Wait for the list
+  before opening the inbox. Eight mobile variants passed on retry. Closed.
+  FP-0110H-03 covered a failed weekly read masking lost access in another
+  week. A 503 followed by 401 or 403 must clear the session or workspace
+  view. Prioritize access failures across all settled reads. Both Chromium
+  regressions passed. Closed.
+
 - [0121b](implementation/0121b-ai-reply-drafts.md) lets the AI write the first text of an
   empty reply, which the person still edits and approves (decision 0065, migration 0034).
   Off unless `FLOWPILOT_AI_REPLIES=1`; hosted mode refuses it unless the owner approved its
@@ -101,6 +159,76 @@ verification for each revision. Update this file when an item's state changes.
   $0.10/$0.50 per million tokens, with a $2 monthly budget and 20 requests per
   person per day. A smoke call from inside the container returned two
   candidates.
+- [0110g](implementation/0110g-workspace-palettes.md) restores a more
+  visible rose cloud and adds four color schemes in Settings. Each
+  follows the device theme and is saved in the browser. All 29 focused
+  contrast and browser checks passed. FP-0110G-01 covered release overlap
+  where a previous workspace page has no palette selector. The new script
+  skips chooser setup in that case. Verify workspace startup with the
+  older markup. This passed in Chromium. The broad run passed 1,394
+  cases and reported three failures. All three passed on the final
+  retry. The original run used an earlier test callback and had two
+  loading timeouts. WebKit smoke and the package build passed. Firefox
+  failed before navigation. Docker and hosted CI are unverified.
+
+- [0110f](implementation/0110f-mint-workspace.md) moves navigation and
+  invitations above the list, adds Due soon and High priority, and holds
+  item metadata until the row opens. On phones, Menu contains workspace
+  and account controls. FP-0110F-01 was found in the UX review. The open
+  desktop invitation panel could cover controls after Tab. The panel now
+  starts below navigation and closes when focus leaves the workspace bar.
+  The desktop Escape and forward Tab check passed. FP-0110F-02 concerns
+  dismissing a reminder with Menu closed at phone width. Focus now returns
+  to Menu when the reminder settings control is hidden. The full PostgreSQL
+  and Chromium suite passed all 1,380 collected cases. The new closed-menu
+  reminder case passed separately. Both WebKit smoke cases passed. Firefox
+  failed before navigation. Docker and hosted CI remain unverified.
+
+- [0110e](implementation/0110e-compact-work-list.md) condenses Today and
+  Work items, groups controls under More actions and moves reminders into
+  sidebar Settings. The final local PostgreSQL and Chromium suite passed
+  all 1,377 tests. The independent rerun passed 30 focused cases. Both
+  WebKit smoke tests passed. Firefox crashed before page load, Docker
+  was unavailable and the local revision has no hosted CI result.
+  FP-0110E-01 surfaced in review. Collapsing a canceled item with a delete
+  prompt could hide the Keep action and leave navigation locked. Closing a
+  row now clears an unanswered prompt. Verify by reopening the row,
+  checking that the prompt is gone and that a sent delete still settles.
+  FP-0110E-02 extends that case to a pending request. Hold a deletion,
+  collapse the row and return 429. The refused write used to leave its
+  prompt hidden and block navigation. The refusal now clears that prompt
+  if hidden. Verify keyboard focus and a fresh retry with a delayed 429.
+
+- [0110d](implementation/0110d-sand-workspace.md) gives Today and Work items
+  a sand and dark jade layout with expandable details. Browser review caught
+  FP-0110D-01. Opening Task details moved the toggle away from the pointer.
+  The overview now reserves space for it. Chromium checks its position before
+  and after expansion. The sand run passed 1,370 cases. Three phone tests
+  had collected the old project label before the prefix changed. All 14
+  independently recollected card and recovery tests passed. The new row
+  replaces the original Task details control.
+
+- [0110c](implementation/0110c-task-editor.md) groups optional task fields
+  behind Project, priority & repeat. Desktop and phone screenshots were
+  captured with synthetic data. The independent run passed 1,372 tests.
+  All five recurrence cases passed separately, including the added case.
+  Firefox setup, container checks and hosted CI remain unverified.
+
+- [0110b](implementation/0110b-jade-workspace.md) revises the initial color
+  scheme and puts filtering, project creation, adding another workspace, and
+  secondary card actions behind explicit controls. The independent PostgreSQL
+  and Chromium suite passed 1,372 tests. Six setup tests passed after the
+  final first-workspace refresh correction. Firefox startup, Docker image
+  smoke and hosted CI are still verification gaps.
+
+- The frontend first pass is in progress on `0110-mint-workspace`. The
+  workspace palette and navigation have been revised, and Today uses two
+  summary columns when there is space. The independent full run passed 1,370
+  tests with real Chromium and PostgreSQL while final refinements were underway.
+  The final candidate passed 33 focused checks, the package build, and two WebKit
+  smoke cases. Firefox startup and Docker image smoke remain local verification
+  gaps. See [0110](implementation/0110-workspace-visual-pass.md).
+
 - Live pilot check on 2026-12-14 (two test accounts on Railway and Auth0, PILOT_CHECKLIST §3):
   sign-in, a 20-minute idle session, Sign out then a password prompt, privacy
   between accounts (a direct export request for the other account's workspace
@@ -111,6 +239,17 @@ verification for each revision. Update this file when an item's state changes.
   **Sign out** stays visible when signed out, because it also ends the Auth0
   session (0058), and Auth0's logout confirmation remains because FlowPilot
   requests no ID token ([0058](implementation/0058-provider-sign-out-and-account.md)).
+- [0109b](implementation/0109b-work-cards.md) turns work rows into cards:
+  a priority or event edge, colored chips for status, priority, due and
+  visibility (the row's text is unchanged; separators are visually hidden),
+  a hidden checklist progress bar, and button roles (one filled status
+  action per card, outlined secondary, red danger) across all views.
+- [0109a](implementation/0109a-design-foundation.md) starts the redesign:
+  a violet and indigo "Flight Deck" palette in light and dark, one accent
+  per view with a route stripe under the header, pill buttons with
+  secondary and danger roles, and a sidebar for the workspace switcher and
+  views on wide screens (one column on phones). Markup changes are wrappers
+  and hidden icons; every ID, role and accessible name is unchanged.
 - [0107b](implementation/0107b-first-run-guidance.md) shows a notice under
   **Choose a workspace** when an invitation is waiting, with **Go to
   invitations**; the first-run welcome points to **Help**; and a refused
@@ -1194,7 +1333,7 @@ verification for each revision. Update this file when an item's state changes.
 | FP-010 | Deployment readiness / planned | The signed-in workspace has hosted transport and container coverage with synthetic identity, and the Railway pilot signs in through Auth0 ([0057](implementation/0057-auth0-pilot-identity.md)). Sign-in starts are capped (0056), and request bodies are bounded per route before they are read ([0069](implementation/0069-request-body-limits.md): `tests/test_request_limits.py`, including real-server and hosted image checks). Invitation delivery and production database roles and operations remain incomplete. | Follow the [pilot guide](PILOT_GUIDE.md) and the remaining pilot increments before inviting friends. Keep provider data synthetic. |
 | FP-043 | Railway staging verification gap / partial | Railway does not publish a stable edge peer range and private service requests bypass the HTTP edge. [0035](implementation/0035-railway-direct-pilot.md) limits the pilot to a trusted, dedicated environment. Public ingress passed the smoke check. Callback log privacy and two-account isolation passed in [0057](implementation/0057-auth0-pilot-identity.md). On 2026-11-30 the Railway CLI showed that the app's database URL uses `postgres.railway.internal` and that the Postgres service has no public TCP proxy. | Recheck after networking changes. Rehearse teardown per the [launch checklist](PILOT_CHECKLIST.md). |
 | FP-063 | Concurrent runs sharing one test database / documented limitation | The sign-in timeout test holds `_START_LOCK` for about 5 s. A concurrent retention test can fail when it tries to acquire the same lock in another schema, and another suite's sign-in start can raise `LoginStorageUnavailable` if it exceeds the 5 s lock timeout. The AI reservation lock test also holds the database-wide `_RESERVE_LOCK`, which can cause a concurrent AI request in another schema to return 503. | Run one suite at a time per database. For parallel verification, follow the [separate database setup](implementation/0013-local-postgres-tests.md#run-tests-in-parallel). Test-only lock keys scoped to each schema are a possible future approach. |
-| FP-065 | Intermittent browser test timeout / testing gap | On 2026-12-03, the local full run of `d096a2d` (Windows, about 2.6 GB of free memory) failed one test: `test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict` timed out after 30 s in `expect_response` for `GET /api/v2/workspaces/{id}` after Accept invitation (`tests/test_login_browser.py:3325`); 1,122 passed. The same test passed 3 of 3 times alone, and `tests/test_login_browser.py` passed 73 of 73. CI for that SHA was green. It has not been reproduced. The likely cause is slowness under host memory pressure, which is unconfirmed. On 2026-12-04, the #89 audit's first full run (`dff2c83`) failed the same test differently: the invitation showed the workspace name `My workspaceTest access management`; 1,139 passed, and the rerun passed 1,140. Cause of the name variant (root-caused and fixed in [0088](implementation/0088-first-run-name-focus.md)): `open_workspace` waited only for the heading, so 0060's first-run default name (`My workspace`) could be written into the focused box between `fill`'s select-all and its text insert. Real users typing during a slow load could hit the same race. The timeout variant has a different cause: a wrong name would have failed earlier, at the exact-name invitation check. Impact: a full run can fail spuriously. | Since 0088, the helpers wait for the list to settle, and the test asserts the Accept decision's status. If the timeout recurs, record that status, a Playwright trace and the server log. Close after 10 clean full runs or a root-caused fix. |
+| FP-065 | Intermittent browser test timeout / testing gap | On 2026-12-03, the local full run of `d096a2d` (Windows, about 2.6 GB of free memory) failed one test: `test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict` timed out after 30 s in `expect_response` for `GET /api/v2/workspaces/{id}` after Accept invitation (`tests/test_login_browser.py:3325`); 1,122 passed. The same test passed 3 of 3 times alone, and `tests/test_login_browser.py` passed 73 of 73. CI for that SHA was green. It has not been reproduced. The likely cause is slowness under host memory pressure, which is unconfirmed. On 2026-12-04, the #89 audit's first full run (`dff2c83`) failed the same test differently: the invitation showed the workspace name `My workspaceTest access management`; 1,139 passed, and the rerun passed 1,140. Cause of the name variant (root-caused and fixed in [0088](implementation/0088-first-run-name-focus.md)): `open_workspace` waited only for the heading, so 0060's first-run default name (`My workspace`) could be written into the focused box between `fill`'s select-all and its text insert. Real users typing during a slow load could hit the same race. The timeout variant has a different cause: a wrong name would have failed earlier, at the exact-name invitation check. Impact: a full run can fail spuriously. | Since 0088, the helpers wait for the list to settle, and the test asserts the Accept decision's status. The timeout recurred on 2026-12-21 in the CI browser job for 5eb79d9 (376 passed): the decision had returned 200, but the page did not load the workspace. The same code passed in the next PR's CI, and 6 of 6 repeats passed locally. A one-time Playwright route letting the real reply through was ruled out in 1,139 tries. The test now reports the requests and page messages when it times out. Close after 10 clean full runs or a root-caused fix. |
 
 Do not put secrets, message bodies, or private customer data in reproductions.
 New confirmed defects get a stable FP identifier, reproduction steps or a failing
@@ -1205,6 +1344,9 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-086 | When another tab created the first workspace, refreshing left the creation form open with the automatic suggestion. The chooser now distinguishes the untouched suggestion from user input. | The independent audit reproduced this on first run. `tests/test_login_browser.py::test_single_workspace_is_selected_on_load` now checks the collapsed form and blank name after refresh. |
+| FP-085 | Closing a sharing review after collapsing More actions tried to focus the hidden Share button. [0110b](implementation/0110b-jade-workspace.md) returns focus to the visible summary in that case and retains the Retry path for uncertain writes. | The independent Chromium audit reproduced focus falling to the page body. `tests/test_recovery_focus_browser.py::test_close_sharing_returns_focus_to_collapsed_actions` and both uncertain-write cases passed with the fix. |
+| FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_beside_the_workspace` passed with static positioning during first run and sticky positioning after creation. |
 | FP-089 | Fixed in [0130](implementation/0130-gmail-deletion.md). Found by the #139 audit: `delete_gmail_data` deleted the import records but kept the emails, and the 90-day cleanup finds emails only through those records, so they stayed although the notice promises removal. The command now deletes emails no task uses, and an email that stays keeps its record. | `test_operator_deletion_removes_unused_emails_and_their_records`, `test_an_email_the_command_keeps_is_still_cleaned_up_later` |
 | FP-088 | Fixed in [0129](implementation/0129-drafts-startup-guards.md). Hosted mode started with `FLOWPILOT_GMAIL_DRAFTS=1` although the owner has not approved the drafts connection notice. It now refuses until `NOTICE_APPROVED` is set in a reviewed change. | `test_hosted_mode_refuses_drafts_until_the_notice_is_approved` fails before the change and passes after. |
 | FP-087 | Fixed in [0129](implementation/0129-drafts-startup-guards.md). Startup did not check that Gmail drafts uses its own Google project, which decision 0064 relies on, so disconnecting drafts could also have ended Gmail or Calendar access. Every pair of enabled Google features is now compared. | The drafts cases of `test_two_features_in_one_project_stop_startup` fail before the change and pass after. |

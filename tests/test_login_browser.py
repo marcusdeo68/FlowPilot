@@ -381,10 +381,51 @@ def wait_for_workspace_list(page):
     """
     from playwright.sync_api import expect
 
-    refresh = page.get_by_role("button", name="Refresh workspaces", exact=True)
+    refresh = page.locator("#refresh-workspaces")
     # A cold first load on a busy host can be slow; allow 30 s, longer than the page default.
-    expect(refresh).to_be_visible(timeout=30_000)
+    expect(refresh).to_have_js_property("hidden", False, timeout=30_000)
     expect(refresh).to_be_enabled(timeout=30_000)
+
+
+def open_navigation(page):
+    menu = page.locator("#workspace-menu")
+    if menu.is_visible() and menu.get_attribute("aria-expanded") == "false":
+        menu.click()
+
+
+def open_invitations(page):
+    invitations = page.locator("#invitation-tools")
+    summary = invitations.locator(":scope > summary")
+    if not summary.is_visible():
+        open_navigation(page)
+    if invitations.get_attribute("open") is None:
+        summary.click()
+
+
+def open_settings(page):
+    settings = page.locator("#sidebar-settings")
+    if not settings.is_visible():
+        open_navigation(page)
+    if settings.get_attribute("open") is None:
+        settings.locator(":scope > summary").click()
+
+
+def open_entry(row):
+    entry = row.locator("details.work-entry")
+    if entry.get_attribute("open") is None:
+        entry.locator(":scope > summary").click()
+
+
+def open_more_actions(row):
+    """Open both disclosures, preserving any already open after focus restoration."""
+    open_entry(row)
+    details = row.locator("details.more-actions")
+    if details.get_attribute("open") is None:
+        details.locator(":scope > summary").click()
+
+
+def open_work_tools(page):
+    page.locator("#work-tools > summary").click()
 
 
 def open_workspace(page, origin, provider, *, settled=True):
@@ -399,6 +440,10 @@ def open_workspace(page, origin, provider, *, settled=True):
 
 def create_workspace_in_browser(page, origin, name):
     wait_for_workspace_list(page)
+    if page.locator("#workspace-menu-panel").is_hidden():
+        open_navigation(page)
+    if page.locator("#create-workspace").is_hidden():
+        page.get_by_role("button", name="New workspace", exact=True).click()
     page.get_by_role("textbox", name="Workspace name").fill(name)
     with page.expect_response(
         lambda response: (
@@ -486,9 +531,11 @@ def test_workspace_browser_captures_and_reviews_private_sources(login_browser):
         assert created["status"] == 201
     page.reload()
     page.get_by_role("button", name="Work items", exact=True).click()
+    page.locator("#project-tools summary").click()
     page.get_by_label("New project name").fill("Earlier project")
     page.get_by_role("button", name="Create project", exact=True).click()
     expect(page.get_by_text("Project created.", exact=True)).to_be_visible()
+    open_work_tools(page)
     page.get_by_label("Task status", exact=True).select_option("completed")
     page.get_by_label("Priority filter", exact=True).select_option("high")
     inbox.click()
@@ -539,11 +586,13 @@ def test_workspace_browser_captures_and_reviews_private_sources(login_browser):
     for label in ("Priority filter", "Project filter"):
         expect(page.get_by_label(label, exact=True)).to_have_value("")
     row = page.get_by_role("listitem").filter(has_text="Send the workshop packet")
+    open_entry(row)
     expect(row.get_by_text("Due 2030-07-08")).to_be_visible()
     stored = json.loads(fetch(page, base + f"/work/{task['work_id']}")["text"])
     assert stored["visibility"] == "private" and stored["data"]["status"] == "open"
     evidence_url = origin + base + f"/work/{task['work_id']}/evidence"
     page.route(evidence_url, lambda route: route.fulfill(status=503), times=1)
+    open_more_actions(row)
     row.get_by_role("button", name="View source evidence").click()
     expect(row.get_by_text("Could not load source evidence.", exact=False)).to_be_visible()
     row.get_by_role("button", name="Hide source evidence").click()
@@ -599,6 +648,7 @@ def test_workspace_browser_opens_saved_task_by_id_beyond_first_page(login_browse
     page, _, origin, provider, _, _ = login_browser
     open_workspace(page, origin, provider)
     workspace = create_workspace_in_browser(page, origin, "Saved task workspace")
+    open_work_tools(page)
     title = "Review the workshop schedule"
     task_id = accept_inbox_task(page, title)
     seed_browser_work(page, workspace, [*(f"Later task {i}" for i in range(19)), title])
@@ -624,6 +674,7 @@ def test_workspace_browser_opens_saved_task_by_id_beyond_first_page(login_browse
     expect(rows).to_have_count(1)
     expect(rows).to_have_attribute("data-work-id", task_id)
     expect(rows.get_by_text(title, exact=True)).to_be_visible()
+    open_more_actions(rows)
     expect(rows.get_by_role("button", name="Edit task", exact=True)).to_be_enabled()
     with page.expect_response(url + "/evidence") as evidence:
         rows.get_by_role("button", name="View source evidence", exact=True).click()
@@ -669,8 +720,9 @@ def test_workspace_browser_retries_saved_task_after_reopening_inbox(login_browse
         retry.click()
     assert retried.value.status == 200 and retried.value.request.method == "GET"
     expect(rows).to_have_attribute("data-work-id", task_id)
-    expect(rows.get_by_role("button", name="Start task", exact=True)).to_be_enabled()
     expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
+    open_more_actions(rows)
+    expect(rows.get_by_role("button", name="Start task", exact=True)).to_be_enabled()
 
     # A denied reread after a successful edit must clear the previously writable row.
     rows.get_by_role("button", name="Edit task", exact=True).click()
@@ -682,6 +734,7 @@ def test_workspace_browser_retries_saved_task_after_reopening_inbox(login_browse
     expect(rows).to_have_count(0)
     retry.click()
     expect(rows.get_by_text(updated_title, exact=True)).to_be_visible()
+    open_more_actions(rows)
     expect(rows.get_by_role("button")).to_have_text(["View source evidence"])
     page.get_by_label("Work view", exact=True).select_option(label="All work")
     expect(rows.get_by_text(updated_title, exact=True)).to_be_visible()
@@ -930,7 +983,7 @@ def test_workspace_browser_ignores_late_inbox_details_after_switch(
         held[0].fulfill(response=response)
     else:
         held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.sourceHandled === true")
+    page.wait_for_function("() => window.sourceHandled === true")
     expect(page.get_by_text(secret, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name=name, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
@@ -1004,6 +1057,7 @@ def test_workspace_browser_creates_edits_and_recovers_from_stale_task(login_brow
     assert created["visibility"] == "private" and created["data"]["status"] == "open"
     expect(page.get_by_text("Task created.", exact=True)).to_be_visible()
     row = page.get_by_role("listitem").filter(has_text="Prepare the synthetic agenda")
+    open_more_actions(row)
     expect(row.get_by_text("<strong>Outline</strong>", exact=True)).to_be_visible()
     expect(row.get_by_text("Due 2030-01-02")).to_be_visible()
     row.get_by_role("button", name="Edit task", exact=True).click()
@@ -1033,6 +1087,7 @@ def test_workspace_browser_creates_edits_and_recovers_from_stale_task(login_brow
     expect(page.get_by_text("Task updated.", exact=True)).to_be_visible()
     page.reload()
     updated_row = page.get_by_role("listitem").filter(has_text=updated_title)
+    open_more_actions(updated_row)
     expect(updated_row.get_by_text("Due 2030-02-03")).to_be_visible()
     updated_row.get_by_role("button", name="Edit task", exact=True).click()
     expect(title).to_have_value(updated_title)
@@ -1076,6 +1131,7 @@ def test_workspace_browser_creates_edits_and_recovers_from_stale_task(login_brow
     expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
     latest_row = page.get_by_role("listitem").filter(has_text="Agenda changed")
+    open_more_actions(latest_row)
     latest_row.get_by_role("button", name="Edit task", exact=True).click()
     expect(title).to_have_value(latest.replace("\r\n", "\n"))
     expect(description).to_have_value(latest_description.replace("\r\n", "\n"))
@@ -1113,9 +1169,13 @@ def test_workspace_browser_prioritizes_and_completes_due_tasks(login_browser):
     expect(page.get_by_text(titles[0], exact=True)).to_have_count(0)
     more = page.get_by_role("button", name="Load more", exact=True)
     expect(more).to_be_visible()
+    open_more_actions(row)
     row.get_by_role("button", name="Edit task", exact=True).click()
     expect(work_view).to_be_disabled()
-    expect(row.get_by_role("button", name="Start task", exact=True)).to_be_disabled()
+    expect(row.locator(".entry-inspector")).to_be_hidden()
+    expect(
+        row.get_by_role("button", name="Start task", exact=True, include_hidden=True)
+    ).to_be_disabled()
     expect(more).to_have_js_property("inert", True)
     page.get_by_role("button", name="Cancel", exact=True).click()
     expect(work_view).to_have_value("due")
@@ -1172,6 +1232,7 @@ def test_workspace_browser_prioritizes_and_completes_due_tasks(login_browser):
     expect(more).to_be_hidden()
 
     other = page.get_by_role("listitem").filter(has_text=titles[-1])
+    open_more_actions(other)
     cancel = other.get_by_role("button", name="Cancel task", exact=True)
     page.once("dialog", lambda dialog: dialog.dismiss())
     cancel.click()
@@ -1185,11 +1246,14 @@ def test_workspace_browser_prioritizes_and_completes_due_tasks(login_browser):
 
     work_view.select_option("all")
     # Completed and canceled tasks are listed under Any status, not the default (0105a).
+    open_work_tools(page)
     page.get_by_label("Task status", exact=True).select_option("")
     page.get_by_role("button", name="Load more", exact=True).click()
     expect(row).to_contain_text("completed")
+    open_more_actions(row)
     expect(row.get_by_role("button", name="Start task", exact=True)).to_have_count(0)
     next_task = page.get_by_role("listitem").filter(has_text=titles[-2])
+    open_more_actions(next_task)
     next_task.get_by_role("button", name="Start task", exact=True).click()
     expect(next_task.get_by_role("button", name="Complete task", exact=True)).to_be_visible()
     expect(row).to_be_visible()
@@ -1203,6 +1267,7 @@ def test_workspace_browser_creates_edits_and_archives_private_notes(login_browse
     open_workspace(page, origin, provider)
     workspace = create_workspace_in_browser(page, origin, "Private notes workspace")
     path = f"/api/v2/workspaces/{workspace}/notes"
+    page.get_by_role("button", name="New workspace", exact=True).click()
     notes = page.get_by_role("button", name="Notes", exact=True)
     notes.click()
     page.get_by_role("button", name="New note", exact=True).click()
@@ -1363,6 +1428,7 @@ def test_workspace_browser_reviews_private_note_and_preserves_task_evidence(logi
     row = page.locator("#work-items > li")
     expect(row).to_have_count(1)
     expect(row).to_have_attribute("data-work-id", task_id)
+    open_more_actions(row)
     row.get_by_role("button", name="View source evidence", exact=True).click()
     evidence = row.get_by_role("list", name="Source evidence")
     # A short note's summary and excerpt are the same text, so check each field exactly.
@@ -1536,6 +1602,7 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     expect(page.get_by_text("Event created.", exact=True)).to_be_visible()
     row = page.get_by_role("listitem").filter(has_text=title)
     expect(row.get_by_text(title, exact=True)).to_be_visible()
+    open_entry(row)
     expect(row).to_contain_text("Private")
     expect(row).to_contain_text("Bring the synthetic agenda.")
     today = page.get_by_role("button", name="Today", exact=True)
@@ -1552,6 +1619,7 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
             return original.call(this, new Date(+date - shift));
         };
     }""")
+    open_more_actions(row)
     row.get_by_role("button", name="Edit event", exact=True).click()
     expect(start).to_have_value(starts_at.strftime(local_format))
     revised_end = ends_at + timedelta(hours=1)
@@ -1568,10 +1636,12 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     expect(page.get_by_text("Event updated.", exact=True)).to_be_visible()
     revised = page.get_by_role("listitem").filter(has_text=changed_title)
     page.once("dialog", lambda dialog: dialog.accept())
+    open_more_actions(revised)
     revised.get_by_role("button", name="Cancel event", exact=True).click()
     expect(page.get_by_text("Event canceled.", exact=True)).to_be_visible()
     expect(revised).to_contain_text("canceled")
     # A canceled private event keeps only permanent deletion (0092).
+    open_more_actions(revised)
     expect(revised.get_by_role("button")).to_have_count(1)
     expect(revised.get_by_role("button", name="Delete permanently…", exact=True)).to_be_visible()
     today.click()
@@ -1595,6 +1665,7 @@ def test_workspace_browser_event_lifecycle_in_work_and_today(login_browser):
     page.get_by_role("button", name="Work items", exact=True).click()
     page.get_by_label("Work view", exact=True).select_option("all")
     # The canceled event is listed under Any status, not the default (0105a).
+    open_work_tools(page)
     page.get_by_label("Task status", exact=True).select_option("")
     expect(revised).to_be_visible()
     expect(page.get_by_role("button", name="New event", exact=True)).to_be_hidden()
@@ -1659,6 +1730,7 @@ def test_workspace_browser_preserves_an_event_draft_after_stale_save(login_brows
     assert created["status"] == 201
     path = base + "/work/" + json.loads(created["text"])["id"] + "/event-details"
     page.reload()
+    open_more_actions(page.locator("#work-items > li"))
     edit = page.get_by_role("button", name="Edit event", exact=True)
     page.route(origin + path, lambda route: route.fulfill(status=503), times=1)
     edit.press("Enter")
@@ -1668,6 +1740,7 @@ def test_workspace_browser_preserves_an_event_draft_after_stale_save(login_brows
     page.keyboard.press("Enter")
     expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
+    open_more_actions(page.locator("#work-items > li"))
     expect(edit).to_be_enabled()
     edit.focus()
     page.keyboard.press("Enter")
@@ -1731,6 +1804,7 @@ def test_in_app_reminders_retry_group_snooze_and_dismiss(login_browser):
     assert event["status"] == 201
     work_path = base + "/work/" + json.loads(event["text"])["id"]
     popup = page.get_by_role("complementary", name="Reminders")
+    open_settings(page)
     toggle = page.get_by_role("button", name="In-app reminders")
     expect(toggle).to_have_attribute("aria-pressed", "false")
     expect(popup).to_be_hidden()
@@ -1822,6 +1896,7 @@ def test_individual_reminder_actions_preserve_siblings_and_focus(login_browser):
     day = page.evaluate("() => localDate()")
     url = origin + f"/api/v2/workspaces/{workspace}/reminders?local_date={day}"
     seed_browser_work(page, workspace, ["Book room", "Print agenda", "Share minutes"], due_date=day)
+    open_settings(page)
     page.get_by_text("Reminder settings", exact=True).click()
     page.get_by_label("Snooze for").select_option("15")
     toggle = page.get_by_role("button", name="In-app reminders")
@@ -1896,6 +1971,7 @@ def test_in_app_reminders_expire_while_refresh_is_pending(login_browser):
         "has_more": False,
     }
     page.route(url, lambda route: route.fulfill(json=response), times=1)
+    open_settings(page)
     page.get_by_role("button", name="In-app reminders").click()
     popup = page.get_by_role("complementary", name="Reminders")
     expect(popup.get_by_role("listitem")).to_have_count(2)
@@ -1928,6 +2004,7 @@ def test_in_app_reminders_ignore_old_workspace_and_replaced_session(login_browse
     pick = page.get_by_label("Workspace", exact=True)
     pick.select_option(first)
     popup = page.get_by_role("complementary", name="Reminders")
+    open_settings(page)
     toggle = page.get_by_role("button", name="In-app reminders")
     first_url = f"/api/v2/workspaces/{first}/reminders?local_date={day}"
     page.evaluate(
@@ -2024,6 +2101,7 @@ def test_reminder_settings_scope_lead_time_and_future_snoozes(login_browser):
     )
     assert saved["status"] == 201
 
+    open_settings(page)
     toggle = page.get_by_role("button", name="In-app reminders")
     settings = page.get_by_text("Reminder settings", exact=True)
     category = page.get_by_label("Remind me about")
@@ -2103,6 +2181,7 @@ def test_reminder_settings_scope_lead_time_and_future_snoozes(login_browser):
     # Since 0089 the choices are saved in this browser and survive a reload.
     with page.expect_response(expected_query):
         page.reload()
+    open_settings(page)
     expect(toggle).to_have_attribute("aria-pressed", "true")
     settings.click()
     expect(category).to_have_value("events")
@@ -2147,6 +2226,7 @@ def test_reminder_settings_ignore_superseded_results_and_auth_errors(
     }""",
         current_query,
     )
+    open_settings(page)
     settings = page.get_by_text("Reminder settings", exact=True)
     reminder_filter = page.get_by_label(filter_label)
     popup = page.get_by_role("complementary", name="Reminders")
@@ -2329,6 +2409,7 @@ def test_workspace_browser_schedule_pages_reloads_and_scopes_events(login_browse
 
     seed_browser_work(page, workspace_id, ["Workshop deadline"], due_date="2099-01-02")
 
+    open_work_tools(page)
     page.get_by_role("button", name="Today", exact=True).click()
     expect(
         page.get_by_role("list", name="Upcoming events", exact=True).get_by_role("listitem")
@@ -2398,10 +2479,12 @@ def test_workspace_browser_schedule_pages_reloads_and_scopes_events(login_browse
         rows.last.locator("time").first.get_attribute("datetime")
     ) == now + timedelta(days=21)
 
+    open_more_actions(rows.last)
     rows.last.get_by_role("button", name="Edit event", exact=True).click()
     expect(page.get_by_label("Event title", exact=True)).to_have_value("Planning day 21")
     page.get_by_role("button", name="Close event editor", exact=True).click()
     page.once("dialog", lambda dialog: dialog.accept())
+    open_more_actions(rows.last)
     rows.last.get_by_role("button", name="Cancel event", exact=True).click()
     expect(page.get_by_text("Event canceled.", exact=True)).to_be_visible()
     expect(rows).to_have_count(20)
@@ -2473,6 +2556,7 @@ def test_today_clears_all_lists_on_denied_task_write(login_browser, action):
     page.wait_for_function("() => typeof window.releaseEvents === 'function'")
     suffix = "task-details" if action == "Edit task" else "transitions"
     page.route(origin + base + "/work/*/" + suffix, lambda route: route.fulfill(status=403))
+    open_more_actions(page.locator("#work-items > li"))
     page.get_by_role("button", name=action, exact=True).click()
     if action == "Edit task":
         page.get_by_label("Task title", exact=True).fill("Updated task")
@@ -2488,7 +2572,9 @@ def test_today_clears_all_lists_on_denied_task_write(login_browser, action):
     expect(page.locator("#today-events-status")).to_be_empty()
     page.get_by_role("button", name="Work items", exact=True).click()
     expect(page.get_by_text("Due task", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Edit task", exact=True)).to_have_count(0)
+    # The actions sit in a closed disclosure, so look for hidden buttons too.
+    edit = page.get_by_role("button", name="Edit task", exact=True, include_hidden=True)
+    expect(edit).to_have_count(0)
 
 
 @pytest.mark.parametrize("action", ["Start task", "Edit task", "Create project"])
@@ -2499,9 +2585,11 @@ def test_work_clears_cached_project_names_on_denied_write(login_browser, action)
     open_workspace(page, origin, provider)
     workspace_id = create_workspace_in_browser(page, origin, "Work permissions")
     seed_browser_work(page, workspace_id, ["Existing task"])
+    page.locator("#project-tools summary").click()
     project_name = page.get_by_label("New project name", exact=True)
     project_name.fill("Existing group")
     page.get_by_role("button", name="Create project", exact=True).click()
+    open_work_tools(page)
     project_filter = page.get_by_label("Project filter", exact=True)
     expect(project_filter.get_by_role("option", name="Existing group")).to_have_count(1)
     project_filter.select_option("")
@@ -2511,6 +2599,7 @@ def test_work_clears_cached_project_names_on_denied_write(login_browser, action)
         page.route(base + "/projects", lambda route: route.fulfill(status=403), times=1)
         project_name.fill("Second group")
     else:
+        open_more_actions(page.locator("#work-items > li"))
         suffix = "task-details" if action == "Edit task" else "transitions"
         page.route(base + "/work/*/" + suffix, lambda route: route.fulfill(status=403))
     page.get_by_role("button", name=action, exact=True).click()
@@ -2832,6 +2921,7 @@ def test_workspace_browser_schedule_deadlines_use_local_day_and_clear_on_access_
         origin + base + "/work/*/transitions", lambda route: route.fulfill(status=403), times=1
     )
     page.once("dialog", lambda dialog: dialog.accept())
+    open_more_actions(page.locator("#work-items > li").filter(has_text="Workshop meeting"))
     page.get_by_role("button", name="Cancel event", exact=True).click()
     expect(page.get_by_text("Schedule is unavailable.", exact=False)).to_be_visible()
     expect(deadlines).to_be_hidden()
@@ -2918,6 +3008,7 @@ def test_workspace_browser_due_date_filter_survives_retry_and_task_update(login_
     page.get_by_role("button", name="Retry work list", exact=True).click()
     expect(later).to_be_visible()
     expect(earlier).to_have_count(0)
+    open_more_actions(later)
     later.get_by_role("button", name="Start task", exact=True).click()
     expect(later.get_by_role("button", name="Complete task", exact=True)).to_be_visible()
     later.get_by_role("button", name="Complete task", exact=True).click()
@@ -3032,6 +3123,7 @@ def test_workspace_browser_today_uses_local_date_and_bounds_due_work(login_brows
     expect(rows.first).to_contain_text("Oldest urgent task")
     expect(urgent).to_contain_text("Overdue")
     expect(limit_message).to_be_visible()
+    open_more_actions(urgent)
     urgent.get_by_role("button", name="Start task", exact=True).click()
     urgent.get_by_role("button", name="Complete task", exact=True).click()
     expect(urgent).to_have_count(0)
@@ -3049,6 +3141,7 @@ def test_workspace_browser_title_search_finds_older_items_and_clears(login_brows
     seed_browser_work(page, workspace_id, ["Old Budget Review"])
     seed_browser_work(page, workspace_id, [f"Recent task {index}" for index in range(21)])
     page.reload()
+    open_work_tools(page)
     search = page.get_by_role("searchbox", name="Search work titles")
     button = page.get_by_role("button", name="Search", exact=True)
     expect(page.get_by_text("Recent task 20", exact=True)).to_be_visible()
@@ -3083,16 +3176,19 @@ def test_today_opens_blocked_tasks_across_work_filters(login_browser):
     page.reload()
     for title in ("Await room confirmation", "Await speaker reply"):
         row = page.get_by_role("listitem").filter(has_text=title)
+        open_more_actions(row)
         row.get_by_role("button", name="Start task").click()
         row.get_by_role("button", name="Block task").click()
         expect(row.get_by_role("button", name="Resume task")).to_be_visible()
 
     view = page.get_by_label("Work view", exact=True)
+    open_work_tools(page)
     status = page.get_by_label("Task status", exact=True)
     project = page.get_by_label("Project filter", exact=True)
     priority = page.get_by_label("Priority filter", exact=True)
     search = page.get_by_role("searchbox", name="Search work titles")
     view.select_option("workspace")
+    page.locator("#project-tools summary").click()
     page.get_by_label("New project name").fill("Old project")
     page.get_by_role("button", name="Create project", exact=True).click()
     expect(project.locator("option:checked")).to_have_text("Old project")
@@ -3124,6 +3220,7 @@ def test_today_opens_blocked_tasks_across_work_filters(login_browser):
     expect(page.get_by_text("Unrelated open task", exact=True)).to_have_count(0)
     for title in ("Await room confirmation", "Await speaker reply"):
         row = page.get_by_role("listitem").filter(has_text=title)
+        open_more_actions(row)
         row.get_by_role("button", name="Resume task").click()
         expect(row).to_have_count(0)
     expect(page.get_by_text("No tasks match the current filters.", exact=True)).to_be_visible()
@@ -3137,6 +3234,7 @@ def test_workspace_browser_filters_task_status_with_title_search(login_browser):
     workspace_id = create_workspace_in_browser(page, origin, "Task status filters")
     seed_browser_work(page, workspace_id, ["Budget review", "Other task"])
     page.reload()
+    open_work_tools(page)
     status = page.get_by_label("Task status", exact=True)
     search = page.get_by_role("searchbox", name="Search work titles")
     expect(status).to_be_enabled()
@@ -3148,6 +3246,7 @@ def test_workspace_browser_filters_task_status_with_title_search(login_browser):
     row = page.get_by_role("listitem").filter(has_text="Budget review")
     expect(row).to_be_visible()
     expect(page.get_by_text("Other task", exact=True)).to_have_count(0)
+    open_more_actions(row)
     row.get_by_role("button", name="Start task", exact=True).click()
     expect(page.get_by_text("No tasks match the current filters.", exact=True)).to_be_visible()
     status.select_option("active")
@@ -3164,14 +3263,49 @@ def test_workspace_browser_filters_task_status_with_title_search(login_browser):
     expect(row).to_be_visible()
 
 
+@pytest.mark.parametrize(
+    ("status", "message", "target"),
+    [
+        (503, "Could not confirm project creation.", "#refresh-workspaces"),
+        (409, "A project with that name already exists.", "#project-name"),
+    ],
+)
+def test_an_immediate_project_failure_moves_focus(login_browser, status, message, target):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    create_workspace_in_browser(page, origin, "Immediate failure")
+    open_work_tools(page)
+    expect(page.get_by_label("Project filter", exact=True)).to_be_enabled()
+    # Answer before the next frame, while the disabled button still holds focus.
+    page.evaluate(
+        """status => {
+            const send = window.fetch;
+            window.fetch = (url, options) =>
+                String(url).endsWith("/projects") && options?.method === "POST"
+                    ? Promise.resolve(new Response("{}", { status }))
+                    : send(url, options);
+        }""",
+        status,
+    )
+    page.locator("#project-tools summary").click()
+    page.get_by_label("New project name").fill("Conference")
+    page.get_by_role("button", name="Create project", exact=True).press("Enter")
+    expect(page.get_by_text(message, exact=False)).to_be_visible()
+    expect(page.locator(target)).to_be_focused()
+
+
 def test_workspace_browser_creates_project_and_assigns_task(login_browser):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
     open_workspace(page, origin, provider)
     create_workspace_in_browser(page, origin, "Project grouping workspace")
+    open_work_tools(page)
     project_filter = page.get_by_label("Project filter", exact=True)
     expect(project_filter).to_be_enabled()
+    page.locator("#project-tools summary").click()
     page.get_by_label("New project name").fill("Conference")
     page.get_by_role("button", name="Create project", exact=True).click()
     expect(page.get_by_text("Project created.", exact=True)).to_be_visible()
@@ -3193,10 +3327,12 @@ def test_workspace_browser_creates_project_and_assigns_task(login_browser):
     page.get_by_role("button", name="Create task", exact=True).click()
     task = page.get_by_role("listitem").filter(has_text="Reserve meeting room")
     expect(task).to_contain_text("Conference")
+    open_more_actions(task)
     task.get_by_role("button", name="Share with workspace").click()
     preview = page.get_by_role("form", name="Review workspace sharing")
     expect(preview.get_by_text("Conference", exact=True)).to_be_visible()
     preview.get_by_role("button", name="Close sharing review").click()
+    open_more_actions(task)
     task.get_by_role("button", name="Edit task", exact=True).click()
     task_project.select_option("")
     page.get_by_role("button", name="Save changes", exact=True).click()
@@ -3234,6 +3370,7 @@ def test_workspace_browser_creates_project_and_assigns_task(login_browser):
     page.get_by_role("searchbox", name="Search work titles").fill("Late assignment")
     page.get_by_role("button", name="Search", exact=True).click()
     row = page.get_by_role("listitem").filter(has_text="Late assignment")
+    open_more_actions(row)
     row.get_by_role("button", name="Edit task", exact=True).click()
     expect(task_project).to_have_value(late_project)
     page.get_by_label("Task title", exact=True).fill("Late assignment updated")
@@ -3254,6 +3391,7 @@ def test_workspace_browser_sets_and_filters_task_priority(login_browser):
     page, _, origin, provider, _, _ = login_browser
     open_workspace(page, origin, provider)
     create_workspace_in_browser(page, origin, "Task priorities")
+    open_work_tools(page)
     priority_filter = page.get_by_label("Priority filter", exact=True)
     expect(priority_filter).to_be_enabled()
     priority_filter.select_option("high")
@@ -3264,6 +3402,7 @@ def test_workspace_browser_sets_and_filters_task_priority(login_browser):
     page.get_by_role("button", name="Create task", exact=True).click()
     row = page.get_by_role("listitem").filter(has_text="Prepare budget")
     expect(row).to_contain_text("High priority")
+    open_more_actions(row)
     row.get_by_role("button", name="Edit task", exact=True).click()
     priority.select_option("low")
     page.get_by_role("button", name="Save changes", exact=True).click()
@@ -3271,6 +3410,7 @@ def test_workspace_browser_sets_and_filters_task_priority(login_browser):
     expect(row).to_have_count(0)
     priority_filter.select_option("low")
     expect(row).to_contain_text("Low priority")
+    open_more_actions(row)
     row.get_by_role("button", name="Share with workspace", exact=True).click()
     preview = page.get_by_role("form", name="Review workspace sharing")
     expect(preview.get_by_text("Low", exact=True)).to_be_visible()
@@ -3301,6 +3441,7 @@ def test_workspace_browser_transition_refreshes_stale_task_and_hides_read_only_c
         body=json.dumps({"target": "active", "expected_version": task["version"]}),
     )
     assert changed["status"] == 200
+    open_more_actions(row)
     start_task = row.get_by_role("button", name="Start task", exact=True)
     with page.expect_response("**/transitions") as conflict:
         start_task.click()
@@ -3309,6 +3450,7 @@ def test_workspace_browser_transition_refreshes_stale_task_and_hides_read_only_c
     expect(page.get_by_label("Work view", exact=True)).to_be_enabled()
     expect(page.get_by_text("This task changed.", exact=False)).to_be_visible()
     page.get_by_role("button", name="Retry work list", exact=True).click()
+    open_more_actions(row)
     expect(row.get_by_role("button", name="Complete task", exact=True)).to_be_enabled()
 
     context.clear_cookies()
@@ -3324,7 +3466,9 @@ def test_workspace_browser_transition_refreshes_stale_task_and_hides_read_only_c
     page.goto(origin + "/api/v2/workspace")
     expect(row).to_contain_text("active")
     # A read-only session gets no task controls, and a typed task has no evidence (0084).
+    open_entry(row)
     expect(row.get_by_role("button")).to_have_count(0)
+    expect(row.locator("details.more-actions")).to_have_count(0)
     expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()
 
 
@@ -3353,6 +3497,7 @@ def test_workspace_browser_ignores_late_transition_after_workspace_switch(login_
     )
     held: list[Route] = []
     page.route("**/transitions", lambda route: held.append(route), times=1)
+    open_more_actions(page.locator("#work-items > li"))
     with page.expect_request("**/transitions"):
         page.get_by_role("button", name="Start task", exact=True).click()
     selector.select_option(second)
@@ -3360,13 +3505,14 @@ def test_workspace_browser_ignores_late_transition_after_workspace_switch(login_
     expect(empty).to_be_visible()
     assert len(held) == 1
     held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.transitionHandled === true")
+    page.wait_for_function("() => window.transitionHandled === true")
     expect(selector).to_have_value(second)
     expect(empty).to_be_visible()
     expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
 
 
 def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(login_browser):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
     from playwright.sync_api import expect
 
     page, context, origin, provider, sign, _ = login_browser
@@ -3400,6 +3546,7 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
         )
         assert issued["status"] == 201
         recipient.goto(origin + "/api/v2/workspace")
+        open_invitations(recipient)
         recipient.get_by_role("button", name="Register profile", exact=True).click()
         expect(recipient.get_by_text("Profile registered.", exact=True)).to_be_visible()
         teammate_id = recipient.locator("#invitation-user-id").inner_text()
@@ -3439,13 +3586,25 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
         recipient.route(
             origin + "/api/v2/workspaces?limit=100", lambda route: route.fulfill(json=[]), times=1
         )
-        with recipient.expect_response(origin + f"/api/v2/workspaces/{workspace_id}") as selected:
-            # Report a failed decision directly instead of as a 30 s timeout (FP-065).
+        seen = []
+        recipient.on("request", lambda r: seen.append(f"{r.method} {r.url.removeprefix(origin)}"))
+        recipient.on("response", lambda r: seen.append(f"{r.status} {r.url.removeprefix(origin)}"))
+        recipient.on("requestfailed", lambda r: seen.append(f"failed {r.url} {r.failure}"))
+        recipient.on("pageerror", lambda error: seen.append(f"page error {error}"))
+        try:
             with recipient.expect_response(
-                lambda r: r.url.endswith("/decision") and r.request.method == "POST"
-            ) as decision:
-                incoming.get_by_role("button", name="Accept invitation", exact=True).click()
-            assert decision.value.status == 200, (decision.value.status, decision.value.text())
+                origin + f"/api/v2/workspaces/{workspace_id}"
+            ) as selected:
+                # Report a failed decision directly instead of as a 30 s timeout (FP-065).
+                with recipient.expect_response(
+                    lambda r: r.url.endswith("/decision") and r.request.method == "POST"
+                ) as decision:
+                    incoming.get_by_role("button", name="Accept invitation", exact=True).click()
+                assert decision.value.status == 200, (decision.value.status, decision.value.text())
+        except PlaywrightTimeoutError as error:
+            # FP-065 has no known cause yet, so show what the page did.
+            messages = recipient.locator("[role=status]").all_text_contents()
+            raise AssertionError(f"{seen} {[m for m in messages if m]}") from error
         assert selected.value.status == 200
         expect(recipient.get_by_text("Invitation accepted.", exact=True)).to_be_visible()
         expect(selection).to_have_value(workspace_id)
@@ -3708,6 +3867,7 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         draft = page.get_by_role("listitem").filter(has_text="Private rehearsal task")
         preview = page.get_by_role("form", name="Review workspace sharing")
         confirm = preview.get_by_role("button", name="Confirm sharing", exact=True)
+        open_more_actions(draft)
         draft.get_by_role("button", name="Share with workspace", exact=True).click()
         expect(confirm).to_be_enabled()
         expect(preview.get_by_text("Sharing workshop", exact=True)).to_be_visible()
@@ -3721,6 +3881,7 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         preview.get_by_role("button", name="Close sharing review", exact=True).click()
         assert json.loads(fetch(page, task_path)["text"])["visibility"] == "private"
 
+        open_more_actions(draft)
         draft.get_by_role("button", name="Share with workspace", exact=True).click()
         expect(confirm).to_be_enabled()
         revised = "Updated rehearsal task"
@@ -3747,6 +3908,7 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         expect(page.get_by_role("button", name="Retry work list", exact=True)).to_be_focused()
         page.keyboard.press("Enter")
         updated = page.get_by_role("listitem").filter(has_text=revised)
+        open_more_actions(updated)
         updated.get_by_role("button", name="Share with workspace", exact=True).click()
         expect(preview.get_by_text(revised, exact=True)).to_be_visible()
         confirm.click()
@@ -3754,6 +3916,7 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         expect(updated).to_have_count(0)
 
         event_row = page.get_by_role("listitem").filter(has_text="Workshop time")
+        open_more_actions(event_row)
         event_row.get_by_role("button", name="Share with workspace", exact=True).click()
         expect(preview.get_by_text(event["data"]["starts_at"], exact=True)).to_be_visible()
         expect(preview.get_by_text(event["data"]["ends_at"], exact=True)).to_be_visible()
@@ -3764,6 +3927,7 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         page.get_by_label("Work view", exact=True).select_option("workspace")
         expect(page.get_by_role("button", name="New task", exact=True)).to_be_hidden()
         expect(page.get_by_role("button", name="New event", exact=True)).to_be_hidden()
+        open_more_actions(updated)
         edit_task = updated.get_by_role("button", name="Edit task", exact=True)
         edit_task.click()
         expect(page.get_by_label("Task title", exact=True)).to_have_value(revised)
@@ -3775,6 +3939,7 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         page.locator("#save-task").click()
         expect(page.get_by_text("Task updated.", exact=True)).to_be_visible()
 
+        open_more_actions(event_row)
         edit_event = event_row.get_by_role("button", name="Edit event", exact=True)
         edit_event.click()
         expect(page.get_by_label("Event title", exact=True)).to_have_value("Workshop time")
@@ -3791,6 +3956,7 @@ def test_workspace_browser_reviews_and_shares_tasks_and_events(login_browser, pg
         task_row = other.get_by_role("listitem").filter(has_text=shared_task_title)
         expect(task_row).to_be_visible()
         expect(other.get_by_role("listitem").filter(has_text=shared_event_title)).to_be_visible()
+        open_more_actions(task_row)
         expect(task_row.get_by_role("button")).to_have_text(["View source evidence"])
         expect(task_row).to_contain_text("Shared with workspace")
         task_row.get_by_role("button", name="View source evidence").click()
@@ -3834,6 +4000,7 @@ def test_task_evidence_ignores_response_from_previous_workspace(login_browser, l
         }""",
         late_status,
     )
+    open_more_actions(page.locator("#work-items > li"))
     page.get_by_role("button", name="View source evidence").click()
     expect(page.get_by_text("Loading source evidence…", exact=True)).to_be_visible()
     selector.select_option(second)
@@ -3927,7 +4094,7 @@ def test_workspace_browser_ignores_late_work_from_previous_selection(login_brows
         held[0].fulfill(response=stale)
     else:
         held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.delayedWorkHandled === true")
+    page.wait_for_function("() => window.delayedWorkHandled === true")
     expect(selector).to_have_value(second)
     expect(current_item).to_be_visible()
     expect(page.get_by_text(first_title, exact=True)).to_have_count(0)
@@ -4125,6 +4292,8 @@ def test_first_run_creates_private_workspace_in_one_step(login_browser):
     page.reload()
     expect(selector).to_have_value(created["id"])
     expect(welcome).to_be_hidden()
+    expect(page.locator("#create-workspace")).to_be_hidden()
+    page.get_by_role("button", name="New workspace", exact=True).click()
     expect(name).to_have_value("")
 
 
@@ -4145,6 +4314,11 @@ def test_single_workspace_is_selected_on_load(login_browser):
     assert made["status"] == 201
     workspace_id = json.loads(made["text"])["id"]
     seed_browser_work(page, workspace_id, ["Seeded single workspace task"])
+    page.get_by_role("button", name="Refresh workspaces", exact=True).click()
+    expect(page.get_by_label("Workspace", exact=True)).to_have_value(workspace_id)
+    expect(page.locator("#create-workspace")).to_be_hidden()
+    page.get_by_role("button", name="New workspace", exact=True).click()
+    expect(page.get_by_label("Workspace name", exact=True)).to_have_value("")
     page.reload()
     expect(page.get_by_label("Workspace", exact=True)).to_have_value(workspace_id)
     expect(page.get_by_text("Seeded single workspace task", exact=True)).to_be_visible()
@@ -4213,7 +4387,8 @@ def test_copy_user_id_and_owner_invites_by_pasted_id(login_browser):
     page, context, origin, provider, _, _ = login_browser
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
     open_workspace(page, origin, provider)
-    page.get_by_role("button", name="Create workspace").click()
+    create_workspace_in_browser(page, origin, "Clipboard workspace")
+    open_invitations(page)
     user_id = page.locator("#invitation-user-id")
     expect(user_id).not_to_have_text("")
     expect(page.locator("#invitation-id-help")).to_contain_text("send this ID to its owner")
@@ -4233,7 +4408,8 @@ def test_copy_user_id_falls_back_to_selection(login_browser, mode):
 
     page, _, origin, provider, _, _ = login_browser
     open_workspace(page, origin, provider)
-    page.get_by_role("button", name="Create workspace").click()
+    create_workspace_in_browser(page, origin, "Clipboard workspace")
+    open_invitations(page)
     user_id = page.locator("#invitation-user-id")
     expect(user_id).not_to_have_text("")
     if mode == "rejected":

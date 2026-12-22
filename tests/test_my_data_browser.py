@@ -57,6 +57,8 @@ def join_team(page, origin, provider, pg):
     )
     assert shared["status"] == 201
     page.reload()
+    lb.wait_for_workspace_list(page)
+    lb.open_navigation(page)
     page.get_by_label("Workspace", exact=True).select_option(str(team))
     return team, own, me
 
@@ -71,7 +73,7 @@ def test_download_and_leave_workspace(login_browser, pg):
         lambda m: csp.append(m.text) if "Content Security Policy" in m.text else None,
     )
     team, own, me = join_team(page, origin, provider, pg)
-    page.get_by_role("button", name="Your data", exact=True).click()
+    mobile.view(page, "Your data")
     expect(page.locator("#leave-summary")).to_contain_text("Leaving is permanent")
     with page.expect_download() as downloaded:
         page.get_by_role("button", name="Download my data", exact=True).click()
@@ -119,7 +121,7 @@ def test_last_owner_sees_why_they_cannot_leave(login_browser):
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
     lb.create_workspace_in_browser(page, origin, "Solo workspace")
-    page.get_by_role("button", name="Your data", exact=True).click()
+    mobile.view(page, "Your data")
     expect(page.locator("#leave-summary")).to_contain_text("only owner")
     expect(page.get_by_role("button", name="Leave workspace…")).to_be_hidden()
     expect(page.get_by_role("button", name="Download my data")).to_be_visible()
@@ -129,7 +131,7 @@ def test_last_owner_sees_why_they_cannot_leave(login_browser):
 def test_your_data_fits_phones_and_passes_axe(login_browser, login_browser_context, pg):
     page, _, origin, provider, _, _ = login_browser
     join_team(page, origin, provider, pg)
-    page.get_by_role("button", name="Your data", exact=True).click()
+    mobile.view(page, "Your data")
     page.get_by_role("button", name="Download my data").wait_for()
     mobile.check(page, "your data", 360)
     page.get_by_role("button", name="Leave workspace…", exact=True).click()
@@ -143,7 +145,7 @@ def test_sole_owner_deletes_workspace_after_typing_its_name(login_browser, pg):
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
     workspace = lb.create_workspace_in_browser(page, origin, "Disposable workspace")
-    page.get_by_role("button", name="Your data", exact=True).click()
+    mobile.view(page, "Your data")
     delete = page.get_by_role("button", name="Delete workspace permanently")
     confirm = page.get_by_label("Type Disposable workspace to confirm")
     expect(delete).to_be_disabled()
@@ -171,6 +173,6 @@ def test_member_cannot_delete_shared_workspace(login_browser, pg):
 
     page, _, origin, provider, _, _ = login_browser
     join_team(page, origin, provider, pg)
-    page.get_by_role("button", name="Your data", exact=True).click()
+    mobile.view(page, "Your data")
     expect(page.locator("#delete-summary")).to_contain_text("Only an owner can delete")
     expect(page.get_by_role("button", name="Delete workspace permanently")).to_be_hidden()
