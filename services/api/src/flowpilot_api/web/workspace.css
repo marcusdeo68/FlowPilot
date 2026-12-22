@@ -343,8 +343,9 @@ button, #sign-in {
 :is(#workspace-views [aria-pressed=true], .row-action):disabled { opacity: 1; }
 :focus-visible { outline: 3px solid var(--fp-focus); outline-offset: 2px; }
 :focus { scroll-margin: 12px; }
+/* Never the background: a button that changes role would show its new ink on its old fill. */
 :where(button, a, select, summary, input, textarea) {
-  transition: background-color var(--ds-ease), border-color var(--ds-ease), box-shadow var(--ds-ease);
+  transition: border-color var(--ds-ease), box-shadow var(--ds-ease);
 }
 @media (hover: hover) {
   button:enabled:hover, summary:hover, .btn-icon:enabled:hover { background: var(--fp-surface-alt); }
@@ -689,8 +690,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .entry-details > span:has(time) { border-top: var(--line); font-stretch: 90%; }
 .entry-details .chips { display: grid; }
 .entry-details .chip { border-top: var(--line); border-radius: 0; }
-.entry-details .chip { background: none; }
-.entry-details .chip:not([class*="chip-"]) { color: var(--fp-text); }
+.entry-details .chip:not([class*="chip-"]) { color: var(--fp-text); background: none; }
 .entry-details .chip[data-label]::before { content: attr(data-label); display: inline-block; width: 6rem; font-weight: 450; }
 .entry-details .chips .visually-hidden { position: absolute; }
 .entry-inspector > .task-actions:not(.delete-confirm) { margin-top: 0; }

@@ -38,6 +38,7 @@ def test_late_strips_slide_out_on_today_only(login_browser, width):
     lb.seed_browser_work(page, workspace, ["Any time"])
     page.set_viewport_size({"width": width, "height": 900})
     page.reload()
+    lb.wait_for_workspace_list(page)
 
     def slid():
         bay = page.locator("#work-items").bounding_box()
