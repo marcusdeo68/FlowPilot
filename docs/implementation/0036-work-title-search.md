@@ -25,3 +25,4 @@ and foreign items, existing view filters, and pagination. A Chromium regression
 exercises the search, no-match feedback, and clearing. There is no schema
 migration. This search covers titles in the work list. For larger workspaces,
 measure query performance before adding an index or expanding the search.
+[0036b](0036b-title-search-performance.md) later did that and added the index.

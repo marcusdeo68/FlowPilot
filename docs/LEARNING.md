@@ -942,6 +942,6 @@ median, not the mean, is used for the later samples.
 ## Picking an index by how many rows match
 
 Run [the title benchmark](implementation/0036b-title-search-performance.md).
-Why does PostgreSQL choose a different plan for review and Orchid? Replace
-the common two-letter term with a missing pair and compare blocks visited.
-Explain why the database p95 cannot be used as the whole site's response time.
+Why does PostgreSQL choose a different plan for `review`, `OrChId` and `qx`? Put the old
+`strpos` filter back for `qx` only, keep both indexes, and compare the blocks read. Then
+explain why the database p95 cannot be used as the whole site's response time.

@@ -2,91 +2,179 @@
 
 ## What changed
 
-[Title search](0036-work-title-search.md) still accepts a literal substring in
-the POST body. Both page routes call the same work service filter after the
-membership check. For terms with three consecutive letters or digits the
-filter binds a lowercase-comparable LIKE pattern. It escapes the escape
-character first, then percent and underscore. Searching for `Budget_` finds
-`Budget_draft` and excludes `BudgetXdraft`. Short or punctuation-only
-terms keep strpos because they can lack a useful trigram. Visibility, sort
-keys, cursor validation and the extra row used to detect another page remain
-unchanged.
+[Title search](0036-work-title-search.md) finds the same titles as before, from an index
+when that helps. The term arrives in the POST body, and both page routes call the same
+work service filter after the membership check. Visibility, sort keys, cursors and the
+extra row that detects another page are unchanged.
 
-A GIN index maps three-character sequences in lowercase titles to candidate
-rows. PostgreSQL rechecks the pattern. This helped rare matches, but on an
-early 100,000-row run the frequent term review still touched 2,272 blocks.
-A B-tree ordered by workspace, creation time and ID lets a frequent match
-stop as soon as the newest-first page fills. ANALYZE collects statistics on
-the expression so the planner can choose between those strategies. With
-both indexes and fresh statistics the same frequent query touched six blocks.
+The filter was `strpos(lower(title), lower(term)) > 0`, which no index can serve. It is now
+`lower(title) LIKE lower(pattern) ESCAPE '!'`. The pattern is the term between two `%`
+signs, with `!`, `%` and `_` escaped, so they match themselves. For example, `Budget_`
+becomes `%Budget!_%`, finds `Budget_draft` and excludes `BudgetXdraft`. Naming the escape
+character also makes a backslash ordinary.
 
-## Reproduce
+Migration `0036_title_trgm` adds two indexes and refreshes the table's statistics:
 
-Use [the isolated PostgreSQL setup](0013-local-postgres-tests.md) with
-FLOWPILOT_TEST_DATABASE_URL pointing to a disposable database ending in
-`_test`. Run from the repository root with the project environment active.
+- `work_items_title_trgm`, a GIN index of the three-character sequences (trigrams) in each
+  lowercase title. It gives candidate rows for a selective term, and PostgreSQL rechecks
+  each one against the pattern.
+- `work_items_page_order`, a B-tree on workspace, creation time and ID. A common term, or
+  no term, stops as soon as the newest-first page is full.
+
+## Why one filter, planned for each term
+
+The first version kept `strpos` for terms without three consecutive letters or digits,
+because such a pattern can make the trigram index read everything. Review found that this
+made those searches slower than before. PostgreSQL cannot estimate how often `strpos`
+matches and assumes a third of the rows, so it walked the page-order index through the
+whole workspace looking for a match that was rare or missing. With `LIKE` it can see
+that the pattern has no usable trigram and reads the table once, as before. It can also
+use the index for terms such as `l z`, where the word boundary supplies a trigram.
+
+That choice needs the actual term. On a pooled connection the driver prepares a query it
+has repeated, and PostgreSQL may then reuse one plan for every term. A search therefore
+sets `plan_cache_mode = force_custom_plan` for its own transaction. `SET LOCAL` ends with
+the transaction, also after an error, so the next user of the connection gets the normal
+setting. The only other statement it covers is the evidence lookup that follows the search.
+The cost is one extra round trip per search. The Railway pilot opens a new connection per
+request, so it never reached this case.
+
+## Evidence
+
+All local, PostgreSQL 17.12, synthetic rows, 2026-12-21 and 22, with other work running on the
+same computer. Expect the times to vary; the blocks read are steadier.
+
+**Same results.** 5,639 generated titles and 3,096 terms were compared in five database
+locales (glibc `en_US.utf8`, `C`, ICU `en-US`, ICU `tr-TR`, and the built-in `C.UTF-8`).
+They mix `%`, `_`, `!`, backslashes, quotes, spaces, one- and two-letter terms, combining
+marks, `İ`, `ı`, `ß`, `ẞ`, Greek sigmas, ligatures, Chinese, Thai, Georgian and emoji.
+The old filter, `LIKE` reading the table, and `LIKE` through the index returned the same
+rows every time (about 200,000 matching pairs in each locale). A smaller version runs in
+`tests/test_title_trgm.py`.
+
+**Benchmark.** Server execution time in milliseconds for the first 21 rows, two warmups
+and 31 samples. Blocks are for the last run.
+
+| Rows | Term | Median before | After | p95 before | After | Blocks | Access after |
+|---:|---|---:|---:|---:|---:|---:|---|
+| 1,000 | OrChId | 1.098 | 0.143 | 1.343 | 0.211 | 23 / 11 | work_items_title_trgm |
+| 1,000 | absentword | 1.063 | 1.075 | 2.229 | 1.329 | 23 / 23 | Seq Scan |
+| 1,000 | review | 1.363 | 0.163 | 1.992 | 0.303 | 23 / 5 | work_items_page_order |
+| 1,000 | ew | 1.533 | 0.165 | 3.708 | 0.231 | 23 / 5 | work_items_page_order |
+| 1,000 | qx (no match) | 1.207 | 1.024 | 1.461 | 1.117 | 23 / 23 | Seq Scan |
+| 10,000 | OrChId | 21.839 | 0.162 | 27.344 | 0.235 | 223 / 20 | work_items_title_trgm |
+| 10,000 | absentword | 19.866 | 0.094 | 25.741 | 0.123 | 223 / 17 | work_items_title_trgm |
+| 10,000 | review | 23.506 | 0.154 | 36.371 | 0.191 | 223 / 5 | work_items_page_order |
+| 10,000 | ew | 20.256 | 0.155 | 35.837 | 0.189 | 223 / 5 | work_items_page_order |
+| 10,000 | qx (no match) | 16.237 | 14.247 | 26.032 | 20.816 | 223 / 229 | Seq Scan |
+| 100,000 | OrChId | 184.237 | 0.648 | 230.750 | 0.819 | 2269 / 114 | work_items_title_trgm |
+| 100,000 | absentword | 152.754 | 0.122 | 179.605 | 0.240 | 2269 / 25 | work_items_title_trgm |
+| 100,000 | review | 190.089 | 0.171 | 252.604 | 0.195 | 2269 / 6 | work_items_page_order |
+| 100,000 | ew | 209.681 | 0.179 | 246.884 | 0.236 | 2269 / 6 | work_items_page_order |
+| 100,000 | qx (no match) | 137.710 | 235.060 | 198.448 | 302.749 | 2269 / 2229 | Seq Scan |
+
+**Terms with no usable trigram.** These cannot use the trigram index, so the old and new
+versions both read the whole table. They were compared in pairs, one after the other, on
+two databases with the same rows. The table gives the range of new time divided by old time
+over the terms tried (`qx`, `zq` and `%` in every row, plus `q`, `!?` and `é` up to 100,000
+rows). The server time is the query alone. The client time also has the extra round trip.
+
+| Rows | Pairs | Server time, new / old | Client time, new / old | Plans, old / new |
+|---:|---:|---:|---:|---|
+| 1,000 | 60 | 0.85 to 0.99 | 1.08 to 1.45 | one process / one process |
+| 10,000 | 40 | 0.83 to 1.00 | 0.98 to 1.15 | one process / one process |
+| 100,000 | 21 | 1.33 to 1.97 | 1.31 to 1.81 | parallel / one process |
+| 200,000 | 11 | 0.90 to 1.15 | 1.01 to 1.27 | parallel / parallel |
+
+So around 100,000 rows such a search **is slower** than before: about 190 to 300 ms on the
+server against 135 to 170 ms. It is not more work. Reading the same table in one
+process took a minimum of 126 to 138 ms with `LIKE` and 135 to 143 ms with `strpos`. The old
+estimate of a third of the rows made a parallel worker look worthwhile, and the better
+estimate does not until the table is larger. At 1,000 rows the client difference was 2 to
+9 ms through Docker Desktop on a busy computer.
+
+**The rejected `strpos` branch.** With 100,000 rows stored in random order, a missing
+two-letter term read 2,295 blocks before, 83,886 with the `strpos` branch (about 420 to
+540 ms) and 2,295 now.
+
+**The planning setting.** On one pooled connection, with 100,000 rows in creation order, a
+two-letter search with three matches went from 158 to 437 ms once PostgreSQL reused one plan
+for every term. With the setting it stayed near 130 ms. Planning the evidence lookup again
+costs about 0.5 ms.
+
+**Cost.** At 100,000 tasks the indexes take 7,831,552 and 5,914,624 bytes (13.1 MiB
+together). Inserting 500 rows took a median 73 ms with them and 43 ms without.
+
+Reproduce the table and the checks with [the isolated PostgreSQL
+setup](0013-local-postgres-tests.md) and `FLOWPILOT_TEST_DATABASE_URL` naming a disposable
+database that ends in `_test`:
 
 ```sh
 python -m pytest -q -s tests/benchmark_title_search.py
 python -m pytest -q tests/test_title_trgm.py tests/test_work_pages.py tests/test_work_sorting.py
 ```
 
-The opt-in benchmark runs in a fresh migrated fixture schema per size. It
-removes both new indexes, seeds deterministic task IDs, timestamps and
-titles in one workspace and analyzes the table. Every seventh task is
-private to another creator. It measures the old predicate, rebuilds both
-indexes from the migrated definitions, analyzes again and compares the
-same ordered first 21 IDs. This exercises the page SQL and current predicate
-builder with the visibility condition. It excludes token validation,
-membership lookup, evidence hydration, networking and browser rendering.
+## Deployment
 
-## Evidence
+The migration needs PostgreSQL 13 or later and the `pg_trgm` extension, which ships with
+PostgreSQL and is marked trusted. A role that is not a superuser can install it if it has
+CREATE on the database. An extension that is already installed is used where it is.
 
-Local PostgreSQL 17.12, 2026-12-21, base 394bf15 with migration 0036.
-Each cell uses server execution time in milliseconds from EXPLAIN (ANALYZE,
-BUFFERS, TIMING OFF, FORMAT JSON), two warmups and 31 samples. The p95 is
-the 30th ordered sample. Blocks are shared hits plus reads for the final
-plan, before / after. Other local tests were running, so expect variation.
+On Railway the pre-deploy command runs `alembic upgrade head` with the same
+`FLOWPILOT_DATABASE_URL` as the app ([0032](0032-railway-pilot.md)). If the migration
+fails, the new version does not start, so check that role's rights first. This query only reads:
 
-| Rows | Term | Median before | After | p95 before | After | Blocks | Final access |
-|---:|---|---:|---:|---:|---:|---:|---|
-| 1,000 | OrChId | 0.914 | 0.124 | 1.108 | 0.149 | 23 / 11 | work_items_title_trgm |
-| 1,000 | absentword | 0.951 | 0.929 | 1.111 | 1.108 | 23 / 23 | Seq Scan |
-| 1,000 | review | 1.112 | 0.147 | 1.413 | 0.196 | 23 / 5 | work_items_page_order |
-| 1,000 | ew | 1.275 | 0.165 | 1.613 | 0.262 | 23 / 5 | work_items_page_order |
-| 10,000 | OrChId | 9.061 | 0.183 | 18.983 | 0.267 | 223 / 20 | work_items_title_trgm |
-| 10,000 | absentword | 8.105 | 0.090 | 9.376 | 0.213 | 223 / 17 | work_items_title_trgm |
-| 10,000 | review | 10.678 | 0.149 | 13.726 | 0.239 | 223 / 5 | work_items_page_order |
-| 10,000 | ew | 11.926 | 0.146 | 19.835 | 0.190 | 223 / 5 | work_items_page_order |
-| 100,000 | OrChId | 73.476 | 0.622 | 104.409 | 0.763 | 2269 / 114 | work_items_title_trgm |
-| 100,000 | absentword | 60.897 | 0.107 | 78.922 | 0.212 | 2269 / 25 | work_items_title_trgm |
-| 100,000 | review | 77.738 | 0.146 | 99.786 | 0.220 | 2269 / 6 | work_items_page_order |
-| 100,000 | ew | 77.689 | 0.161 | 108.136 | 0.228 | 2269 / 6 | work_items_page_order |
+```sql
+SELECT current_user AS role,
+       current_setting('server_version') AS version,
+       (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS superuser,
+       has_database_privilege(current_database(), 'CREATE') AS may_create_in_database,
+       (SELECT bool_or(trusted) FROM pg_available_extension_versions WHERE name = 'pg_trgm')
+           AS trigram_trusted,
+       (SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+         WHERE e.extname = 'pg_trgm') AS trigram_installed_in,
+       (SELECT has_schema_privilege(n.oid, 'USAGE') FROM pg_namespace n
+         WHERE n.nspname = COALESCE((SELECT x.nspname FROM pg_extension e
+             JOIN pg_namespace x ON x.oid = e.extnamespace WHERE e.extname = 'pg_trgm'),
+             'public')) AS may_use_schema,
+       (SELECT pg_get_userbyid(c.relowner) = current_user FROM pg_class c
+         WHERE c.oid = to_regclass('work_items')) AS owns_work_items,
+       (SELECT count(*) FROM work_items) AS work_items;
+```
 
-At 100,000 tasks the two indexes occupied 7,831,552 and 5,914,624 bytes
-(13.1 MiB combined). A 500-row insert took a median 41.125 ms without them
-and 59.004 ms with them. At 1,000 rows those medians were 24.021 and 58.716 ms,
-and at 10,000 rows 37.256 and 74.500 ms. Inserts ran indexed first with
-one warmup and five measured batches per configuration, each rolled back.
-Rollback can leave dead tuples. These estimates exclude commits and later
-GIN cleanup. The trade-off favors repeated reads in a large workspace.
+Deploy when `trigram_trusted` is not empty and either `superuser` is true, or
+`owns_work_items` and `may_use_schema` are true together with `trigram_installed_in` being
+set or both `may_create_in_database` and `trigram_trusted` being true. An empty
+`trigram_trusted` means the server does not offer the extension.
 
-The two-character term is frequent here. A rare short term can still scan
-many rows. Small datasets, deeper cursors, different title distributions,
-many workspaces, prepared generic plans and other sort orders may behave
-differently. A single local run cannot establish production latency.
+The real Alembic command was run as a role that is not a superuser. Upgrade, downgrade and
+a second upgrade passed when that role owned the database, when the extension was already
+installed in `public` or another schema, and when `search_path` left out `public`. The upgrade
+failed when the role lacked CREATE on the database and nothing was installed, when it could
+not use the extension's schema, and when `public` did not exist. Each failure rolled back
+completely: the schema stayed at 0035, which the running version expects.
 
-## Deployment and verification
+Building the indexes blocks writes to work items until the migration commits; reads
+continue. The longest blocked write was 0.2 to 0.35 seconds with 1,000 rows and 6 to 12
+seconds with 100,000. Downgrading to `0035_ai_usage_candidates` removes both indexes and
+leaves the extension, which other schemas may use.
 
-Alembic revision `0036_title_trgm` needs PostgreSQL with pg_trgm available.
-A database administrator can install the extension first. Otherwise the
-migration role needs permission to install it in public. Existing extension
-schemas are resolved from the catalog. Schedule the regular index builds in
-a quiet window because they can block writes. Apply `alembic upgrade head`
-before starting the new API. Downgrading to `0035_ai_usage_candidates`
-removes both indexes and leaves the shared extension in place.
+## Limitations
 
-The regression tests cover literal escaping on both routes, privacy, cursor
-ordering and upgrade/downgrade. See [status](../STATUS.md) for verification
-limits. Next, compare end-to-end latency and sustained writes on realistic
-multi-workspace data before extrapolating to the hosted pilot.
+- A rare or missing one- or two-letter term still reads the whole table, and around
+  100,000 rows takes longer than before (see above).
+- In a very large workspace, a filter that matches nothing can now be slower than before,
+  because PostgreSQL walks the page-order index first. With 100,000 randomly ordered
+  rows, a High priority filter with no matches went from about 100 to 420 ms. The
+  unfiltered page went from about 170 to 0.2 ms.
+- Sorting by due date or priority still collects every match before the first page.
+- PostgreSQL does not remove unused trigrams from a GIN index. Three-character pieces of a
+  deleted title can stay in the database files, without the title or its owner, until
+  someone runs `REINDEX INDEX work_items_title_trgm`.
+- These are local measurements. They do not include sign-in, evidence, the network or the
+  browser, and they do not show Railway's speed.
+
+## Next
+
+Run the query above against the hosted database, then deploy in a quiet minute and
+compare search times there. See [status](../STATUS.md) for what has been verified.

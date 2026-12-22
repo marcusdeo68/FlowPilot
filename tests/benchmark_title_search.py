@@ -71,7 +71,7 @@ def test_title_search_benchmark(setup, size):
                 c.exec_driver_sql(ordering)
                 c.execute(text("ANALYZE work_items"))
             metrics = {}
-            for term in ("OrChId", "absentword", "review", "ew"):
+            for term in ("OrChId", "absentword", "review", "ew", "qx"):
                 if indexed:
                     predicate, values, _ = _page_filters(
                         visibility=None, task_status=None, project_id=None, priority=None, q=term

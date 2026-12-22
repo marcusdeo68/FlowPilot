@@ -4,7 +4,6 @@ Only a verified authentication adapter may construct Principal for an API.
 No request is permitted to assert its own issuer/subject or role.
 """
 
-import re
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
@@ -280,16 +279,25 @@ def _page_filters(
         sql += " AND kind = 'task' AND COALESCE(task_priority, 'normal') = :priority"
         params["priority"] = priority
     title_query = q.strip()
-    # A pattern without a run of three word characters can scan the whole GIN index.
-    if re.search(r"[^\W_]{3}", title_query):
-        # Keep LIKE literal. A fixed escape also makes backslashes ordinary characters.
+    if title_query:
+        # A literal substring match written as LIKE, so the trigram index can serve it.
+        # The planner avoids that index for a term with no usable trigram, provided it
+        # knows the term: see _plan_for_term.
+        # Naming the escape character makes a backslash in the term ordinary.
         pattern = title_query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
         sql += " AND lower(title) LIKE lower(:title_query) ESCAPE '!'"
         params["title_query"] = f"%{pattern}%"
-    elif title_query:
-        sql += " AND strpos(lower(title), lower(:title_query)) > 0"
-        params["title_query"] = title_query
     return sql, params, unfinished
+
+
+def _plan_for_term(connection: Connection, q: str) -> None:
+    """Plan this transaction's title search for its own term (0036b).
+
+    A pooled connection prepares a repeated query and may then reuse one plan for every
+    term, which reads the whole trigram index for a term with no usable trigram.
+    """
+    if q.strip():
+        connection.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
 
 
 def _filtered_text(sql: str, unfinished: bool) -> TextClause:
@@ -686,6 +694,7 @@ class WorkService:
                     raise WorkNotFound
                 boundary += " AND (created_at, id) < (:created, :after)"
                 params.update(created=pivot.created_at, after=pivot.id)
+            _plan_for_term(connection, q)
             rows = (
                 connection.execute(
                     _filtered_text(
@@ -764,6 +773,7 @@ class WorkService:
                     c_created=position.created_at,
                     c_id=position.id,
                 )
+            _plan_for_term(connection, q)
             rows = (
                 connection.execute(
                     _filtered_text(

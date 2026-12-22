@@ -1,25 +1,21 @@
 # FlowPilot maintenance and implementation tracker
 
 Updated: 2026-12-22 UTC. This file records implementation evidence, known issues, and
-Updated: 2026-12-21 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
-- [0036b](implementation/0036b-title-search-performance.md) optimizes literal
-  PostgreSQL title search on the local working tree over 394bf15. Migration
-  0036 adds lowercase trigram and workspace page-order indexes. On 100,000
-  synthetic tasks a selective first-page query went from 104.409 to 0.763 ms
-  p95, with 13.1 MiB extra storage and slower bulk inserts. All three benchmark
-  sizes returned the same ordered IDs. The 54 work-page, sorting and migration
-  checks passed during development. Independent final checks passed migration
-  rollback and both search tests. Both Chromium title workflows and both
-  project-filtered sort checks passed after moving pytest's temporary
-  files into the workspace. The next step is to confirm extension
-  availability, write-lock timing and end-to-end latency on staging. No hosted
-  migration or exact-revision CI run yet.
-
+- [0036b](implementation/0036b-title-search-performance.md) serves title search from a
+  trigram index and newest-first pages from a page-order index (migration 0036, which needs
+  the `pg_trgm` extension). Results are unchanged: the old and new filters agreed on 3,096
+  terms in five database locales. In a 100,000-row benchmark a selective search went from
+  184 to 0.6 ms. Codex started it; review replaced a second filter that made rare
+  two-letter searches read far more than before. Around 100,000 rows those searches still
+  take 1.3 to 2 times as long as before, because PostgreSQL no longer adds a parallel
+  worker; at 1,000 and 10,000 rows they do not. The hosted image rehearsal passed locally. Before
+  deploying, run the note's read-only query to confirm the Railway role may install the
+  extension. Nothing is deployed.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at
   the end of **Your data**, for the last 7, 30 or 90 days. Missing numbers read "Unknown" or
   "Not enough data", never zero. No API, migration or permission change. Built on 0125.

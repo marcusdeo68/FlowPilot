@@ -275,8 +275,8 @@ commitment endpoints still have no identity or workspace authorization. See
 ## PostgreSQL foundation (internal service)
 
 The [title search migration](docs/implementation/0036b-title-search-performance.md)
-requires PostgreSQL's pg_trgm extension. Preinstall it or use a migration role
-with permission to install it in public. Plan for blocked writes during index creation.
+needs PostgreSQL's `pg_trgm` extension. Preinstall it, or run migrations as a role with
+CREATE on the database. It briefly blocks writes to work items.
 
 The signed-in workspace uses versioned Alembic migrations and authorized
 PostgreSQL services for manual sources, typed work, sharing, and audit history.
