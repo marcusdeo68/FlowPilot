@@ -1,5 +1,37 @@
 "use strict";
 
+const paletteControl = document.querySelector("#workspace-palette");
+// A cached shell from the previous release may not include the chooser yet.
+if (paletteControl) {
+  const paletteStorageKey = "flowpilot.appearance.palette";
+  const defaultPalette = "rose-mint";
+
+  function applyWorkspacePalette(value) {
+    const allowed = [...paletteControl.options].some(option => option.value === value);
+    const palette = allowed ? value : defaultPalette;
+    paletteControl.value = palette;
+    if (palette === defaultPalette) delete document.documentElement.dataset.palette;
+    else document.documentElement.dataset.palette = palette;
+  }
+
+  try {
+    applyWorkspacePalette(localStorage.getItem(paletteStorageKey));
+  } catch {
+    applyWorkspacePalette(defaultPalette);
+  }
+
+  paletteControl.addEventListener("change", () => {
+    applyWorkspacePalette(paletteControl.value);
+    try {
+      if (paletteControl.value === defaultPalette) localStorage.removeItem(paletteStorageKey);
+      else localStorage.setItem(paletteStorageKey, paletteControl.value);
+    } catch {
+      // Storage may be blocked. The chosen palette still works for this page.
+    }
+  });
+  paletteControl.closest(".appearance-setting").hidden = false;
+}
+
 const sessionStatus = document.querySelector("#session-status");
 const writeLimitStatus = document.querySelector("#write-limit-status");
 // The server's exact detail for the account-wide write limit (0077). Feedback
@@ -19,6 +51,9 @@ const select = document.querySelector("#workspace-select");
 const workspaceStatus = document.querySelector("#workspace-status");
 const refreshWorkspaces = document.querySelector("#refresh-workspaces");
 const form = document.querySelector("#create-workspace");
+const newWorkspace = document.querySelector("#new-workspace");
+const workTools = document.querySelector("#work-tools");
+const filterSummary = document.querySelector("#filter-summary");
 const nameInput = document.querySelector("#workspace-name");
 const createButton = form.querySelector("button");
 const createStatus = document.querySelector("#create-status");
@@ -27,6 +62,8 @@ const showWork = document.querySelector("#show-work");
 const showInbox = document.querySelector("#show-inbox");
 const showNotes = document.querySelector("#show-notes");
 const showAccess = document.querySelector("#show-access");
+const showCalendar = document.querySelector("#show-calendar");
+const monthToggle = document.querySelector("#schedule-month-toggle");
 const showData = document.querySelector("#show-data");
 const dataPanel = document.querySelector("#data-panel");
 const inboxPanel = document.querySelector("#inbox-panel");
@@ -63,6 +100,9 @@ const retryReviews = document.querySelector("#retry-today-reviews");
 const reviewInInbox = document.querySelector("#review-in-inbox");
 const workViewLabel = document.querySelector("#work-view-label");
 const workView = document.querySelector("#work-view");
+const workQuick = document.querySelector("#work-quick");
+const workQuickDue = document.querySelector("#work-quick-due");
+const workQuickPriority = document.querySelector("#work-quick-priority");
 const savedTaskOption = new Option("Saved task", "saved-task");
 const taskStatusFilter = document.querySelector("#task-status-filter");
 const workTaskStatus = document.querySelector("#work-task-status");
@@ -70,6 +110,7 @@ const workTaskStatus = document.querySelector("#work-task-status");
 const DEFAULT_TASK_STATUS = "unfinished_work";
 const workPriority = document.querySelector("#work-priority");
 const workSort = document.querySelector("#work-sort");
+const workGroup = document.querySelector("#work-group");
 const projectFilter = document.querySelector("#project-filter");
 const projectCreate = document.querySelector("#project-create");
 const workProject = document.querySelector("#work-project");
@@ -98,6 +139,8 @@ const taskDueDate = document.querySelector("#task-due-date");
 const taskProject = document.querySelector("#task-project");
 const taskPriority = document.querySelector("#task-priority");
 const taskRepeat = document.querySelector("#task-repeat");
+const taskOptions = document.querySelector("#task-options");
+const taskOptionsSummary = document.querySelector("#task-options-summary");
 const taskRepeatInterval = document.querySelector("#task-repeat-interval");
 const saveTask = document.querySelector("#save-task");
 const cancelTask = document.querySelector("#cancel-task");
@@ -127,6 +170,7 @@ let expiresTimer;
 let nextCursor;
 let loadingDueMore = false;
 let workQuery = "";
+let quickWorkView;
 let dueFilterDate = "";
 let ownId;
 let editingTask;
@@ -151,6 +195,7 @@ let workspaceSelectionBusy = false;
 // True until a load lists a workspace, and again after a load lists none or fails
 // (the select is then empty): the views stay hidden and only the setup shows (0079).
 let noWorkspaces = true;
+let suggestedWorkspaceName = false;
 let projects = [];
 let projectsWorkspace = "";
 let projectVersion = 0;
@@ -189,7 +234,14 @@ const events = createWorkspaceEvents({
     if (!canWriteWork() || workspaceSelectionBusy) return;
     return { path: "workspaces/" + encodeURIComponent(select.value), csrf: session.csrf_token };
   },
+  day: () => week.selectedDay(),
   reload(message, restoreFocus, finished) {
+    if (isAgendaView()) {
+      loadWorkView();
+      events.showFeedback(message);
+      workHeading.focus();
+      return;
+    }
     // A canceled event leaves the default list; say where it went (0105a).
     if (finished && selectedTaskStatus() === DEFAULT_TASK_STATUS) {
       message += " To see it, choose Any status in Task status.";
@@ -209,8 +261,22 @@ const events = createWorkspaceEvents({
 const reminders = createWorkspaceReminders({ request, expired, localDate, ownId: () => ownId });
 const place = createWorkspacePlace();
 // A reopen that could not run yet (no profile or workspace list) waits for the next
-// successful load, unless the person picks a workspace first (#117 audit F2).
+// successful load, unless the person chooses where to be first (#117 audit F2, FP-078).
 let placePending = false;
+// Every control that is such a choice. The due date filter, the Schedule layout and Today's
+// shortcuts are not listed: they appear only after one of these.
+const PLACE_CHOICES = {
+  change: "#workspace-select, #work-view, #task-status-filter select",
+  click: "#workspace-views button, #manage-access, #show-data, #project-destinations button,"
+    + " #work-quick button, #reset-scope, #clear-work-search",
+  submit: "#quick-search-form, #work-search",
+};
+for (const [type, controls] of Object.entries(PLACE_CHOICES)) {
+  // Capture, so the choice counts before the control's own handler loads anything.
+  workspace.addEventListener(type, event => {
+    if (event.target.closest(controls)) placePending = false;
+  }, true);
+}
 const PLACE_VIEWS = ["today", "work", "inbox", "notes"];
 
 const week = createWorkspaceWeek({
@@ -218,7 +284,7 @@ const week = createWorkspaceWeek({
   expired,
   context() {
     // Not gated on workspaceSelectionBusy: loadWorkspaces renders the new selection while busy.
-    if (!session || !select.value || !isWeekView()) return;
+    if (!session || !select.value || !isAgendaView()) return;
     return "workspaces/" + encodeURIComponent(select.value);
   },
   denied: clearDeniedFocus,
@@ -354,7 +420,37 @@ const invitations = createWorkspaceInvitations({
   },
 });
 
-const gmail = createWorkspaceGmail({ request, expired });
+// Anything is imported into the open workspace, and only with write access to it.
+const importTarget = () => (canWriteWork() && select.value ? select.value : undefined);
+const gmail = createWorkspaceConnection({
+  name: "gmail",
+  label: "Gmail",
+  words: GMAIL_WORDS,
+  request,
+  expired,
+  target: importTarget,
+  imported: () => inbox.reload(),
+});
+// Events are loaded when the person opens Today or Work items, so nothing reloads here.
+const calendar = createWorkspaceConnection({
+  name: "calendar",
+  label: "Google Calendar",
+  words: CALENDAR_WORDS,
+  request,
+  expired,
+  target: importTarget,
+});
+// Ending Slack access also deletes its imported messages, so the inbox reloads.
+const slack = createWorkspaceConnection({
+  name: "slack",
+  label: "Slack",
+  words: SLACK_WORDS,
+  request,
+  expired,
+  target: importTarget,
+  imported: () => inbox.reload(),
+  ended: () => inbox.reload(),
+});
 const pilotFeedback = createWorkspaceFeedback({
   request,
   expired,
@@ -419,7 +515,10 @@ function closeTaskEditor() {
   taskOpener = undefined;
   loadedTitle = loadedDescription = undefined;
   taskEditor.reset();
+  taskOptionsSummary.textContent = "";
+  taskOptions.open = false;
   taskEditor.hidden = true;
+  delete taskEditor.dataset.mode;
   saveTask.disabled = false;
   cancelTask.disabled = false;
   taskTitle.readOnly = taskDescription.readOnly = taskDueDate.readOnly = false;
@@ -446,6 +545,8 @@ function clearWork() {
 }
 
 function clearSession() {
+  searchDialog.close();
+  searchInput.value = "";
   sessionVersion += 1;
   reminders.clear();
   session = undefined;
@@ -455,13 +556,15 @@ function clearSession() {
   noWorkspaces = true;
   writeLimitStatus.textContent = "";
   clearTimeout(expiresTimer);
-  inbox.clear();
+  inbox.signedOut();
   notes.clear();
   access.clear();
   data.clear();
   invitations.clear();
   pilotFeedback.clear();
   gmail.clear();
+  calendar.clear();
+  slack.clear();
   clearTodayLists();
   clearScheduleDeadlines();
   week.clear();
@@ -476,6 +579,10 @@ function clearSession() {
   workView.disabled = true;
   workspaceStatus.textContent = createStatus.textContent = "";
   form.reset();
+  workTools.open = false;
+  document.querySelector("#project-tools").open = false;
+  showWorkspaceForm(true);
+  newWorkspace.hidden = true;
   workspace.hidden = signOut.hidden = signIn.hidden = true;
   retrySession.hidden = resetSession.hidden = true;
   signedInAccount.hidden = true;
@@ -505,6 +612,7 @@ function canWriteWork() {
 }
 
 function syncWorkspaceNavigation() {
+  placeRail();
   const today = workspaceView === "today";
   viewNav.hidden = noWorkspaces;
   workPanel.hidden = noWorkspaces || (!today && workspaceView !== "work");
@@ -512,13 +620,13 @@ function syncWorkspaceNavigation() {
   notesPanel.hidden = noWorkspaces || workspaceView !== "notes";
   accessPanel.hidden = noWorkspaces || workspaceView !== "access";
   dataPanel.hidden = noWorkspaces || workspaceView !== "data";
-  workHeading.textContent = today ? "Today" : "Work items";
+  syncCalendarNavigation();
   todayReviews.hidden = !today;
   syncBlockedShortcut();
   todayEvents.hidden = !today;
   workViewLabel.hidden = workView.hidden = today;
   showToday.setAttribute("aria-pressed", String(today));
-  showWork.setAttribute("aria-pressed", String(workspaceView === "work"));
+
   showInbox.setAttribute("aria-pressed", String(workspaceView === "inbox"));
   showNotes.setAttribute("aria-pressed", String(workspaceView === "notes"));
   showAccess.setAttribute("aria-pressed", String(workspaceView === "access"));
@@ -526,6 +634,9 @@ function syncWorkspaceNavigation() {
 }
 
 function loadSelectedWorkspaceView(review) {
+  gmail.select();
+  calendar.select();
+  slack.select();
   reminders.select(session ? select.value || undefined : undefined, session);
   inbox.clear();
   notes.clear();
@@ -534,6 +645,15 @@ function loadSelectedWorkspaceView(review) {
   clearTodayLists();
   clearScheduleDeadlines();
   week.clear();
+  // Only task-bearing lists request the project catalog alongside their rows.
+  const loadsProjectsWithRows = workspaceView === "today"
+    || (workspaceView === "work" && !["events", "schedule"].includes(workView.value));
+  if (session && select.value && !loadsProjectsWithRows) {
+    const id = select.value;
+    void loadProjects().catch(() => {
+      if (select.value === id) projectFeedback.textContent = "Projects are unavailable.";
+    });
+  }
   if (workspaceView === "data") {
     clearWork();
     if (session && select.value) data.show(select.value, session.csrf_token, session.can_write);
@@ -570,6 +690,7 @@ function rememberPlace() {
   const work = workView.value === "saved-task" ? undefined : {
     view: workView.value, status: workTaskStatus.value, priority: workPriority.value, sort: workSort.value,
   };
+  if (work?.view === "schedule" && scheduleLayout !== "list") work.layout = scheduleLayout;
   place.remember(ownId, {
     workspace: select.value, view: PLACE_VIEWS.includes(workspaceView) ? workspaceView : undefined, work,
   });
@@ -578,6 +699,9 @@ function rememberPlace() {
 // Apply a saved place to a listed workspace. Only offered option values are used.
 function restorePlace(saved) {
   if (saved.view) workspaceView = saved.view;
+  if (saved.work.view === "schedule" && ["week", "month"].includes(saved.work.layout)) {
+    scheduleLayout = saved.work.layout;
+  }
   const controls = { view: workView, status: workTaskStatus, priority: workPriority, sort: workSort };
   for (const [field, control] of Object.entries(controls)) {
     const value = saved.work[field];
@@ -591,32 +715,61 @@ function restorePlace(saved) {
 function switchWorkspaceView(view, review) {
   if (workspaceView === view) return;
   if (view !== "work") savedTaskOption.remove();
+  quickWorkView = undefined;
   workspaceView = view;
   syncWorkspaceNavigation();
   loadSelectedWorkspaceView(review);
 }
 
+function syncWorkTools() {
+  workTools.hidden = taskStatusFilter.hidden && workSearch.hidden;
+  const labels = [];
+  if (!taskStatusFilter.hidden) {
+    labels.push(workTaskStatus.selectedOptions[0].textContent);
+    if (workPriority.value) labels.push(workPriority.selectedOptions[0].textContent + " priority");
+    if (workSort.value) labels.push("By " + workSort.selectedOptions[0].textContent.toLowerCase());
+    if (workProject.value) labels.push(workProject.selectedOptions[0].textContent);
+  }
+  if (!workSearch.hidden && workQuery) labels.push("Search: " + workQuery);
+  filterSummary.textContent = labels.join(" \u00b7 ");
+}
+
+function syncCalendarNavigation() {
+  const month = isScheduleView() && scheduleLayout === "month";
+  workHeading.textContent = month ? "Calendar" : workspaceView === "today" ? "Today" : "Work items";
+  showWork.setAttribute("aria-pressed", String(workspaceView === "work" && !month));
+  showCalendar.setAttribute("aria-pressed", String(month));
+  monthToggle.setAttribute("aria-pressed", String(scheduleLayout === "month"));
+}
+
 function syncWorkControls() {
+  syncCalendarNavigation();
   const eventLocked = events.locked();
   const sharingLocked = sharing.locked();
   const editorOpen = !taskEditor.hidden || eventLocked || sharingLocked;
   const workspaceLocked = workspaceSelectionBusy || projectSaving || notesBusy || eventLocked || sharingLocked
     || accessSaving || invitationSaving || dataSaving;
   select.disabled = workspaceLocked || !select.options.length;
-  createButton.disabled = refreshWorkspaces.disabled = workspaceLocked;
+  newWorkspace.disabled = createButton.disabled = refreshWorkspaces.disabled = workspaceLocked;
   nameInput.disabled = notesBusy || eventLocked || sharingLocked || accessSaving || invitationSaving;
   notesPanel.inert = accessPanel.inert = dataPanel.inert = workspaceSelectionBusy || invitationSaving;
   inboxPanel.inert = workPanel.inert = invitationSaving;
   const checklistPending = checklist.pending();
-  invitationsPanel.inert = workspaceSelectionBusy || accessSaving || notesBusy || editorOpen
+  invitationsPanel.inert = workspaceSelectionBusy || accessSaving || dataSaving || notesBusy || editorOpen
     || inboxSaving || taskUpdate === "pending" || checklistPending;
   goToInvitations.disabled = invitationsPanel.inert;
   workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || checklistPending
     || !select.value;
   const savedTask = workView.value === "saved-task";
   retryWork.textContent = savedTask ? "Retry " + savedItemNoun() : "Retry work list";
-  workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView() || savedTask;
-  scheduleEventsHeading.hidden = !isScheduleView() || isWeekView();
+  workQuick.hidden = workspaceView !== "work" || workView.value !== "all";
+  workQuickDue.disabled = workQuickPriority.disabled = workView.disabled || workspaceSelectionBusy
+    || Boolean(taskUpdate) || Boolean(deleteConfirm) || loadingDueMore;
+  workQuickDue.setAttribute("aria-pressed", String(quickWorkView?.kind === "due"));
+  workQuickPriority.setAttribute("aria-pressed", String(quickWorkView?.kind === "priority"));
+  workSearch.hidden = workspaceView !== "work" || isDueView() || isScheduleView() || savedTask
+    || Boolean(quickWorkView);
+  scheduleEventsHeading.hidden = !isScheduleView() || isAgendaView();
   scheduleLayoutGroup.hidden = !isScheduleView();
   scheduleListButton.setAttribute("aria-pressed", String(scheduleLayout === "list"));
   scheduleWeekButton.setAttribute("aria-pressed", String(scheduleLayout === "week"));
@@ -626,7 +779,9 @@ function syncWorkControls() {
   dueFromDate.disabled = applyDueDate.disabled = clearDueDate.disabled =
     workView.disabled || workspaceSelectionBusy;
   taskStatusFilter.hidden = !supportsTaskStatus();
+  syncWorkTools();
   workTaskStatus.disabled = workPriority.disabled = workSort.disabled = submitWorkSearch.disabled;
+  if (workGroup) workGroup.disabled = workSort.disabled;
   projectFilter.hidden = projectCreate.hidden = !supportsTaskStatus();
   createProject.hidden = !canWriteWork();
   workProject.disabled = saveProject.disabled = projectName.disabled =
@@ -639,12 +794,13 @@ function syncWorkControls() {
   const navigationLocked = workView.disabled || inboxSaving || notesBusy || accessSaving || invitationSaving
     || dataSaving;
   showToday.disabled = showWork.disabled = showInbox.disabled = showNotes.disabled = navigationLocked;
-  showAccess.disabled = showData.disabled = navigationLocked;
+  showCalendar.disabled = showAccess.disabled = showData.disabled = navigationLocked;
   reviewInInbox.disabled = showInbox.disabled;
   for (const button of reviewItems.querySelectorAll("button")) button.disabled = navigationLocked;
   openEvents.disabled = openSchedule.disabled = navigationLocked;
-  scheduleListButton.disabled = scheduleWeekButton.disabled = navigationLocked;
+  monthToggle.disabled = scheduleListButton.disabled = scheduleWeekButton.disabled = navigationLocked;
   week.sync(navigationLocked);
+  syncRail(navigationLocked);
   openDueTasks.disabled = navigationLocked || workspaceSelectionBusy;
   openBlockedTasks.disabled = navigationLocked || workspaceSelectionBusy;
   // An open delete confirmation locks the list like an open editor.
@@ -653,7 +809,8 @@ function syncWorkControls() {
   undoTaskStatus.disabled = newTask.disabled || navigationLocked;
   events.disableCreate(newTask.disabled || workspaceSelectionBusy);
   retryWork.inert = eventLocked || sharingLocked;
-  more.inert = retryWork.inert || (isDueTasksView() && (editorOpen || Boolean(taskUpdate)));
+  more.inert = retryWork.inert || ((isDueTasksView() || quickWorkView?.kind === "due")
+    && (editorOpen || Boolean(taskUpdate)));
   for (const button of items.querySelectorAll("button")) {
     if (deleteConfirm?.group.contains(button)) {
       button.disabled = taskUpdate === "pending";
@@ -671,6 +828,7 @@ function openTaskEditor(task, opener = newTask) {
   if (!canWriteWork() || newTask.disabled || (!task && newTask.hidden)) return;
   closeTaskEditor();
   editingTask = task;
+  taskEditor.dataset.mode = task ? "edit" : "create";
   taskOpener = opener;
   taskHeading.textContent = task ? "Edit task" : "New task";
   saveTask.textContent = task ? "Save changes" : "Create task";
@@ -682,6 +840,8 @@ function openTaskEditor(task, opener = newTask) {
   taskPriority.value = task ? task.priority ?? "normal" : (selectedPriority() || "normal");
   taskRepeat.value = task?.repeat?.unit ?? "";
   taskRepeatInterval.value = String(task?.repeat?.interval ?? 1);
+  taskOptions.open = Boolean(task || taskProject.value || taskPriority.value !== "normal");
+  updateTaskOptions();
   // Textareas normalize line endings. Keep the saved text when it was left alone.
   loadedTitle = taskTitle.value;
   loadedDescription = taskDescription.value;
@@ -731,7 +891,8 @@ async function changeTaskStatus(item, target, row) {
     if (updated.next_occurrence || isDueView() || leaves) {
       void loadWork(false, message, "", "", () => focusWorkResult(item.id));
     } else {
-      row.replaceWith(renderItem(updated));
+      row.replaceWith(renderItem(updated, undefined, row.dataset.order));
+      groupWorkRows();
       taskUpdate = undefined;
       syncWorkControls();
       taskFeedback.textContent = message;
@@ -822,12 +983,13 @@ async function reopenTask() {
   }
 }
 
-function addTaskEvidence(row, workId) {
+function addTaskEvidence(row, workId, menu) {
   const actions = document.createElement("div");
   actions.className = "actions task-actions";
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "View source evidence";
+  button.className = "btn-secondary";
   button.setAttribute("aria-expanded", "false");
   const panel = document.createElement("div");
   panel.id = "task-evidence-" + workId;
@@ -839,7 +1001,8 @@ function addTaskEvidence(row, workId) {
   evidence.setAttribute("aria-label", "Source evidence");
   panel.append(feedback, evidence);
   actions.append(button);
-  row.append(actions, panel);
+  menu.append(actions);
+  row.append(panel);
 
   let version = 0;
   button.addEventListener("click", async () => {
@@ -884,37 +1047,179 @@ function addTaskEvidence(row, workId) {
   });
 }
 
-function renderItem(item, today) {
+// Group only the loaded rows. Keep their original server order and the cursor
+// independent of the visible groups, including after a local status change.
+function groupWorkRows() {
+  const group = supportsTaskStatus() ? workGroup?.value : "";
+  const rows = Array.from(items.children).sort((a, b) => a.dataset.order - b.dataset.order);
+  const groups = new Map();
+  for (const row of rows) {
+    row.querySelector(".group-label")?.remove();
+    const key = group === "project" ? row.dataset.projectId : group ? row.dataset[group] : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  let index = 0;
+  for (const members of groups.values()) {
+    if (group) {
+      const first = members[0].dataset;
+      const name = group === "project" && first.projectId ? "Project: " + first.project : first[group];
+      const label = document.createElement("div");
+      label.className = "group-label";
+      label.setAttribute("role", "heading");
+      label.setAttribute("aria-level", "3");
+      label.textContent = name + " (" + members.length + ")";
+      members[0].prepend(label);
+    }
+    for (const row of members) {
+      if (items.children[index] !== row) items.insertBefore(row, items.children[index]);
+      index++;
+    }
+  }
+}
+workGroup?.addEventListener("change", groupWorkRows);
+
+function renderItem(item, today, order = 0) {
   const row = document.createElement("li");
   row.dataset.workId = item.id;
+  row.dataset.kind = item.data.kind;
+  row.dataset.order = order;
+  row.dataset.status = item.data.status;
+  row.dataset.priority = item.data.kind === "task" ? item.priority ?? "normal" : "No priority";
+  const project = projects.find(p => p.id === item.project_id);
+  row.dataset.projectId = item.project_id ?? "";
+  row.dataset.project = project?.name ?? (item.project_id ? "Unavailable project" : "No project");
   const title = document.createElement("strong");
   const detail = document.createElement("span");
+  detail.className = "chips";
   title.textContent = item.data.title;
-  const describe = () => {
-    const metadata = [item.data.kind, item.data.status];
-    if (item.priority === "high") metadata.push("High priority");
-    if (item.priority === "low") metadata.push("Low priority");
-    const project = projects.find(({ id }) => id === item.project_id);
-    if (project) metadata.push(project.name);
-    if (item.data.kind === "task" && item.data.due_date) {
-      if (today) metadata.push(item.data.due_date < today ? "Overdue" : "Due today");
-      metadata.push("Due " + item.data.due_date);
+  const statusTones = { active: "active", blocked: "warn", completed: "done", scheduled: "info" };
+  function renderFacts(container, entries) {
+    container.replaceChildren();
+    entries.forEach(([text, tone, kind], index) => {
+      if (index) {
+        const separator = document.createElement("span");
+        separator.className = "visually-hidden";
+        separator.textContent = " \u00b7 ";
+        container.append(separator);
+      }
+      const chip = document.createElement("span");
+      chip.className = tone ? "chip chip-" + tone : "chip";
+      chip.textContent = text;
+      if (text === item.data.status) chip.dataset.label = "Status";
+      if (text === "Private" || text === "Shared with workspace") chip.dataset.label = "Visibility";
+      if (text.startsWith("Due ") || text.startsWith("Overdue ")) chip.dataset.label = "Deadline";
+      if (kind === "checklist") {
+        const bar = document.createElement("progress");
+        bar.max = item.checklist_total;
+        bar.value = item.checklist_done ?? 0;
+        bar.setAttribute("aria-hidden", "true");
+        chip.append(bar);
+      }
+      container.append(chip);
+    });
+  }
+
+  const entry = document.createElement("details");
+  entry.className = "work-entry";
+  entry.name = "selected-work-item";
+  const summary = document.createElement("summary");
+  const kind = document.createElement("span");
+  kind.className = "entry-kind";
+  kind.textContent = { event: "Event", task: "Task", commitment: "Commitment" }[item.data.kind];
+  summary.append(title);
+  function column(key, text, hint) {
+    const cell = document.createElement("span");
+    cell.className = "row-" + key;
+    cell.textContent = text;
+    if (hint) cell.title = hint;
+    summary.append(cell);
+    return cell;
+  }
+  column("status", item.data.status);
+  const priority = item.priority ?? "normal";
+  const rank = item.data.kind === "task" ? priority : "";
+  column("priority", rank, rank ? rank + " priority" : "");
+  column("project", project?.name ?? "", project?.name);
+  const event = item.data.kind === "event";
+  const day = item.data.due_date;
+  const date = event ? new Date(item.data.starts_at) : day ? new Date(day + "T12:00") : null;
+  if (date) {
+    const current = localDate();
+    const dayKey = localDate(date);
+    const options = { month: "short", day: "numeric" };
+    if (dayKey.slice(0, 4) !== current.slice(0, 4)) options.year = "numeric";
+    const label = dayKey === current ? "Today" : date.toLocaleDateString(undefined, options);
+    const time = event ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
+    const when = column("date", event ? label + " " + time : label, event ? "Starts " + date.toLocaleString() : "Due " + day);
+    if (!event && day < current && !["canceled", "completed"].includes(item.data.status)) {
+      when.classList.add("overdue");
+      when.prepend("! ");
     }
-    if (item.repeat) metadata.push("Repeats " + repeatPhrase(item.repeat));
-    if (item.checklist_total) metadata.push(checklist.progress(item));
-    metadata.push(item.visibility === "private" ? "Private" : "Shared with workspace");
-    detail.textContent = metadata.join(" · ");
+  } else column("date", "");
+  const facts = document.createElement("div");
+  facts.className = "entry-details";
+  const secondary = document.createElement("div");
+  secondary.className = "chips item-facts";
+
+  // Keep the disclosure and its focus stable when a checklist update redraws the facts.
+  const describe = () => {
+    const primary = [[item.data.status, statusTones[item.data.status] ?? ""]];
+    const extra = [];
+    if (item.priority === "high") primary.push(["High priority", "alert"]);
+    if (item.priority === "low") extra.push(["Low priority", ""]);
+    if (project) extra.push(["Project: " + project.name, ""]);
+    const due = item.data.kind === "task" && item.data.due_date;
+    if (due) {
+      if (today && due === today) primary.push(["Due today", "warn"]);
+      else if (today && due < today) primary.push(["Overdue " + due, "alert"]);
+      else primary.push(["Due " + due, ""]);
+    }
+    if (item.repeat) extra.push(["Repeats " + repeatPhrase(item.repeat), ""]);
+    if (item.checklist_total) primary.push([checklist.progress(item), "", "checklist"]);
+    if (item.visibility === "private") extra.push(["Private", ""]);
+    else primary.push(["Shared with workspace", "info"]);
+
+    renderFacts(detail, primary);
+    renderFacts(secondary, extra);
+    secondary.hidden = !extra.length;
   };
   describe();
-  row.append(title, detail);
-  if (item.data.kind === "event") renderEventTimes(row, item.data);
+  facts.append(kind, detail, secondary);
+  if (item.data.kind === "event") renderEventTimes(facts, item.data);
+  entry.append(summary, facts);
+  const advance = item.data.status === "active" ? "completed" : "active";
+  if (item.data.kind === "task" && canWriteWork() && taskTransitions[item.data.status]?.includes(advance)) {
+    const quick = document.createElement("button");
+    quick.className = "row-action";
+    quick.type = "button";
+    const verb = advance === "completed" ? "Complete" : item.data.status === "blocked" ? "Resume" : "Start";
+    quick.setAttribute("aria-label", verb + ": " + item.data.title);
+    quick.title = verb;
+    quick.addEventListener("click", () => void changeTaskStatus(item, advance, row));
+    row.append(quick);
+  } else {
+    const mark = document.createElement("span");
+    mark.className = "row-symbol";
+    mark.setAttribute("aria-hidden", "true");
+    row.append(mark);
+  }
+  row.append(entry);
   if ((item.data.kind === "task" || item.data.kind === "event") && item.data.description) {
     const description = document.createElement("p");
     description.textContent = item.data.description;
-    row.append(description);
+    entry.append(description);
   }
+  const moreActions = document.createElement("details");
+  moreActions.className = "more-actions";
+  entry.addEventListener("toggle", () => {
+    if (entry.open) return;
+    moreActions.open = false;
+    // A hidden, unanswered confirmation must not leave the workspace locked.
+    if (deleteConfirm?.row === row && taskUpdate !== "pending") closeWorkDelete(false);
+  });
   if (item.data.kind === "event" && canWriteWork()) {
-    events.renderActions(row, item, item.creator_id === ownId);
+    events.renderActions(row, item, item.creator_id === ownId, moreActions);
   }
   if (item.data.kind === "task" && canWriteWork()) {
     const actions = document.createElement("div");
@@ -923,9 +1228,14 @@ function renderItem(item, today) {
       const edit = document.createElement("button");
       edit.type = "button";
       edit.textContent = "Edit task";
+      edit.className = "btn-secondary";
       edit.addEventListener("click", () => openTaskEditor(item, edit));
       actions.append(edit);
     }
+    // Status changes sit in their own tray after Edit, so DOM and focus order are unchanged.
+    const statusActions = document.createElement("div");
+    statusActions.className = "actions task-actions status-actions";
+    const roles = { canceled: "btn-danger", blocked: "btn-secondary" };
     const labels = {
       active: item.data.status === "blocked" ? "Resume task" : "Start task",
       blocked: "Block task",
@@ -937,10 +1247,13 @@ function renderItem(item, today) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = labels[target];
+      if (roles[target]) button.className = roles[target];
       button.addEventListener("click", () => changeTaskStatus(item, target, row));
-      actions.append(button);
+      if (target === "canceled") moreActions.append(button);
+      else statusActions.append(button);
     }
-    if (actions.childElementCount) row.append(actions);
+    if (actions.childElementCount) entry.insertBefore(actions, facts);
+    if (statusActions.childElementCount) moreActions.append(statusActions);
   }
   if (workspaceView === "work" && canWriteWork() && item.creator_id === ownId
     && item.visibility === "private"
@@ -950,11 +1263,12 @@ function renderItem(item, today) {
     const share = document.createElement("button");
     share.type = "button";
     share.textContent = "Share with workspace";
+    share.className = "btn-secondary";
     share.addEventListener("click", () => {
       if (row.isConnected) void sharing.open(item.id, share);
     });
     actions.append(share);
-    row.append(actions);
+    moreActions.append(actions);
   }
   // Only the creator's own canceled private task or event can be deleted (0092).
   if (workspaceView === "work" && canWriteWork() && item.creator_id === ownId
@@ -965,16 +1279,58 @@ function renderItem(item, today) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Delete permanently…";
+    remove.className = "btn-danger";
     remove.addEventListener("click", () => confirmWorkDelete(row, actions, item, remove));
     actions.append(remove);
-    row.append(actions);
+    moreActions.append(actions);
   }
   if (item.data.kind === "task") {
-    checklist.attach(row, item, describe);
+    checklist.attach(entry, item, describe, moreActions);
     // Only tasks with evidence this person may see (0084); a missing flag hides it.
-    if (item.has_evidence === true) addTaskEvidence(row, item.id);
+    if (item.has_evidence === true) addTaskEvidence(entry, item.id, moreActions);
   }
+  if (moreActions.childElementCount) {
+    const menuTitle = document.createElement("summary");
+    menuTitle.textContent = "More actions";
+    moreActions.prepend(menuTitle);
+    // Keep destructive actions last and leave confirmation and checklist panels outside the menu.
+    const destructive = moreActions.querySelector(".btn-danger");
+    if (destructive) moreActions.append(destructive.closest(".actions") ?? destructive);
+    entry.insertBefore(moreActions, facts);
+  }
+  const inspector = document.createElement("div");
+  inspector.className = "entry-inspector";
+  inspector.setAttribute("role", "region");
+  inspector.setAttribute("aria-label", item.data.title);
+  const close = document.createElement("a");
+  close.className = "close-inspector";
+  close.textContent = "Close details";
+  summary.id = "item-" + item.id;
+  close.href = "#" + summary.id;
+  function returnToRow(event) {
+    event.preventDefault();
+    entry.open = false;
+    summary.focus();
+  }
+  close.addEventListener("click", returnToRow);
+  const heading = document.createElement("div");
+  heading.className = "inspector-title";
+  heading.dataset.title = item.data.title;
+  heading.setAttribute("aria-hidden", "true");
+  inspector.append(close, heading, ...Array.from(entry.children).slice(1));
+  entry.append(inspector);
+  entry.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.target.closest(".delete-confirm")) {
+      returnToRow(event);
+    }
+  });
   return row;
+}
+
+// The user can collapse either disclosure while an editor or review is open.
+function visibleWorkControl(trigger) {
+  const closed = trigger.closest(".work-entry:not([open])") ?? trigger.closest(".more-actions:not([open])");
+  return closed?.querySelector("summary") ?? trigger;
 }
 
 function closeWorkDelete(restoreFocus) {
@@ -984,7 +1340,7 @@ function closeWorkDelete(restoreFocus) {
   group.remove();
   actions.hidden = false;
   syncWorkControls();
-  if (restoreFocus && opener.isConnected) opener.focus();
+  if (restoreFocus && opener.isConnected) visibleWorkControl(opener).focus();
 }
 
 function confirmWorkDelete(row, actions, item, opener) {
@@ -1005,18 +1361,20 @@ function confirmWorkDelete(row, actions, item, opener) {
   const confirm = document.createElement("button");
   confirm.type = "button";
   confirm.textContent = "Delete " + noun;
+  confirm.className = "btn-danger-solid";
   confirm.setAttribute("aria-describedby", prompt.id);
   confirm.addEventListener("click", () => void deleteWork(item, row, noun));
   const keep = document.createElement("button");
   keep.type = "button";
   keep.textContent = "Keep " + noun;
+  keep.className = "btn-secondary";
   keep.addEventListener("click", () => closeWorkDelete(true));
   group.addEventListener("keydown", event => {
     if (event.key === "Escape" && taskUpdate !== "pending") closeWorkDelete(true);
   });
   group.append(prompt, confirm, keep);
   actions.hidden = true;
-  row.append(group);
+  row.querySelector(".entry-inspector").append(group);
   deleteConfirm = { row, actions, group, opener };
   syncWorkControls();
   keep.focus();
@@ -1054,11 +1412,15 @@ async function deleteWork(item, row, noun) {
       return;
     }
     if (status === 429) {
-      // Nothing changed; keep the confirmation open to try again.
+      // The server refused the write. Never leave a hidden confirmation holding the lock.
       taskUpdate = undefined;
-      syncWorkControls();
       taskFeedback.textContent = "Not deleted yet. Wait a moment, then try again.";
-      deleteConfirm?.group.querySelector("button")?.focus();
+      if (!row.querySelector(".work-entry").open) {
+        closeWorkDelete(false);
+      } else {
+        syncWorkControls();
+        deleteConfirm?.group.querySelector("button")?.focus();
+      }
       return;
     }
     closeWorkDelete(false);
@@ -1073,7 +1435,7 @@ async function deleteWork(item, row, noun) {
 }
 
 function isDueView() {
-  return workspaceView === "today" || isDueTasksView();
+  return workspaceView === "today" || isDueTasksView() || quickWorkView?.kind === "due";
 }
 
 function isDueTasksView() {
@@ -1084,15 +1446,17 @@ function isScheduleView() {
   return workspaceView === "work" && workView.value === "schedule";
 }
 
-function isWeekView() {
-  return isScheduleView() && scheduleLayout === "week";
+function isAgendaView() {
+  return isScheduleView() && scheduleLayout !== "list";
 }
 
 function supportsTaskStatus() {
-  return workspaceView === "work" && !["due", "events", "schedule", "saved-task"].includes(workView.value);
+  return workspaceView === "work" && !quickWorkView
+    && !["due", "events", "schedule", "saved-task"].includes(workView.value);
 }
 
 function selectedTaskStatus() {
+  if (quickWorkView) return quickWorkView.kind === "priority" ? "unfinished" : "";
   return supportsTaskStatus() ? workTaskStatus.value : "";
 }
 
@@ -1147,6 +1511,15 @@ function outsideList(saved) {
     return "";
   }
   if (workspaceView !== "work") return "";
+  const unfinished = statusShown(saved.data.status, "unfinished");
+  if (quickWorkView?.kind === "due") {
+    return unfinished && due && quickWorkView.from <= due && due <= quickWorkView.through ? ""
+      : "It falls outside the Due soon date range. Turn off Due soon to see it.";
+  }
+  if (quickWorkView?.kind === "priority") {
+    return unfinished && saved.priority === "high" ? ""
+      : "It has a different priority. Turn off High priority to see it.";
+  }
   if (isDueTasksView()) {
     if (!due) return "It has no due date, so Due tasks doesn't list it. Find it in All work.";
     if (dueFilterDate && due < dueFilterDate) {
@@ -1172,6 +1545,7 @@ function selectedProject() {
 }
 
 function selectedPriority() {
+  if (quickWorkView?.kind === "priority") return "high";
   return supportsTaskStatus() ? workPriority.value : "";
 }
 
@@ -1196,7 +1570,9 @@ function showProjects(list) {
   workProject.replaceChildren(new Option("All projects", ""), ...list.map(p => new Option(p.name, p.id)));
   taskProject.replaceChildren(new Option("No project", ""), ...list.map(p => new Option(p.name, p.id)));
   if (list.some(p => p.id === selected)) workProject.value = selected;
+  renderDestinations(list);
   if (editingTask?.project_id) selectTaskProject(editingTask.project_id);
+  if (!taskEditor.hidden) updateTaskOptions();
 }
 
 function clearProjectCatalog() {
@@ -1218,7 +1594,10 @@ async function loadProjects() {
     projectFeedback.textContent = "";
   } catch (status) {
     if (version !== projectVersion || select.value !== id || expired(status)) return;
-    if (status === 403) throw status;
+    if (status === 403) {
+      clearProjectCatalog();
+      throw status;
+    }
     projectFeedback.textContent = "Could not load projects. Refresh workspaces to retry.";
   }
 }
@@ -1228,6 +1607,8 @@ function resetWorkSearch() {
 }
 
 function resetWorkFilters() {
+  if (workGroup) workGroup.value = "";
+  quickWorkView = undefined;
   savedTaskOption.remove();
   resetWorkSearch();
   dueFilterDate = dueFromDate.value = "";
@@ -1240,18 +1621,19 @@ function resetWorkFilters() {
   createProject.reset();
 }
 
-function localDate() {
-  const now = new Date();
+function localDate(now = new Date()) {
   const parts = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
   return parts.map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join("-");
 }
 
 function loadWorkView() {
-  if (isWeekView()) {
+  if (isAgendaView()) {
+    rememberPlace();
     // Week layout replaces the event list and the deadline preview.
     clearWork();
     clearScheduleDeadlines();
-    void week.load();
+    void week.load(scheduleLayout);
+    events.showCreate(scheduleLayout === "month" && canWriteWork());
     return;
   }
   week.clear();
@@ -1299,7 +1681,7 @@ async function loadSavedTask(focusResult) {
 
 async function loadWork(append = false, savedMessage = "", eventMessage = "", shareMessage = "", focusResult) {
   // Week layout reads /work-week instead (workspace-week.js).
-  if (isWeekView()) return;
+  if (isAgendaView()) return;
   if (append && (!nextCursor || more.inert || more.disabled)) return;
   if (!append) {
     rememberPlace();
@@ -1315,13 +1697,15 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   // Keep the last answer while Today reloads, so the shortcut does not blink.
   if (today && !append) void loadBlockedShortcut();
   const dueOnly = isDueView();
-  const dueTasks = isDueTasksView();
-  const dueFrom = dueTasks ? dueFilterDate : "";
+  const quickDue = quickWorkView?.kind === "due" ? quickWorkView : undefined;
+  const quickPriority = quickWorkView?.kind === "priority";
+  const dueTasks = isDueTasksView() || Boolean(quickDue);
+  const dueFrom = quickDue?.from ?? (dueTasks ? dueFilterDate : "");
   const schedule = isScheduleView();
   const eventsOnly = schedule || (!dueOnly && workView.value === "events");
   const visibility = !dueOnly && ["private", "workspace"].includes(workView.value) ? workView.value : undefined;
   const sharedOnly = visibility === "workspace";
-  const titleQuery = dueOnly || schedule ? "" : workQuery;
+  const titleQuery = dueOnly || schedule || quickPriority ? "" : workQuery;
   const taskStatus = selectedTaskStatus();
   const projectId = selectedProject();
   const priority = selectedPriority();
@@ -1333,7 +1717,7 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   const path = "workspaces/" + encodeURIComponent(select.value)
     + (schedule ? "/work-schedule" : dueTasks ? "/work-due-page" : today ? "/work-due"
       : sort ? "/work-page/sorted" : "/work-page");
-  const query = { limit: today ? 21 : 20 };
+  const query = { limit: today || quickDue ? 21 : 20 };
   if (sort) query.sort = sort;
   if (dueFrom) query.from_date = dueFrom;
   if (eventsOnly && !schedule) query.kind = "event";
@@ -1364,23 +1748,39 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       return;
     }
     // The due endpoint sorts by date, so later rows cannot qualify after a future date.
-    const visible = today ? page.items.filter(item => item.data.due_date <= today) : page.items;
-    items.append(...visible.slice(0, 20).map(item => renderItem(item, today)));
+    const cutoff = today ?? quickDue?.through;
+    const visible = cutoff ? page.items.filter(item => item.data.due_date <= cutoff) : page.items;
+    const shown = visible.slice(0, 20);
+    const offset = items.childElementCount;
+    items.append(...shown.map((item, index) => renderItem(item, today ?? quickDue?.from, offset + index)));
+    groupWorkRows();
     newTask.hidden = !canWriteWork() || eventsOnly || sharedOnly;
     events.showCreate(!dueOnly && !sharedOnly && (!taskStatus || taskStatus === DEFAULT_TASK_STATUS)
       && !projectId && !priority && !sort
       && canWriteWork());
     loadingDueMore = false;
     syncWorkControls();
-    if (sort) nextCursor = page.next_cursor ? { cursor: page.next_cursor } : undefined;
+    if (quickDue) {
+      // The extra eligible row tells us to resume after the last one we showed.
+      const lastShown = shown.at(-1);
+      nextCursor = visible.length > shown.length
+        ? { after: lastShown.id, after_version: lastShown.version }
+        : undefined;
+    } else if (sort) nextCursor = page.next_cursor ? { cursor: page.next_cursor } : undefined;
     else nextCursor = page.next_after ? { after: page.next_after } : undefined;
-    if ((schedule || dueTasks) && nextCursor) nextCursor.after_version = page.items.at(-1).version;
+    if (!quickDue && (schedule || dueTasks) && nextCursor) nextCursor.after_version = page.items.at(-1).version;
     more.hidden = !nextCursor;
     more.disabled = false;
     if (today) {
       workStatus.textContent = visible.length > 20
         ? "Showing the 20 earliest tasks due by today. Open Work items to see more."
         : visible.length ? "" : "No tasks due today or overdue.";
+    } else if (quickDue) {
+      workStatus.textContent = items.childElementCount
+        ? "Unfinished tasks due in the next 7 days, including today."
+        : "No unfinished tasks due in the next 7 days, including today.";
+    } else if (quickPriority) {
+      workStatus.textContent = items.childElementCount ? "" : "No unfinished high-priority tasks.";
     } else if (dueTasks) {
       const empty = dueFrom ? "No unfinished tasks due from this date." : "No unfinished tasks with due dates.";
       workStatus.textContent = items.childElementCount ? "" : empty;
@@ -1466,7 +1866,7 @@ function syncBlockedShortcut() {
   const today = workspaceView === "today";
   const hide = !today || !blockedShortcut;
   // Hiding a focused button would drop focus to the page; keep it in Today.
-  if (hide && today && document.activeElement === openBlockedTasks) showToday.focus();
+  if (hide && today && document.activeElement === openBlockedTasks) focusWorkspaceDestination(showToday, workHeading);
   openBlockedTasks.hidden = hide;
 }
 
@@ -1524,14 +1924,26 @@ function focusLost() {
 function focusWorkResult(id) {
   if (!focusLost() || taskUpdate === "pending") return;
   const row = id ? Array.from(items.children).find(child => child.dataset.workId === id) : undefined;
-  (row?.querySelector("button:not(:disabled)") ?? workHeading).focus();
+  const entry = row?.querySelector(".work-entry");
+  const menu = entry?.querySelector(".more-actions");
+  if (entry && menu) {
+    entry.open = menu.open = true;
+    (entry.querySelector(".entry-inspector > .task-actions button:not(:disabled)")
+      ?? menu.querySelector("button:not(:disabled)") ?? menu.querySelector("summary")).focus();
+  } else {
+    (entry?.querySelector("summary") ?? workHeading).focus();
+  }
 }
 
 // A denied change clears the list. If that removed or hid the focused control
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
-  if (focusLost()) (retryWork.hidden ? refreshWorkspaces : retryWork).focus();
+  if (!focusLost()) return;
+  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
+  const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
+  const refreshControl = menuClosed ? workspaceMenu : railHidden ? railToggle : refreshWorkspaces;
+  (retryWork.hidden ? refreshControl : retryWork).focus();
 }
 
 // A conflict or an unconfirmed change keeps the row but disables its buttons
@@ -1631,7 +2043,7 @@ function showDeadlineRetry(message) {
 }
 
 async function loadScheduleDeadlines(append = false) {
-  if (!isScheduleView() || isWeekView() || !session || !select.value) {
+  if (!isScheduleView() || isAgendaView() || !session || !select.value) {
     clearScheduleDeadlines();
     return;
   }
@@ -1761,11 +2173,19 @@ async function loadWorkspaces(created, preferredId, restore = false) {
     firstRun.hidden = !firstWorkspace;
     if (firstWorkspace && !nameInput.value && document.activeElement !== nameInput) {
       nameInput.value = "My workspace";
+      suggestedWorkspaceName = true;
     }
     if (options.length && !ownId) {
       workspaceStatus.textContent += " Could not load your profile. Refresh workspaces to edit tasks.";
     }
+    const firstSelection = noWorkspaces;
     noWorkspaces = !options.length;
+    newWorkspace.hidden = noWorkspaces;
+    if (noWorkspaces || created || firstSelection) {
+      const editing = !created && ((!suggestedWorkspaceName && nameInput.value) || form.contains(document.activeElement));
+      if (!noWorkspaces && !editing && suggestedWorkspaceName) form.reset();
+      showWorkspaceForm(noWorkspaces || Boolean(editing));
+    }
     // A later first workspace opens on Work items, not a view left over from before.
     if (noWorkspaces) workspaceView = "work";
     else if (reopen) restorePlace(reopen);
@@ -1777,6 +2197,8 @@ async function loadWorkspaces(created, preferredId, restore = false) {
     if (version !== sessionVersion || expired(status)) return;
     if (restore && !created && !preferredId) placePending = true;
     workspaceStatus.textContent = "Could not load workspaces.";
+    newWorkspace.hidden = true;
+    showWorkspaceForm(true);
     // The select is empty now: hide the views. Invitations keep their last state.
     noWorkspaces = true;
     syncWorkspaceNavigation();
@@ -1811,6 +2233,8 @@ async function start() {
     workspace.hidden = signOut.hidden = false;
     pilotFeedback.show(current);
     gmail.show();
+    calendar.show();
+    slack.show();
     place.resume();
     await loadWorkspaces(undefined, undefined, true);
   } catch (status) {
@@ -1847,6 +2271,25 @@ async function endSession() {
     retrySession.hidden = false;
   }
 }
+
+nameInput.addEventListener("input", () => { suggestedWorkspaceName = false; });
+form.addEventListener("reset", () => { suggestedWorkspaceName = false; });
+
+function showWorkspaceForm(show) {
+  form.hidden = !show;
+  newWorkspace.setAttribute("aria-expanded", String(show));
+  newWorkspace.querySelector("span").textContent = show ? "Cancel new workspace" : "New workspace";
+}
+
+newWorkspace.addEventListener("click", () => {
+  showWorkspaceForm(form.hidden);
+  createStatus.textContent = "";
+  if (!form.hidden) {
+    nameInput.focus();
+  } else {
+    form.reset();
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1908,6 +2351,8 @@ taskEditor.addEventListener("submit", async (event) => {
   const repeat = taskRepeat.value && details.due_date
     ? { unit: taskRepeat.value, interval } : null;
   if (repeat && !(Number.isInteger(interval) && interval >= 1 && interval <= 99)) {
+    taskOptions.open = true;
+    taskRepeatInterval.focus();
     taskFeedback.textContent = "Enter a repeat interval from 1 to 99.";
     return;
   }
@@ -1916,6 +2361,7 @@ taskEditor.addEventListener("submit", async (event) => {
   if (task && (repeat?.unit !== loadedRepeat?.unit || repeat?.interval !== loadedRepeat?.interval)) {
     details.repeat = repeat;
     if (repeat && ["completed", "canceled"].includes(task.data.status)) {
+      taskOptions.open = true;
       taskFeedback.textContent = "A finished task cannot start repeating. Choose Does not repeat.";
       return;
     }
@@ -1973,34 +2419,298 @@ taskEditor.addEventListener("submit", async (event) => {
   }
 });
 
+function updateTaskOptions() {
+  document.querySelector("#repeat-date-hint").hidden = Boolean(taskDueDate.value);
+  const labels = [];
+  if (taskProject.value) labels.push(taskProject.selectedOptions[0].textContent);
+  if (taskPriority.value !== "normal") labels.push(taskPriority.selectedOptions[0].textContent + " priority");
+  if (taskRepeat.value) {
+    const interval = Number(taskRepeatInterval.value);
+    labels.push(taskRepeatInterval.validity.valid && interval
+      ? "Repeats " + repeatPhrase({ unit: taskRepeat.value, interval })
+      : "Check repeat interval");
+  }
+  taskOptionsSummary.textContent = labels.join(" \u00b7 ");
+}
+
+taskOptions.addEventListener("input", updateTaskOptions);
+taskOptions.addEventListener("invalid", () => { taskOptions.open = true; }, true);
 newTask.addEventListener("click", () => openTaskEditor());
 taskDueDate.addEventListener("input", () => {
   if (!taskDueDate.value) {
     taskRepeat.value = "";
     taskRepeatInterval.value = "1";
   }
+  updateTaskOptions();
   syncWorkControls();
 });
 taskRepeat.addEventListener("change", syncWorkControls);
 cancelTask.addEventListener("click", () => {
   const opener = saveTask.disabled ? retryWork : taskOpener;
   closeTaskEditor();
-  if (opener?.isConnected) opener.focus();
+  if (opener?.isConnected) visibleWorkControl(opener).focus();
 });
 select.addEventListener("change", () => {
-  placePending = false;
+  createStatus.textContent = "";
   resetWorkFilters();
   loadSelectedWorkspaceView();
 });
-showToday.addEventListener("click", () => switchWorkspaceView("today"));
-showWork.addEventListener("click", () => switchWorkspaceView("work"));
+const workspaceMenu = document.querySelector("#workspace-menu");
+const isPhone = window.matchMedia("(max-width: 40rem)");
+
+
+// Workspace controls stay in one DOM location at a time. Moving them preserves listeners,
+// accessible names and live account state across the tablet breakpoint.
+const shellHeader = document.querySelector("header");
+const railPanel = document.querySelector("#workspace-menu-panel");
+const brand = shellHeader.querySelector(".brand");
+const accountMenu = document.querySelector("#account-menu");
+const railToggle = document.querySelector("#toggle-rail");
+const settings = document.querySelector("#sidebar-settings");
+const searchDialog = document.querySelector("#quick-search");
+const searchInput = document.querySelector("#quick-query");
+const searchButton = document.querySelector("#find-work");
+const compactSearch = document.querySelector("#toolbar-search");
+const manageAccess = document.querySelector("#manage-access");
+const projectLinks = document.querySelector("#project-links");
+const destinations = document.querySelector("#project-destinations");
+const scopeBar = document.querySelector("#scope-bar");
+const resetScope = document.querySelector("#reset-scope");
+const contextBar = document.querySelector("#context-bar");
+const pageLabels = { today: "Today", inbox: "Private inbox", notes: "Notes", access: "Workspace access", data: "Your data" };
+
+function placeRail() {
+  const desktop = !noWorkspaces && !isPhone.matches;
+  if (desktop && brand.parentElement === shellHeader) {
+    railPanel.prepend(brand);
+  } else if (!desktop && brand.parentElement !== shellHeader) {
+    shellHeader.prepend(brand);
+  }
+  const accountParent = noWorkspaces ? shellHeader : railPanel;
+  if (accountMenu.parentElement !== accountParent) accountParent.append(accountMenu);
+  contextBar.hidden = searchButton.hidden = noWorkspaces;
+  if (noWorkspaces) {
+    settings.open = false;
+    searchDialog.close();
+    searchInput.value = "";
+    setRail(true);
+  }
+}
+
+function setRail(visible) {
+  workspace.classList.toggle("rail-closed", !visible);
+  railToggle.setAttribute("aria-expanded", String(visible));
+  railToggle.title = visible ? "Collapse sidebar" : "Expand sidebar";
+  railToggle.setAttribute("aria-label", railToggle.title);
+  if (!visible) settings.open = false;
+}
+
+function syncRail(locked) {
+  const unavailable = locked || workspaceSelectionBusy || noWorkspaces;
+  searchButton.disabled = compactSearch.disabled = manageAccess.disabled = unavailable;
+  document.querySelector("#current-space").textContent = select.selectedOptions[0]?.textContent || "";
+  document.querySelector("#current-page").textContent = pageLabels[workspaceView] || workHeading.textContent;
+  projectLinks.hidden = !destinations.childElementCount || noWorkspaces || projectsWorkspace !== select.value;
+  for (const link of destinations.children) {
+    link.disabled = unavailable;
+    if (supportsTaskStatus() && link.dataset.id === workProject.value) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  const filters = [];
+  if (!workSearch.hidden && workQuery) filters.push("Title contains \u201c" + workQuery + "\u201d");
+  if (supportsTaskStatus()) {
+    if (workProject.value) filters.push(workProject.selectedOptions[0].textContent);
+    if (workPriority.value) filters.push(workPriority.selectedOptions[0].textContent + " priority");
+    if (workTaskStatus.value !== DEFAULT_TASK_STATUS) filters.push(workTaskStatus.selectedOptions[0].textContent);
+    if (workSort.value) filters.push("Sorted by " + workSort.selectedOptions[0].textContent.toLowerCase());
+  }
+  scopeBar.hidden = !filters.length;
+  resetScope.disabled = unavailable;
+  document.querySelector("#scope-text").textContent = filters.join(" \u00b7 ");
+}
+
+function renderDestinations(list) {
+  const buttons = list.map(project => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.id = project.id;
+    button.title = project.name;
+    const name = document.createElement("span");
+    name.textContent = project.name;
+    const icon = document.querySelector("#find-work svg").cloneNode(true);
+    icon.querySelector("use").setAttribute("href", "#i-folder");
+    button.append(icon, name);
+    button.addEventListener("click", () => {
+      if (!button.disabled && button.isConnected && projectsWorkspace === select.value) {
+        openScope("", project.id);
+      }
+    });
+    return button;
+  });
+  destinations.replaceChildren(...buttons);
+  syncRail(showWork.disabled);
+}
+
+function openScope(query, project = "") {
+  if (searchButton.disabled || !session || !select.value) return;
+  closeWorkspaceMenu();
+  settings.open = false;
+  quickWorkView = undefined;
+  savedTaskOption.remove();
+  workView.value = "all";
+  workPriority.value = workSort.value = "";
+  workTaskStatus.value = query ? "" : DEFAULT_TASK_STATUS;
+  workProject.value = project;
+  workQuery = workSearchTitle.value = query;
+  workTools.open = false;
+  if (workspaceView === "work") loadWorkView();
+  else switchWorkspaceView("work");
+  workHeading.focus();
+}
+
+function openSearch() {
+  if (searchButton.disabled || !session || searchDialog.open || workspace.hidden) return;
+  settings.open = false;
+  searchInput.value = workQuery;
+  searchDialog.showModal();
+  searchInput.select();
+}
+
+searchDialog.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  searchDialog.close();
+});
+searchButton.addEventListener("click", openSearch);
+compactSearch.addEventListener("click", openSearch);
+document.querySelector("#close-search").addEventListener("click", () => searchDialog.close());
+document.querySelector("#quick-search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const query = searchInput.value.trim();
+  if (!query) {
+    searchInput.focus();
+    return;
+  }
+  searchDialog.close();
+  openScope(query);
+});
+resetScope.addEventListener("click", () => openScope(""));
+railToggle.addEventListener("click", () => setRail(workspace.classList.contains("rail-closed")));
+isPhone.addEventListener("change", placeRail);
+if (navigator.platform.includes("Mac")) searchButton.querySelector("kbd").textContent = "\u2318 K";
+function closePreferences() {
+  settings.open = false;
+  settings.querySelector("summary").focus();
+}
+document.querySelector("#close-settings").addEventListener("click", closePreferences);
+manageAccess.addEventListener("click", () => {
+  settings.open = false;
+  closeWorkspaceMenu();
+  switchWorkspaceView("access");
+  focusWorkspaceDestination(showAccess, document.querySelector("#access-heading"));
+});
+document.addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.isComposing || searchDialog.open) return;
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k"
+    && !searchButton.disabled && !workspace.hidden) {
+    event.preventDefault();
+    openSearch();
+  } else if (event.key === "Escape" && settings.open && settings.contains(event.target)) {
+    event.preventDefault();
+    closePreferences();
+  }
+});
+// Limit visual feedback to application status regions. User content is always rendered as text.
+const feedbackObserver = new MutationObserver(records => {
+  for (const {target} of records) {
+    if (target.getAttribute?.("role") !== "status") continue;
+    const message = target.textContent;
+    if (/^(Could not|Unable|Failed|You no longer|Invalid|Your session is unavailable)/.test(message)) target.dataset.tone = "error";
+    else if (/^(Loading|Saving|Creating|Checking|Importing)/.test(message)) target.dataset.tone = "loading";
+    else if (/^(Saved|Created|Updated|Imported|Deleted|Task saved|Event saved)/.test(message)) target.dataset.tone = "success";
+    else delete target.dataset.tone;
+  }
+});
+feedbackObserver.observe(workspace, { childList: true, subtree: true });
+
+function closeWorkspaceMenu() {
+  settings.open = false;
+  workspaceMenu.setAttribute("aria-expanded", "false");
+}
+
+function focusWorkspaceDestination(button, heading) {
+  if (isPhone.matches || workspace.classList.contains("rail-closed")) {
+    heading.tabIndex = -1;
+    heading.focus();
+  } else {
+    button.focus();
+  }
+}
+
+workspaceMenu.addEventListener("click", () => {
+  workspaceMenu.setAttribute("aria-expanded", String(workspaceMenu.getAttribute("aria-expanded") !== "true"));
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.defaultPrevented || !isPhone.matches
+    || workspaceMenu.getAttribute("aria-expanded") !== "true") return;
+  if (!event.target.closest("#workspace-menu-panel, #account-menu, #workspace-menu")) return;
+  closeWorkspaceMenu();
+  workspaceMenu.focus();
+});
+viewNav.addEventListener("click", event => {
+  const destination = event.target.closest("button[aria-pressed='true']");
+  if (!destination) return;
+  settings.open = false;
+  if (!isPhone.matches) return;
+  closeWorkspaceMenu();
+  const headings = {
+    "show-today": "work-heading",
+    "show-work": "work-heading",
+    "show-inbox": "inbox-heading",
+    "show-notes": "notes-heading",
+    "show-access": "access-heading",
+    "show-calendar": "work-heading",
+  };
+  if (!destination.contains(document.activeElement) && document.activeElement !== document.body) return;
+  focusWorkspaceDestination(destination, document.getElementById(headings[destination.id]));
+});
+document.querySelector("#sign-out").addEventListener("click", closeWorkspaceMenu);
+
+function openWorkPanel(view) {
+  switchWorkspaceView(view);
+  if (window.matchMedia("(max-width: 40rem)").matches) {
+    workHeading.focus({ preventScroll: true });
+    workPanel.scrollIntoView({ block: "start" });
+  }
+}
+showToday.addEventListener("click", () => openWorkPanel("today"));
+showWork.addEventListener("click", () => {
+  if (workView.value === "schedule" && scheduleLayout === "month") {
+    workView.value = "all";
+    if (workspaceView === "work") loadWorkView();
+  }
+  openWorkPanel("work");
+});
+showCalendar.addEventListener("click", () => {
+  if (isScheduleView() && scheduleLayout === "month") return;
+  scheduleLayout = "month";
+  workView.value = "schedule";
+  quickWorkView = undefined;
+  resetWorkSearch();
+  if (workspaceView === "work") loadWorkView();
+  openWorkPanel("work");
+});
 showInbox.addEventListener("click", () => switchWorkspaceView("inbox"));
 showNotes.addEventListener("click", () => switchWorkspaceView("notes"));
 showAccess.addEventListener("click", () => switchWorkspaceView("access"));
-showData.addEventListener("click", () => switchWorkspaceView("data"));
+showData.addEventListener("click", () => {
+  switchWorkspaceView("data");
+  closeWorkspaceMenu();
+  document.querySelector("#data-heading").focus();
+});
 reviewInInbox.addEventListener("click", () => {
   switchWorkspaceView("inbox");
-  showInbox.focus();
+  focusWorkspaceDestination(showInbox, document.querySelector("#inbox-heading"));
 });
 retryReviews.addEventListener("click", loadTodayReviews);
 retryEvents.addEventListener("click", loadTodayEvents);
@@ -2017,13 +2727,14 @@ function openWorkItems(status, workId) {
     workView.value = savedTaskOption.value;
   }
   switchWorkspaceView("work");
-  (workId ? workView : showWork).focus();
+  if (workId) workView.focus();
+  else focusWorkspaceDestination(showWork, workHeading);
 }
 openBlockedTasks.addEventListener("click", () => openWorkItems("blocked"));
 // Open one item from the week agenda with its usual actions. Schedule keeps the chosen week
 // and layout, so choosing Schedule again returns to the same week.
 function openSavedItem(id, kind) {
-  if (!session || !select.value || workView.disabled || !isWeekView()) return;
+  if (!session || !select.value || workView.disabled || !isAgendaView()) return;
   savedTaskOption.textContent = kind === "event" ? "Saved event" : "Saved task";
   savedTaskOption.dataset.kind = kind === "event" ? "event" : "task";
   savedTaskOption.dataset.workId = id;
@@ -2038,13 +2749,14 @@ function setScheduleLayout(layout) {
   syncWorkControls();
   loadWorkView();
 }
+monthToggle.addEventListener("click", () => setScheduleLayout("month"));
 scheduleListButton.addEventListener("click", () => setScheduleLayout("list"));
 scheduleWeekButton.addEventListener("click", () => setScheduleLayout("week"));
 function openEventView(view) {
   workView.value = view;
   resetWorkSearch();
   switchWorkspaceView("work");
-  showWork.focus();
+  focusWorkspaceDestination(showWork, workHeading);
 }
 openEvents.addEventListener("click", () => openEventView("events"));
 openSchedule.addEventListener("click", () => openEventView("schedule"));
@@ -2062,10 +2774,27 @@ openDueTasks.addEventListener("click", () => {
   workView.focus();
 });
 workView.addEventListener("change", () => {
+  quickWorkView = undefined;
   if (workView.value !== "saved-task") savedTaskOption.remove();
   dueFilterDate = dueFromDate.value = "";
   loadWorkView();
 });
+function toggleQuickWorkView(kind, button) {
+  if (button.disabled || workQuick.hidden) return;
+  if (quickWorkView?.kind === kind) {
+    quickWorkView = undefined;
+  } else if (kind === "due") {
+    const now = new Date();
+    const from = localDate(now);
+    now.setDate(now.getDate() + 6);
+    quickWorkView = { kind, from, through: localDate(now) };
+  } else {
+    quickWorkView = { kind };
+  }
+  loadWorkView();
+}
+workQuickDue.addEventListener("click", () => toggleQuickWorkView("due", workQuickDue));
+workQuickPriority.addEventListener("click", () => toggleQuickWorkView("priority", workQuickPriority));
 dueDateFilter.addEventListener("submit", event => {
   event.preventDefault();
   if (dueDateFilter.hidden || applyDueDate.disabled) return;
@@ -2122,9 +2851,12 @@ createProject.addEventListener("submit", async (event) => {
     recoveryControl = status === 409 ? projectName : refreshWorkspaces;
   } finally {
     if (version === sessionVersion && id === select.value) {
+      // Check before the button is enabled again: a fast answer can arrive before the
+      // browser moves focus off the disabled button.
+      const lost = focusLost();
       projectSaving = false;
       syncWorkControls();
-      if (recoveryControl && focusLost()) recoveryControl.focus();
+      if (recoveryControl && lost) recoveryControl.focus();
     }
   }
 });
@@ -2141,7 +2873,14 @@ clearWorkSearch.addEventListener("click", () => {
   void loadWork();
 });
 more.addEventListener("click", () => loadWork(true));
-retryWork.addEventListener("click", () => loadWork(false, "", "", "", focusWorkResult));
+retryWork.addEventListener("click", () => {
+  if (isAgendaView()) {
+    loadWorkView();
+    workHeading.focus();
+  } else {
+    void loadWork(false, "", "", "", focusWorkResult);
+  }
+});
 undoTaskStatus.addEventListener("click", () => void reopenTask());
 refreshWorkspaces.addEventListener("click", () => loadWorkspaces());
 retrySession.addEventListener("click", start);

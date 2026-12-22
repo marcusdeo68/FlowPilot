@@ -21,7 +21,9 @@ secrets or personal details here.
   1,000,000 and at least the per-minute value) unset unless friends hit the
   limit. An invalid value stops the app at startup. Write-limit counters are
   removed when you run `python -m flowpilot_api.purge_expired`
-  ([pilot guide](PILOT_GUIDE.md#clean-up-old-sign-in-records)).
+  ([pilot guide](PILOT_GUIDE.md#clean-up-old-records)).
+- [ ] Before Slack import is on, set up the weekly cleanup job and test its failure email
+  ([pilot guide](PILOT_GUIDE.md#clean-up-old-records)).
 - [x] Railway PostgreSQL is version 13 or later. Migrations 0014 and 0015 need
   it, and the live readiness check passes only after they apply (2026-11-30).
   To check directly:
@@ -41,11 +43,15 @@ secrets or personal details here.
 - [x] Serverless (App Sleeping) is on for the FlowPilot service
   (`deploy.sleepApplication: true` in the Railway environment config,
   2026-11-30). The database service does not sleep.
-- [ ] Measure pilot latency and usage (FP-044). On 2026-11-30, three runs after
+- [x] Measure pilot latency and usage (FP-044, resolved 2026-12-14). On 2026-11-30, three runs after
   15 idle minutes took 5.5 s, 4.8 s and 5.3 s for the whole check, against 2.4 s
   and 2.9 s warm. Sleep was unconfirmed. Three signed-in Edge trials on
-  2026-12-06 UTC had a median of **0.914 s**. The seven-day usage comparison
-  remains open. Follow the
+  2026-12-06 UTC had a median of **0.914 s**. A usage reading after 13.9 days
+  showed about $0.016 per day, close to the $0.0185 baseline
+  ([STATUS](STATUS.md#resolved-setup-and-behavior-issues)). On 2026-12-21 a cold
+  request took 9.3 s against 0.2 s warm; cost fits the Free plan; the memory fit is
+  unresolved because the readings disagree
+  ([0124](implementation/0124-railway-measurement.md)). Follow the
   [pilot measurement procedure](implementation/0080-pilot-measurements.md)
   for paired public checks, the signed-in trial, and seven-day usage snapshots.
 - [x] Teardown rehearsal (2026-11-30, Railway CLI):
@@ -74,6 +80,10 @@ secrets or personal details here.
      `ANTHROPIC_CUSTOM_HEADERS` (startup refuses them).
   4. Add the "Optional AI suggestions" paragraph to the privacy notice you
      send, and run the live AI check in section 3.
+  5. Optional, later: AI-written reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).
+     The owner approved its notice on 2026-12-19 (version 2). To turn it on, set
+     `FLOWPILOT_AI_REPLIES=1` (needs AI suggestions and Gmail drafts too). A changed notice
+     needs the owner's approval again.
 
 ## 2. Identity (Auth0)
 
@@ -122,6 +132,12 @@ secrets or personal details here.
   suggestions**. Confirm the request appears in the Anthropic Console usage
   and the cost is within the spend limit. With the feature off, the panel is
   not shown.
+- [ ] **AI suggestions from an email (only if AI and Gmail are enabled):** import a
+  test email that says "Can you send me the room list by Friday? I'll book the
+  catering." Open it and choose **Suggest tasks with AI**. Expect one suggestion about
+  the room list and none about the catering, which is the sender's task.
+- [ ] **Gmail, Calendar, Slack and replies:** before offering any of them, run its part of
+  the [live-test runbook](LIVE_TEST_RUNBOOK.md) with a test account.
 
 ## 4. Inviting friends
 
@@ -191,15 +207,48 @@ secrets or personal details here.
 > "Suggest tasks from text". Nothing is sent unless you turn it on and then
 > choose **Suggest tasks** for that text. Each time, the text you pasted (up to
 > 2,000 characters) and your local date go to Anthropic, the AI provider, which
-> returns suggested tasks. No name, email, or account ID is sent. Anthropic's
+> returns suggested tasks. No FlowPilot name or account ID is sent. If you import Gmail
+> emails, you can also choose **Suggest tasks with AI** on one of them; that email's
+> sender, date, subject and text are then sent the same way. Anthropic's
 > current terms say it does not train on this data and deletes API inputs and
 > outputs within 30 days, longer only if flagged for misuse or required by law.
 > Suggestions appear in your inbox and become tasks only if you accept them;
 > the pasted text is saved with each suggestion, like a source you add; you can
-> delete it in **Private inbox** while no task uses it. For
+> delete it in **Private inbox** while no task uses it. Suggestions from an email are
+> deleted with the email. For
 > each request FlowPilot keeps usage details (time, model, token counts, cost,
 > result), never the text, for 90 days, or until your account is removed;
 > they are in your download. Turn it off with **Turn off AI suggestions**.
+>
+> **Optional Gmail import.** If I turn this on, **Private inbox** offers
+> "Connect Gmail". Google's permission covers reading your whole mailbox, but
+> FlowPilot only reads emails you give the label **FlowPilot**, and only when you
+> choose **Import labelled emails**. It never sends, changes or deletes email.
+> It copies each email's sender, subject, date and text (up to 2,000 characters
+> in all, no attachments) into your Private inbox, where only you can see it unless
+> you share it with a task. Imported emails that no task uses are deleted after
+> 90 days, when you next import or when I run the cleanup, as long as you can still
+> add items in that workspace. **Disconnect Gmail**
+> removes the access but keeps emails you already imported; you can delete those
+> yourself.
+>
+> **Optional Google Calendar import.** If I turn this on, **Private inbox** offers
+> "Connect Google Calendar". Google's permission covers the events on calendars you
+> own, but FlowPilot only reads your main calendar, and only when you choose **Import
+> next 14 days**. It never changes your calendar. It copies each event's title, time
+> and location into the open workspace as a private event that only you can see
+> unless you share it. Descriptions, guests and meeting links are not copied.
+> **Disconnect Google Calendar** removes the access but keeps events you already
+> imported; you can cancel and delete those yourself.
+>
+> **Optional Slack import.** If I turn this on, **Private inbox** offers "Connect Slack"
+> for one Slack workspace. Slack's permission covers every message you react to, but
+> FlowPilot only keeps messages you mark with 📥 (`:inbox_tray:`), and only when you
+> choose **Import marked messages**. Others in Slack can see your reaction. It never
+> posts in Slack. It copies the message's text, date and link, not who wrote it, into
+> your Private inbox. Messages can be private, so mark only what you may copy.
+> **Disconnect Slack** deletes the imported messages from FlowPilot, also where you
+> shared them, but keeps tasks you made from them.
 >
 > **Where you left off.** Your browser also remembers which workspace and view
 > you used last, without any titles, so FlowPilot reopens there. Sign out

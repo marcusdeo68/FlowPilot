@@ -119,6 +119,20 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
   [0053](implementation/0053-task-source-evidence.md),
   [0055](implementation/0055-review-private-note-as-task.md)).
 
+- [x] Design tokens in light and dark, a sidebar for the workspace switcher
+  and views, and button roles
+  ([0109a](implementation/0109a-design-foundation.md)).
+- [x] Work cards, status and priority chips, and button roles
+  ([0109b](implementation/0109b-work-cards.md)).
+- [x] Mint and lavender visual pass with compact workspace controls and a
+  responsive Today layout ([0110](implementation/0110-workspace-visual-pass.md)).
+- Jade workspace and on-demand filters, creation forms and secondary actions
+  ([0110b](implementation/0110b-jade-workspace.md)).
+- Planned redesign: Today dashboard summaries and empty states, then
+  additional polish and screenshots.
+
+- [x] Compact work list, phone menu, and quick filters ([0110f](implementation/0110f-mint-workspace.md)).
+
 ## Stage 3 — AI proposal pipeline and evaluation
 
 - Structured proposals for commitments, tasks, dates, owners, events, and changed/canceled work.
@@ -137,8 +151,14 @@ The detailed design and acceptance criteria are in `docs/implementation/0002-uni
 
 Gmail is the first provider, read-only and limited to email the person labels
 **FlowPilot**: connect and disconnect ([0111](implementation/0111-gmail-connect.md)),
-then import (0113), AI suggestions from imported email (0114), and retention and
-key rotation (0115). The official Gmail API classifies full message-read scopes as restricted; storage/transmission of restricted data can bring security assessment requirements. This needs early planning before product architecture depends on broad inbox access ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes), [Google Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
+then import with retention ([0113](implementation/0113-gmail-import.md)), AI
+suggestions from imported email
+([0114](implementation/0114-email-suggestions.md)), and key rotation
+([0115](implementation/0115-key-rotation.md)). On the
+[shared connection code](implementation/0116-shared-connections.md), Google Calendar
+imports the next 14 days as private events ([0117](implementation/0117-calendar-import.md)),
+and Slack imports messages the person marked with an emoji
+([0118](implementation/0118-slack-import.md)). The official Gmail API classifies full message-read scopes as restricted; storage/transmission of restricted data can bring security assessment requirements. This needs early planning before product architecture depends on broad inbox access ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes), [Google Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
 
 ## Stage 5 — Human-approved actions
 
@@ -149,6 +169,11 @@ key rotation (0115). The official Gmail API classifies full message-read scopes 
 - Approval binds an authorized user to the exact action payload, account, target, version, and expiry.
 - Editing after approval invalidates it; execution re-checks authorization and uses an idempotency key.
 - Record provider responses and verify whether the action happened before offering retries.
+
+- [x] Save a reply the person approved as a Gmail draft, bound to its version and content,
+  through a separate grant, never sending ([0121a](implementation/0121a-gmail-reply-drafts.md)).
+- [x] Let the AI write the first text of an empty reply, which the person still edits and
+  approves ([0121b](implementation/0121b-ai-reply-drafts.md)). Its notice was approved on 2026-12-19; still off by default.
 
 Gmail `gmail.send` is sensitive, while `gmail.compose` is a restricted scope; the appropriate scope depends on whether FlowPilot only saves drafts or sends email. App verification and any assessment obligations must be addressed before launch ([Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)).
 
@@ -167,6 +192,11 @@ Gmail `gmail.send` is sensitive, while `gmail.compose` is a restricted scope; th
 - Measure missed/incorrect proposals, duplicate rate, user corrections, time to resolve, action success, latency, and model/API costs.
 - Improve observability, retries, data deletion/export, permission transparency, and recovery from provider outages.
 
+- [x] Show each person their own AI quality: requests by outcome, suggestions accepted,
+  corrected or dismissed, AI replies saved, spend and latency, from existing records
+  ([0123](implementation/0123-ai-quality-report.md)), on a page in **Your data**
+  ([0128](implementation/0128-ai-quality-view.md)).
+
 ## Stage 8 — Hosted portfolio pilot
 
 The first hosted release is a signed-in personal project for a small group of
@@ -182,7 +212,9 @@ See [Railway's free plan](https://docs.railway.com/pricing/free-plan).
   that writes and rollbacks work with PostgreSQL. See [0033](implementation/0033-idle-database-connections.md).
 - [x] Cap anonymous sign-in starts per deployment before enabling live identity. See [0056](implementation/0056-bounded-sign-in-starts.md).
 - [ ] Measure Railway sleep, cold-start latency, and combined app and database
-  usage during staging.
+  usage during staging. Sleep is confirmed by configuration, and cold
+  start and cost are measured, in [0124](implementation/0124-railway-measurement.md); the memory fit under the Free
+  plan and the database wake remain.
 - [x] Implement and test the Railway-only ingress and a public HTTPS smoke check locally. See [0035](implementation/0035-railway-direct-pilot.md).
 - [x] Rehearse packaged startup, migrations, and Railway-mode responses with disposable PostgreSQL (0046).
 - [x] Publish a [synthetic workspace demo with screenshots](implementation/0049-workspace-demo.md) for visitors to try while the hosted pilot is unavailable.

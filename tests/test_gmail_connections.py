@@ -79,7 +79,7 @@ def browser(env, subject="member", scope=None):
     return client, {"Origin": ORIGIN, "X-CSRF-Token": issued.json()["csrf_token"]}
 
 
-def start(client, headers, version=1):
+def start(client, headers, version=3):
     response = client.post(BASE + "/start", json={"disclosure_version": version}, headers=headers)
     assert response.status_code == 200, response.text
     query = parse_qs(urlsplit(response.json()["authorization_url"]).query)
@@ -209,7 +209,7 @@ def test_off_by_default_every_route_is_absent(setup, token_tools):
     client = TestClient(app, base_url=ORIGIN)
     auth = {"Authorization": f"Bearer {sign('member')}"}
     assert client.get(BASE, headers=auth).status_code == 404
-    assert client.post(BASE + "/start", json={"disclosure_version": 1}, headers=auth).status_code
+    assert client.post(BASE + "/start", json={"disclosure_version": 3}, headers=auth).status_code
     assert client.get(BASE + "/callback?state=x").status_code == 404
     assert client.post(BASE + "/complete", data={}, headers={"Origin": ORIGIN}).status_code == 404
 
@@ -245,21 +245,21 @@ def test_only_a_signed_in_writing_browser_session_can_start(env):
     bearer = TestClient(env.app, base_url=ORIGIN)
     auth = {"Authorization": f"Bearer {env.sign('member')}"}
     assert bearer.get(BASE, headers=auth).status_code == 200
-    started = bearer.post(BASE + "/start", json={"disclosure_version": 1}, headers=auth)
+    started = bearer.post(BASE + "/start", json={"disclosure_version": 3}, headers=auth)
     assert started.status_code == 401
     assert bearer.post(BASE + "/disconnect", headers=auth).status_code == 401
 
     reader, headers = browser(env, scope="flowpilot:read")
     assert reader.get(BASE, headers=headers).status_code == 200
     assert (
-        reader.post(BASE + "/start", json={"disclosure_version": 1}, headers=headers).status_code
+        reader.post(BASE + "/start", json={"disclosure_version": 3}, headers=headers).status_code
         == 403
     )
 
     client, headers = browser(env)
     no_csrf = {"Origin": ORIGIN}
     assert (
-        client.post(BASE + "/start", json={"disclosure_version": 1}, headers=no_csrf).status_code
+        client.post(BASE + "/start", json={"disclosure_version": 3}, headers=no_csrf).status_code
         == 403
     )
     assert client.get(BASE).status_code == 401  # A cookie read without the tab's token.
@@ -431,6 +431,7 @@ def test_a_refused_write_finishes_as_a_page_and_clears_the_cookie(env, monkeypat
     refused = complete(client, fields)
     assert refused.status_code == status
     assert refused.headers["content-type"].startswith("text/html")
+    assert refused.headers.get("retry-after") == ("30" if status == 429 else None)
     assert 'flowpilot_gmail=""' in refused.headers["set-cookie"]
     assert env.fake.exchanges == []
     assert rows(env, "SELECT * FROM provider_connections") == []
@@ -465,6 +466,7 @@ def test_connections_are_private_to_their_account(env):
     assert owner.get(path, headers=owner_headers).json()["gmail"] == {
         "connections": [],
         "events": [],
+        "imported_messages": [],
     }
 
 
@@ -490,6 +492,7 @@ def test_operator_deletion_and_retention(env, monkeypatch, capsys):
         1,
         True,
     )
+    assert deleted.imported == 0
     assert env.fake.revoked == [env.fake.refresh_token + "-1"]
     for table in (
         "provider_connections",
@@ -530,7 +533,11 @@ def test_operator_deletion_and_retention(env, monkeypatch, capsys):
     assert delete_gmail_data.main(["--subject", "owner"]) == 0
     captured = capsys.readouterr()
     assert captured.out == (
-        "Deleted 1 Gmail connection(s), 1 pending connection(s) and 0 connection event(s).\n"
+        "Deleted 1 Gmail connection(s), 1 pending connection(s), 0 connection event(s) and"
+        " 0 imported-email record(s).\n"
+        "Deleted 0 imported email(s) that no task uses and kept 0.\n"
+        "Gmail is turned off here, so Google was not asked to revoke the access. The person can"
+        " remove FlowPilot in their Google Account.\n"
     )
     assert "owner" not in captured.out + captured.err
     assert rows(env, "SELECT * FROM provider_connections") == []

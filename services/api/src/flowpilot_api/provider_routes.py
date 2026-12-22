@@ -1,18 +1,20 @@
-"""Browser routes that connect and disconnect Gmail (0111). Cookie sessions only.
+"""Browser routes that connect, import from and disconnect one provider (0111, 0116).
 
-Google returns the person to ``/callback`` with a cross-site top-level GET, which
-carries the Lax pending cookie but not the Strict session cookie. That page changes
-nothing: it shows a button whose same-origin form POST to ``/complete`` does carry
-the session cookie. Completion then requires the exact Origin, a signed-in session
-with write access, and the single-use pending record bound to that same session
-(the CSRF model of sign-in completion, decision 0019).
+Cookie sessions only. The provider returns the person to ``/callback`` with a
+cross-site top-level GET, which carries the Lax pending cookie but not the Strict
+session cookie. That page changes nothing: it shows a button whose same-origin form
+POST to ``/complete`` does carry the session cookie. Completion then requires the
+exact Origin, a signed-in session with write access, and the single-use pending
+record bound to that same session (the CSRF model of sign-in completion, decision
+0019).
 """
 
 import re
 from collections.abc import Callable
 from html import escape
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import parse_qsl
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -20,29 +22,31 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from flowpilot_api.browser_sessions import InvalidSession, SessionUnavailable
-from flowpilot_api.gmail_connections import (
-    GMAIL_PATH,
-    PENDING_COOKIE,
-    PENDING_SECONDS,
-    GmailConnectionService,
-    GmailDisabled,
-    GmailGrantRefused,
-    GmailNotRegistered,
-    GmailStorageUnavailable,
-    GmailUnavailable,
-    InvalidConnectTransaction,
-    StaleGmailDisclosure,
-)
-from flowpilot_api.google_client import GOOGLE_ISSUER
 from flowpilot_api.identity import AccessIdentity
 from flowpilot_api.login import SIGN_IN_STYLE, SIGN_IN_STYLE_HASH
+from flowpilot_api.provider_connections import (
+    PENDING_SECONDS,
+    AccountNotRegistered,
+    AlreadyConnected,
+    ConnectionChanged,
+    ConnectionExpired,
+    ConnectionService,
+    ConnectionStorageUnavailable,
+    GrantRefused,
+    ImportTooSoon,
+    InvalidConnectTransaction,
+    NotConnected,
+    ProviderDisabled,
+    ProviderUnavailable,
+    StaleDisclosure,
+)
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
+from flowpilot_api.work_service import Principal
 from flowpilot_api.workspace_ui import WORKSPACE_URL
 from flowpilot_api.write_limits import WriteLimitUnavailable, WriteRateLimited
 
 _STATE = re.compile(r"[A-Za-z0-9_-]{43}")
 OPEN_FLOWPILOT = '<p><a href="/api/v2/workspace">Open FlowPilot</a></p>'
-NOT_CONNECTED = "<h1>Gmail was not connected</h1>"
 
 
 class StartConnection(BaseModel):
@@ -50,19 +54,24 @@ class StartConnection(BaseModel):
     disclosure_version: int = Field(ge=1, le=32767)
 
 
-def _pending(request: Request) -> str:
+class ImportInto(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    workspace_id: UUID
+
+
+def _pending(request: Request, cookie: str) -> str:
     count = sum(
-        "=" in part and part.split("=", 1)[0].strip() == PENDING_COOKIE
+        "=" in part and part.split("=", 1)[0].strip() == cookie
         for header in request.headers.getlist("cookie")
         for part in header.split(";")
     )
-    value = request.cookies.get(PENDING_COOKIE)
+    value = request.cookies.get(cookie)
     if count != 1 or not value or not _STATE.fullmatch(value):
         raise InvalidConnectTransaction
     return value
 
 
-def callback_fields(raw: str) -> dict[str, str]:
+def callback_fields(raw: str, issuer: str | None) -> dict[str, str]:
     """Keep only ``state`` and either ``code`` or a fixed error marker."""
     try:
         pairs = parse_qsl(
@@ -80,7 +89,7 @@ def callback_fields(raw: str) -> dict[str, str]:
         len(fields) != len(pairs)
         or ("code" in fields) == ("error" in fields)
         or not _STATE.fullmatch(fields.get("state", ""))
-        or ("iss" in fields and fields["iss"] != GOOGLE_ISSUER)
+        or ("iss" in fields and fields["iss"] != issuer)
         or any(
             not v or len(v) > 2048 or any(ord(c) < 32 or ord(c) == 127 for c in v)
             for v in fields.values()
@@ -93,8 +102,9 @@ def callback_fields(raw: str) -> dict[str, str]:
     return {"state": fields["state"], "code": fields["code"]}
 
 
-def gmail_routes(
-    service: GmailConnectionService,
+def provider_routes(
+    service: ConnectionService[Any],
+    import_into: Callable[[Principal, UUID], Any] | None,
     browser: BrowserAuth,
     read_identity,
     write_identity,
@@ -102,6 +112,9 @@ def gmail_routes(
 ) -> APIRouter:
     router = APIRouter()
     origin = browser.sessions.browser.origin
+    spec = service.spec
+    label, path = spec.label, spec.path
+    not_connected = f"<h1>{label} was not connected</h1>"
 
     def available():
         if not service.enabled:
@@ -111,7 +124,7 @@ def gmail_routes(
         return HTMLResponse(
             "<!doctype html><html lang=en><meta charset=utf-8>"
             '<meta name=viewport content="width=device-width, initial-scale=1">'
-            f"<title>FlowPilot: Gmail</title><style>{SIGN_IN_STYLE}</style><main>"
+            f"<title>FlowPilot: {label}</title><style>{SIGN_IN_STYLE}</style><main>"
             + content
             + "</main></html>",
             status_code=status,
@@ -127,8 +140,8 @@ def gmail_routes(
 
     def clear(response: Response) -> Response:
         response.delete_cookie(
-            PENDING_COOKIE,
-            path=GMAIL_PATH,
+            spec.cookie,
+            path=path,
             httponly=True,
             secure=browser.sessions.browser.secure,
             samesite="lax",
@@ -138,10 +151,10 @@ def gmail_routes(
     def cookie_session(request: Request) -> str:
         credential = session_cookie(request)
         if credential is None:
-            raise HTTPException(401, "Connect Gmail from a signed-in FlowPilot tab")
+            raise HTTPException(401, f"Connect {label} from a signed-in FlowPilot tab")
         return credential
 
-    @router.get(GMAIL_PATH)
+    @router.get(path)
     def status(request: Request, user: Annotated[AccessIdentity, Depends(read_identity)]):
         available()
         # A cookie read must come from the signed-in tab, which sends its CSRF token.
@@ -149,10 +162,10 @@ def gmail_routes(
             raise InvalidSession
         try:
             return service.status(user.principal)
-        except GmailStorageUnavailable as exc:
-            raise HTTPException(503, "Gmail status is temporarily unavailable") from exc
+        except ConnectionStorageUnavailable as exc:
+            raise HTTPException(503, f"{label} status is temporarily unavailable") from exc
 
-    @router.post(GMAIL_PATH + "/start")
+    @router.post(path + "/start")
     def start(
         request: Request,
         response: Response,
@@ -163,16 +176,22 @@ def gmail_routes(
         credential = cookie_session(request)
         try:
             pending = service.start(user.principal, credential, payload.disclosure_version)
-        except StaleGmailDisclosure as exc:
-            raise HTTPException(409, "The Gmail notice changed; reload and read it again") from exc
-        except GmailNotRegistered as exc:
+        except AlreadyConnected as exc:
+            raise HTTPException(
+                409, f"{label} is already connected. Disconnect it first, then connect again."
+            ) from exc
+        except StaleDisclosure as exc:
+            raise HTTPException(
+                409, f"The {label} notice changed; reload and read it again"
+            ) from exc
+        except AccountNotRegistered as exc:
             raise HTTPException(409, "Finish setting up your FlowPilot account first") from exc
-        except GmailStorageUnavailable as exc:
-            raise HTTPException(503, "Gmail connections are temporarily unavailable") from exc
+        except ConnectionStorageUnavailable as exc:
+            raise HTTPException(503, f"{label} connections are temporarily unavailable") from exc
         response.set_cookie(
-            PENDING_COOKIE,
+            spec.cookie,
             pending.verifier,
-            path=GMAIL_PATH,
+            path=path,
             max_age=PENDING_SECONDS,
             httponly=True,
             secure=browser.sessions.browser.secure,
@@ -181,21 +200,21 @@ def gmail_routes(
         response.headers["Cache-Control"] = "no-store"
         return {"authorization_url": pending.authorization_url}
 
-    @router.get(GMAIL_PATH + "/callback", response_class=HTMLResponse)
+    @router.get(path + "/callback", response_class=HTMLResponse)
     def callback(request: Request):
         available()
         try:
-            # Google returns here cross-site, so only the host is checked; nothing changes.
+            # The provider returns here cross-site, so only the host is checked; nothing changes.
             if f"{request.url.scheme}://{request.url.netloc}" != origin:
                 raise InvalidConnectTransaction
-            _pending(request)
+            _pending(request, spec.cookie)
             raw = request.scope["query_string"]
             if len(raw) > 8192:
                 raise InvalidConnectTransaction
-            fields = callback_fields(raw.decode("ascii"))
+            fields = callback_fields(raw.decode("ascii"), spec.issuer)
         except (InvalidConnectTransaction, UnicodeError):
             return page(
-                NOT_CONNECTED + "<p>This link expired or was already used. Start again from"
+                not_connected + "<p>This link expired or was already used. Start again from"
                 " FlowPilot.</p>" + OPEN_FLOWPILOT,
                 400,
             )
@@ -204,72 +223,77 @@ def gmail_routes(
             for k, v in fields.items()
         )
         return page(
-            f'<h1>Connect Gmail</h1><form method=post action="{GMAIL_PATH}/complete">'
+            f'<h1>Connect {label}</h1><form method=post action="{path}/complete">'
             + hidden
-            + "<button type=submit autofocus>Finish connecting Gmail</button></form>"
+            + f"<button type=submit autofocus>Finish connecting {label}</button></form>"
         )
 
     def finish(request: Request, raw: str) -> Response:
         try:
-            verifier = _pending(request)
-            fields = callback_fields(raw)
+            verifier = _pending(request, spec.cookie)
+            fields = callback_fields(raw, spec.issuer)
             credential = session_cookie(request)
             if credential is None:
                 return clear(
                     page(
-                        NOT_CONNECTED + "<p>Sign in to FlowPilot in this browser, then connect"
+                        not_connected + "<p>Sign in to FlowPilot in this browser, then connect"
                         " again.</p>" + OPEN_FLOWPILOT,
                         401,
                     )
                 )
             user = browser.sessions.resolve(credential)
             if "flowpilot:write" not in user.scopes:
-                return clear(page(NOT_CONNECTED + "<p>This session cannot make changes.</p>", 403))
+                return clear(page(not_connected + "<p>This session cannot make changes.</p>", 403))
             count_write(user)
             service.consume(user.principal, credential, fields["state"], verifier)
             if "error" in fields:
                 return clear(
-                    page(NOT_CONNECTED + "<p>Google did not grant access.</p>" + OPEN_FLOWPILOT)
+                    page(
+                        not_connected
+                        + f"<p>{spec.company} did not grant access.</p>"
+                        + OPEN_FLOWPILOT
+                    )
                 )
             service.finish(user.principal, fields["code"], verifier)
         except WriteRateLimited as exc:
-            response = page(NOT_CONNECTED + "<p>Too many changes. Try again later.</p>", 429)
+            response = page(not_connected + "<p>Too many changes. Try again later.</p>", 429)
             response.headers["Retry-After"] = str(exc.retry_after)
             return clear(response)
         except HTTPException as exc:
             # Other refusals, as a page.
-            return clear(page(NOT_CONNECTED + "<p>Try again later.</p>", exc.status_code))
-        except (InvalidConnectTransaction, InvalidSession, GmailNotRegistered):
+            return clear(page(not_connected + "<p>Try again later.</p>", exc.status_code))
+        except (InvalidConnectTransaction, InvalidSession, AccountNotRegistered):
             return clear(
                 page(
-                    NOT_CONNECTED + "<p>This link expired or was already used. Start again"
+                    not_connected + "<p>This link expired or was already used. Start again"
                     " from FlowPilot.</p>" + OPEN_FLOWPILOT,
                     400,
                 )
             )
-        except GmailGrantRefused as exc:
+        except GrantRefused as exc:
             reason = (
-                "FlowPilot needs permission to read your email to import the emails you"
-                " label FlowPilot. Nothing was connected."
+                spec.scope_needed
                 if exc.reason == "scope"
-                else "Google's answer could not be used. Nothing was connected."
+                else f"{label} is already connected. Disconnect it in FlowPilot first."
+                if exc.reason == "connected"
+                else f"{spec.company}'s answer could not be used. Nothing was connected."
             )
-            return clear(page(NOT_CONNECTED + f"<p>{reason}</p>" + OPEN_FLOWPILOT, 400))
+            return clear(page(not_connected + f"<p>{reason}</p>" + OPEN_FLOWPILOT, 400))
         except (
-            GmailUnavailable,
-            GmailStorageUnavailable,
+            ProviderUnavailable,
+            ConnectionStorageUnavailable,
             SessionUnavailable,
             WriteLimitUnavailable,
         ):
             return clear(
                 page(
-                    NOT_CONNECTED + "<p>Gmail or FlowPilot is temporarily unavailable. Try"
+                    not_connected + f"<p>{label} or FlowPilot is temporarily unavailable. Try"
                     " again later.</p>" + OPEN_FLOWPILOT,
                     503,
                 )
             )
-        except GmailDisabled:
-            return clear(page(NOT_CONNECTED, 404))
+        except ProviderDisabled:
+            return clear(page(not_connected, 404))
         return clear(
             RedirectResponse(
                 WORKSPACE_URL,
@@ -278,32 +302,63 @@ def gmail_routes(
             )
         )
 
-    @router.post(GMAIL_PATH + "/complete")
+    @router.post(path + "/complete")
     async def complete(request: Request):
         available()
         browser.check_origin(request, required=True)
         if request.headers.get("content-type") != "application/x-www-form-urlencoded":
-            return clear(page(NOT_CONNECTED, 400))
+            return clear(page(not_connected, 400))
         raw = bytearray()
         async for chunk in request.stream():
             if len(raw) + len(chunk) > 8192:
-                return clear(page(NOT_CONNECTED, 400))
+                return clear(page(not_connected, 400))
             raw.extend(chunk)
         try:
             decoded = raw.decode("ascii")
         except UnicodeError:
-            return clear(page(NOT_CONNECTED, 400))
+            return clear(page(not_connected, 400))
         return await run_in_threadpool(finish, request, decoded)
 
-    @router.post(GMAIL_PATH + "/disconnect")
+    # A connection that imports nothing has no import route (0121a).
+    if import_into is not None:
+        importer = import_into
+
+        @router.post(path + "/import")
+        def import_now(
+            request: Request,
+            payload: ImportInto,
+            user: Annotated[AccessIdentity, Depends(write_identity)],
+        ):
+            available()
+            cookie_session(request)
+            try:
+                return importer(user.principal, payload.workspace_id)
+            except NotConnected as exc:
+                raise HTTPException(409, f"Connect {label} first.") from exc
+            except ConnectionExpired as exc:
+                raise HTTPException(
+                    409, f"{label} access expired. Connect again to continue."
+                ) from exc
+            except ImportTooSoon as exc:
+                raise HTTPException(
+                    409, "You started an import a moment ago. Wait a minute, then try again."
+                ) from exc
+            except ConnectionChanged as exc:
+                raise HTTPException(
+                    409, f"The {label} connection changed, so nothing was imported."
+                ) from exc
+            except (ProviderUnavailable, ConnectionStorageUnavailable) as exc:
+                raise HTTPException(503, f"{label} import is temporarily unavailable") from exc
+
+    @router.post(path + "/disconnect")
     def disconnect(request: Request, user: Annotated[AccessIdentity, Depends(write_identity)]):
         available()
         cookie_session(request)
         try:
             return service.disconnect(user.principal)
-        except GmailNotRegistered as exc:
+        except AccountNotRegistered as exc:
             raise HTTPException(409, "Finish setting up your FlowPilot account first") from exc
-        except GmailStorageUnavailable as exc:
-            raise HTTPException(503, "Gmail connections are temporarily unavailable") from exc
+        except ConnectionStorageUnavailable as exc:
+            raise HTTPException(503, f"{label} connections are temporarily unavailable") from exc
 
     return router

@@ -47,6 +47,12 @@ function createWorkspaceInbox({
   const deleteSource = document.querySelector("#delete-source");
   const deleteHint = document.querySelector("#source-delete-hint");
   const proposalFeedback = document.querySelector("#proposal-feedback");
+  // An imported email can have several suggestions (0114): its own, and up to five by AI.
+  const emailAi = document.querySelector("#email-ai");
+  const emailSuggest = document.querySelector("#email-ai-suggest");
+  const emailHint = document.querySelector("#email-ai-hint");
+  const emailStatus = document.querySelector("#email-ai-status");
+  const emailSuggestions = document.querySelector("#email-suggestions");
   const statusLabels = {
     pending_review: "Pending review",
     accepted: "Accepted",
@@ -79,7 +85,27 @@ function createWorkspaceInbox({
       syncControls();
     },
     reload: () => void loadInbox(),
+    settingsChanged: () => syncControls(),
   });
+
+  // Every suggestion of the open source, whichever one is shown.
+  function allSuggestions() {
+    return opened?.suggestions ?? (opened?.proposal ? [opened.proposal] : []);
+  }
+
+  function syncEmail(dirty, stale) {
+    const open = Boolean(opened?.suggestions && opened.loaded && !stale);
+    const asked = allSuggestions().some(proposal => proposal.candidate > 0);
+    const mode = open && !asked ? ai.emailState() : "off";
+    emailAi.hidden = mode !== "ready";
+    emailHint.hidden = mode !== "consent";
+    emailSuggest.disabled = saving || dirty || Boolean(confirming);
+    emailSuggestions.hidden = !open || opened.suggestions.length < 2;
+    for (const button of emailSuggestions.querySelectorAll("button")) {
+      // Switching would drop an unsaved title or a partly typed date.
+      button.disabled = saving || dirty || Boolean(confirming);
+    }
+  }
 
   function write(active, path, method, payload) {
     return request(active.base + path, {
@@ -116,13 +142,15 @@ function createWorkspaceInbox({
     title.readOnly = dueDate.readOnly = saving || stale || !canReview;
     save.disabled = saving || stale || invalidDate || !dirty;
     accept.disabled = dismiss.disabled = saving || stale || invalidDate || dirty;
-    suggest.disabled = reloadSource.disabled = openSavedTask.disabled = returnToWork.disabled = saving;
+    reloadSource.disabled = openSavedTask.disabled = returnToWork.disabled = saving;
+    suggest.disabled = saving || dirty || invalidDate;
     // Only a loaded source that no task uses can be deleted; the server re-checks (0095).
-    const inUse = opened?.proposal?.state === "accepted" && Boolean(opened.proposal.work_id);
+    const inUse = allSuggestions().some(proposal => proposal.state === "accepted" && proposal.work_id);
     const loaded = Boolean(context?.canWrite && opened?.loaded && !stale);
     deleteSource.hidden = !loaded || inUse || Boolean(confirming);
     deleteHint.hidden = !loaded || !inUse;
     deleteSource.disabled = saving;
+    syncEmail(dirty || invalidDate, stale);
     if (confirming) {
       // An open confirmation waits for an answer before anything else changes.
       for (const button of list.querySelectorAll("button")) button.disabled = true;
@@ -157,20 +185,28 @@ function createWorkspaceInbox({
     const prompt = document.createElement("p");
     prompt.id = "source-delete-prompt";
     let text = "Delete this source permanently? This cannot be undone.";
-    if (selection.proposal) text += " Its task suggestion is deleted too.";
+    const suggestions = allSuggestions().length;
+    if (suggestions) text += ` Its task suggestion${suggestions === 1 ? " is" : "s are"} deleted too.`;
     if (previewFields.reference.textContent.startsWith("ai-suggestion:")) {
       text += " Other suggestions from the same text keep their own copy.";
+    }
+    if (previewFields.reference.textContent.startsWith("gmail:")) {
+      text += " The email stays in Gmail, and FlowPilot will not import it again for a year after it was first imported.";
+    } else if (previewFields.reference.textContent.startsWith("slack:")) {
+      text += " The message stays in Slack, and FlowPilot will not import it again while Slack is connected.";
     }
     prompt.textContent = text;
     group.setAttribute("aria-labelledby", prompt.id);
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.textContent = "Delete source";
+    confirm.className = "btn-danger-solid";
     confirm.setAttribute("aria-describedby", prompt.id);
     confirm.addEventListener("click", () => void removeSource(selection, confirm));
     const keep = document.createElement("button");
     keep.type = "button";
     keep.textContent = "Keep source";
+    keep.className = "btn-secondary";
     keep.addEventListener("click", () => closeConfirm(true));
     group.addEventListener("keydown", event => {
       if (event.key === "Escape" && !saving) closeConfirm(true);
@@ -232,10 +268,12 @@ function createWorkspaceInbox({
 
   function closeDetail() {
     closeConfirm(false);
+    opened?.source.button?.removeAttribute("aria-current");
     opened = undefined;
     detail.hidden = preview.hidden = proposalForm.hidden = true;
     suggest.hidden = reloadSource.hidden = openSavedTask.hidden = returnToWork.hidden = true;
-    loading.textContent = state.textContent = proposalFeedback.textContent = "";
+    loading.textContent = state.textContent = proposalFeedback.textContent = emailStatus.textContent = "";
+    emailSuggestions.replaceChildren();
     for (const field of Object.values(previewFields)) field.textContent = "";
     proposalForm.reset();
     syncControls();
@@ -276,10 +314,14 @@ function createWorkspaceInbox({
     button.type = "button";
     button.dir = "auto";
     button.textContent = entry.summary;
+    button.setAttribute("aria-controls", "source-detail");
+    if (opened?.source === source) button.setAttribute("aria-current", "true");
     const date = document.createElement("time");
     date.dateTime = entry.created_at;
     date.textContent = new Date(entry.created_at).toLocaleDateString();
     badge.textContent = statusLabels[source.entry.review?.state ?? entry.review?.state] ?? "No suggestion";
+    badge.className = "chip";
+    badge.dataset.state = source.entry.review?.state ?? entry.review?.state ?? "none";
     button.addEventListener("click", () => openSource(source));
     row.append(button, badge, date);
     return row;
@@ -339,7 +381,9 @@ function createWorkspaceInbox({
     selection.loaded = true;
     reloadSource.hidden = true;
     proposalForm.hidden = !proposal;
-    suggest.hidden = Boolean(proposal) || !context.canWrite;
+    suggest.hidden = !context.canWrite || (selection.suggestions
+      ? selection.suggestions.some(item => item.candidate === 0)
+      : Boolean(proposal));
     returnToWork.hidden = proposal?.state !== "accepted";
     openSavedTask.hidden = returnToWork.hidden || !proposal.work_id;
     // An accepted suggestion keeps its decision after its task is deleted (0092).
@@ -347,13 +391,126 @@ function createWorkspaceInbox({
       ? "Accepted. Its task was deleted."
       : statusLabels[proposal?.state] ?? "No suggestion yet.";
     if (proposal) {
-      selection.source.entry.review = { id: proposal.id, state: proposal.state };
-      if (selection.source.badge) selection.source.badge.textContent = state.textContent;
+      // As in the list, an email's badge shows a suggestion that still needs a review.
+      const listed = selection.suggestions?.find(item => item.state === "pending_review") ?? proposal;
+      selection.source.entry.review = { id: listed.id, state: listed.state };
+      if (selection.source.badge) {
+        selection.source.badge.textContent = listed === proposal
+          ? state.textContent
+          : statusLabels[listed.state];
+        selection.source.badge.dataset.state = listed.state;
+      }
       title.value = proposal.title;
       selection.displayTitle = title.value;
       dueDate.value = proposal.due_date ?? "";
     }
     syncControls();
+  }
+
+  function renderSuggestions(selection, shown) {
+    const focused = emailSuggestions.contains(document.activeElement);
+    emailSuggestions.replaceChildren(...selection.suggestions.map(proposal => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dir = "auto";
+      button.textContent = `${proposal.title} (${statusLabels[proposal.state]})`;
+      button.setAttribute("aria-pressed", String(proposal === shown));
+      button.addEventListener("click", () => {
+        if (opened !== selection || selection.needsReload || saving) return;
+        if (hasChanges() || dueDate.validity.badInput) {
+          syncControls();
+          return;
+        }
+        proposalFeedback.textContent = "";
+        renderEmail(selection, proposal);
+      });
+      return button;
+    }));
+    renderProposal(selection, shown);
+    if (focused) emailSuggestions.querySelector('[aria-pressed="true"]')?.focus();
+  }
+
+  function renderEmail(selection, proposal) {
+    const known = selection.suggestions.findIndex(item => item.id === proposal?.id);
+    if (known >= 0) selection.suggestions[known] = proposal;
+    else if (proposal) {
+      selection.suggestions.push(proposal);
+      selection.suggestions.sort((a, b) => a.candidate - b.candidate);
+    }
+    renderSuggestions(selection, proposal);
+  }
+
+  function suggestionPath(source) {
+    return "/sources/" + encodeURIComponent(source.entry.id) + "/task-proposals";
+  }
+
+  async function suggestFromEmail() {
+    const active = context;
+    const selection = opened;
+    if (!active?.canWrite || emailAi.hidden || emailSuggest.disabled) return;
+    if (hasChanges() || dueDate.validity.badInput) {
+      syncControls();
+      return;
+    }
+    proposalFeedback.textContent = "";
+    const answer = await ai.suggestEmail(selection.source.entry.id, () => {
+      emailStatus.textContent = "Sending this email to Anthropic for suggestions…";
+    });
+    if (!answer || context !== active || opened !== selection) return;
+    let message = answer.problem;
+    if (answer.lost) {
+      message = "Could not confirm the request. Choose Suggest tasks with AI again to check it "
+        + "without sending the email twice.";
+    } else if (answer.running) {
+      message = "Still working on this email. Choose Suggest tasks with AI again in a moment to "
+        + "check it without sending it twice.";
+    } else if (answer.missing) {
+      message = "This email is no longer available for AI suggestions. Refresh the inbox.";
+    } else if (answer.conflict && ai.emailState() === "consent") {
+      message = "Turn on AI suggestions first.";
+    } else if (answer.result && !answer.result.proposed) {
+      message = answer.result.abstained
+        ? "No tasks found for you in this email."
+        : "No new tasks found. Suggestions that repeat your open tasks or that the email does not support were skipped.";
+    } else if (answer.result || answer.conflict) {
+      setSaving(true);
+      syncControls();
+      try {
+        const found = await request(active.base + suggestionPath(selection.source));
+        if (context !== active || opened !== selection) return;
+        const first = found.find(item => item.candidate > 0 && item.state === "pending_review")
+          ?? found.find(item => item.candidate > 0);
+        if (first) {
+          selection.suggestions = found;
+          setSaving(false);
+          renderSuggestions(selection, first);
+          const count = found.filter(item => item.candidate > 0).length;
+          message = answer.result
+            ? `${count} suggestion${count === 1 ? "" : "s"} added. Review each before it becomes a task.`
+            : "This email already has AI suggestions. They are shown here.";
+        } else {
+          message = ai.emailState() === "ready"
+            ? "That request was already handled and added nothing. You can ask again."
+            : "Could not check the AI setting. Reload the page and try again.";
+        }
+      } catch (status) {
+        if (context !== active || opened !== selection || expired(status)) return;
+        selection.needsReload = true;
+        reloadSource.hidden = false;
+        message = "Could not load the suggestions. Reload the source details.";
+      } finally {
+        if (context === active) {
+          setSaving(false);
+          syncControls();
+        }
+      }
+    }
+    emailStatus.textContent = message;
+    // The button is gone once suggestions arrive, so move on to them.
+    if (!emailAi.hidden) emailSuggest.focus();
+    else if (!emailSuggestions.hidden) emailSuggestions.querySelector('[aria-pressed="true"]')?.focus();
+    else if (!reloadSource.hidden) reloadSource.focus();
+    else if (!proposalForm.hidden) title.focus();
   }
 
   async function openSource(source) {
@@ -362,6 +519,7 @@ function createWorkspaceInbox({
     closeDetail();
     const selection = { source };
     opened = selection;
+    source.button?.setAttribute("aria-current", "true");
     detail.hidden = false;
     detailHeading.focus();
     loading.textContent = "Loading source details…";
@@ -370,14 +528,21 @@ function createWorkspaceInbox({
       const data = await request(active.base + sourcePath);
       if (context !== active || opened !== selection) return;
       const review = source.entry.review;
-      const proposal = review
-        ? await request(active.base + "/proposals/" + encodeURIComponent(review.id))
-        : undefined;
+      let proposal;
+      if (data.reference.startsWith("gmail:")) {
+        selection.suggestions = await request(active.base + suggestionPath(source));
+        const pending = selection.suggestions.filter(item => item.state === "pending_review");
+        const shown = pending.length ? pending : selection.suggestions;
+        proposal = shown.find(item => item.id === review?.id) ?? shown[0];
+      } else if (review) {
+        proposal = await request(active.base + "/proposals/" + encodeURIComponent(review.id));
+      }
       if (context !== active || opened !== selection) return;
       for (const [field, element] of Object.entries(previewFields)) element.textContent = data[field];
       preview.hidden = false;
       loading.textContent = "";
-      renderProposal(selection, proposal);
+      if (selection.suggestions) renderSuggestions(selection, proposal);
+      else renderProposal(selection, proposal);
     } catch (status) {
       if (context !== active || opened !== selection || expired(status)) return;
       if (status === 403) showForbidden(active);
@@ -397,6 +562,10 @@ function createWorkspaceInbox({
     let path, method, payload;
     if (operation === "suggest") {
       if (suggest.hidden) return;
+      if (hasChanges() || dueDate.validity.badInput) {
+        syncControls();
+        return;
+      }
       path = "/sources/" + encodeURIComponent(selection.source.entry.id) + "/task-proposal";
       method = "PUT";
     } else {
@@ -424,7 +593,8 @@ function createWorkspaceInbox({
     try {
       const proposal = await write(active, path, method, payload);
       if (context !== active || opened !== selection) return;
-      renderProposal(selection, proposal);
+      if (selection.suggestions) renderEmail(selection, proposal);
+      else renderProposal(selection, proposal);
       proposalFeedback.textContent = {
         suggest: "Suggestion loaded.",
         correct: "Suggestion changes saved.",
@@ -517,6 +687,7 @@ function createWorkspaceInbox({
   accept.addEventListener("click", () => changeProposal("accept"));
   dismiss.addEventListener("click", () => changeProposal("dismiss"));
   suggest.addEventListener("click", () => changeProposal("suggest"));
+  emailSuggest.addEventListener("click", () => void suggestFromEmail());
   reloadSource.addEventListener("click", () => opened && openSource(opened.source));
   deleteSource.addEventListener("click", confirmDelete);
   closeDetailButton.addEventListener("click", () => {
@@ -533,6 +704,16 @@ function createWorkspaceInbox({
 
   return {
     clear,
+    signedOut() {
+      clear();
+      ai.forget();
+    },
+    // New emails arrived. Reloading closes the open source, so never drop a draft.
+    reload() {
+      const draft = hasChanges() || dueDate.validity.badInput;
+      if (saving || confirming || draft) feedback.textContent = "Refresh the inbox to see what changed.";
+      else void loadInbox();
+    },
     show(workspaceId, csrf, canWrite, review) {
       context = { base: "workspaces/" + encodeURIComponent(workspaceId), csrf, canWrite };
       ai.show(context);

@@ -258,21 +258,117 @@ suggestions are private sources with pending proposals in the caller's inbox.
 
 | Endpoint | Contract |
 | --- | --- |
+| `GET /api/v2/ai/quality-report?days=30` | Read scope; a cookie request needs `X-CSRF-Token`. `days` 1 to 90 (else generic 422). The signed-in person's own counts and money only (0123): `window`, `requests.{notes,email,replies}` by outcome (plus `unsettled`), `candidates.{from_notes,from_email}` (0123b: `requests_counted`, `requests_unknown` for requests made before counts were stored, `candidates`, `proposed`, `duplicate`, `ungrounded`, `not_task`, and `duplicate_rate`, `ungrounded_rate`, `not_task_rate`, each `null` with no candidates), `suggestions.{from_notes,from_email}` (`created`, `accepted`, `dismissed`, `pending`, `edited_before_decision`, `median_seconds_to_decision`), `reply_drafts` (`ai_filled`, `edited_after_fill`, `approved_after_fill`, `saved_after_fill`), `cost` (micro-USD, `budget_is_shared: true`), `latency_ms` (`count`, `p50`, `p95`). Works with AI off. |
 | `GET /api/v2/ai/settings` | Read scope. A cookie request needs `X-CSRF-Token` (401 otherwise). Off: `{"available": false}`. On: `{available: true, consented, disclosure_version, daily_limit, used_today, provider: "Anthropic", model}` |
 | `PUT /api/v2/ai/consent` | Write scope plus Origin and CSRF for cookies. Body `{disclosure_version}` (strict integer). 204. A version other than the current one is 409. Off: 404 |
 | `POST /api/v2/ai/consent/withdraw` | Write scope plus Origin and CSRF for cookies. 204, also when there was no consent. Off: 404 |
 | `POST /api/v2/workspaces/{workspace_id}/ai/task-suggestions` | Owner or member, write scope plus Origin and CSRF for cookies. Body `{text, local_date, request_id}`: `text` 1–2,000 code points, not blank, no NUL or lone surrogates (stored trimmed); `local_date` `YYYY-MM-DD` within one day of the server's UTC date; `request_id` a client UUID. 200 `{proposed, skipped_duplicate, skipped_ungrounded, skipped_not_task, abstained}` |
+| `POST /api/v2/workspaces/{workspace_id}/sources/{source_id}/ai/task-suggestions` | The same access, but for one email the caller imported (0114). Body `{local_date, request_id}`; the server reads the text itself. Same 200 body; the suggestions belong to that source |
+| `GET /api/v2/workspaces/{workspace_id}/sources/{source_id}/task-proposals` | Read scope. Every suggestion of one of the caller's own sources, ordered by `candidate`: 0 is the single manual suggestion, 1–5 come from AI. Works while AI is off |
 
 | Status | Meaning |
 | --- | --- |
 | 401 | No or invalid credentials, or a cookie settings read without CSRF |
 | 403 | Observer, read-only session, non-member, or membership revoked during the call (nothing saved) |
-| 404 | The feature is off |
-| 409 | Consent missing or for an older disclosure (`Turn on AI suggestions first`), or the `request_id` was already used (`This request was already sent`; no second model call) |
+| 404 | The feature is off, or the source is not an email the caller imported (also when it was deleted during the call; nothing saved) |
+| 409 | Consent missing or for an older disclosure (`Turn on AI suggestions first`), the email already has AI suggestions (`This email already has AI suggestions`), or the `request_id` was already used (`This request was already sent`; no second model call). While the first call with that ID is still running, the detail is `This request is still running` with `Retry-After`: keep the ID and ask again |
 | 422 | `Invalid AI suggestion request` for every invalid body, path ID, or local date; never echoes the text |
 | 429 | 20 requests per person in the rolling 24 hours; `Retry-After` in seconds (1–86400) |
 | 502 | The model's reply was unusable (truncated, refused, not exactly one tool call, schema failure) or the provider refused the request; nothing saved |
 | 503 | With `Retry-After`: the monthly budget is used up, until the next UTC month. Without: provider timeout, rate limit, overload, server error or configuration error, or the reservation lock waited over 5 seconds |
+
+### Gmail connection and import (increments 0111 and 0113)
+
+Off unless `FLOWPILOT_GMAIL=1`; every route is then 404. A connection belongs to
+the account. All routes except the read need a browser session; a bearer token
+alone gets 401.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/v2/connections/gmail` | Read scope. A cookie request needs `X-CSRF-Token` (401 otherwise). `{available, connected, disclosure, disclosure_version}` plus, when connected, `{account_email, status, connected_at, last_import_at}`. `status` is `active` or `expired`; `last_import_at` is the last attempt |
+| `POST …/start` | Write scope, Origin and CSRF. Body `{disclosure_version}` (strict integer). `{authorization_url}` and a short-lived cookie. A version other than the current one is 409 |
+| `GET …/callback`, `POST …/complete` | The browser's return from Google: HTML pages, then a redirect to the workspace |
+| `POST …/import` | Write scope, Origin and CSRF, owner or member of the workspace. Body `{workspace_id}`. 200 `{imported, skipped, more, label_found, stopped}`; `stopped` is null, `busy`, `unavailable` or `deadline`, and what was read before stopping is stored |
+| `POST …/disconnect` | Write scope, Origin and CSRF. `{disconnected, revoked}`; imported sources stay |
+
+Import answers 409 with a fixed `detail` when Gmail is not connected, its access
+expired, the last attempt was less than 60 seconds ago, or the connection changed
+during the import; 403 without write access to the workspace; and 503 when Gmail
+or the database was unavailable before anything was stored.
+
+### Google Calendar connection and import (increment 0117)
+
+Off unless `FLOWPILOT_CALENDAR=1`. The routes under `/api/v2/connections/calendar` have
+the same rules and errors as Gmail's, except:
+
+- The read returns the calendar's title as `account_name`; `account_email` is null.
+  (Gmail returns both fields too, with `account_name` null.)
+- `POST …/import` returns `{added, updated, canceled, kept, elsewhere, deleted,
+  skipped, more, stopped}`. `kept` counts events changed or shared in FlowPilot that
+  differ from Google, `elsewhere` events already imported into another workspace,
+  `deleted` events deleted from FlowPilot (they never return), and `skipped` kinds of
+  entry FlowPilot does not import. `more` means another import would continue, except
+  with over 1,000 events in the window, where the rest are never reached.
+
+The [download](implementation/0062a-export-and-leave.md) has a `calendar` object with
+`connections` and `imported_events`.
+
+### Slack connection and import (increment 0118)
+
+Off unless `FLOWPILOT_SLACK=1`. The routes under `/api/v2/connections/slack` have the same
+rules and errors as Gmail's, except:
+
+- `POST …/start` answers 409 while a connection is active: disconnect first.
+- The read returns the Slack workspace's name as `account_name`; `account_email` is null.
+- `POST …/import` returns `{imported, more, stopped}`. `more` means older reactions were
+  not looked at yet.
+- `POST …/disconnect`, and an import that finds the app removed in Slack (409, access
+  expired), delete the imported messages. Sources used as evidence stay with their text
+  replaced by `(removed)`.
+
+The download has a `slack` object with `connections`, `events` and `imported_messages`.
+
+### Reply drafts (increment 0121a)
+
+Off unless Gmail and Gmail drafts are both on. `GET /api/v2/connections/gmaildraft` and
+its start, callback, complete and disconnect routes work like Gmail's; it has no import.
+Under `/api/v2/workspaces/{workspace_id}/sources/{source_id}/reply`, for the owner of an
+imported email with write access (anyone else gets 404):
+
+| Request | Body | Answer |
+| --- | --- | --- |
+| `GET` | | The reply |
+| `POST` | | 201 with the reply; 409 if one exists, a connection is missing, the accounts differ or the email is gone; 422 without one reply address; 503 |
+| `PUT` | `{version, body}` (at most 5,000 characters) | The reply; 409 if stale or being saved |
+| `POST /approve` | `{version, payload_sha256}` | The reply, `approval_expires_at` set |
+| `POST /save` | `{version, payload_sha256, request_id}` | `state` saved, failed or uncertain; 409 with `Retry-After` while running |
+| `POST /verify` | | saved or failed; 409 with `Retry-After` if too early, or when there are too many drafts to check; 503 keeps it uncertain |
+| `DELETE` | | 204; 409 with `Retry-After` while saving, or while uncertain during the two-minute wait |
+| `POST /ai-draft` | `{version, request_id, local_date}` | The reply filled by the AI ([0121b](implementation/0121b-ai-reply-drafts.md)); 409 without the reply notice, if the reply has text, is stale or changed during the call, or the request ID was used; 409 if the AI found nothing to reply to; 429 and 503 as for AI suggestions; 502 if the answer could not be used. Needs `FLOWPILOT_AI_REPLIES=1` |
+
+The reply notice: `GET /api/v2/ai/reply-settings` (with the notice text),
+`PUT /api/v2/ai/reply-consent` with `{disclosure_version}` and
+`POST /api/v2/ai/reply-consent/withdraw`.
+
+The reply has `state`, `version`, `account_email`, `to`, `reply_to_differs`, `subject`,
+`body`, `body_origin`, `payload_sha256`, `approval_expires_at`, `saved_at`, `threaded`
+and `retry_after`. The download has a `gmail_drafts` object with `connections`, `events` (the
+connection's), `replies`, `approvals` and `reply_events`.
+
+### Scheduled cleanup (increment 0120)
+
+`POST /api/v2/maintenance/cleanup` exists only when `FLOWPILOT_CLEANUP_KEY` is set. It
+takes `Authorization: Bearer <key>` and no body, and ignores cookies and user tokens.
+
+| Status | `result` | Meaning |
+| --- | --- | --- |
+| 200 | `finished` | Everything done |
+| 424 | `partial` | At least one Slack connection was not checked |
+| 409 | `running` | Another run is going |
+| 429, with `Retry-After` | `too_soon` | Less than 60 seconds since the last run |
+| 503 | `failed` | The database failed |
+| 401 | none | Missing or wrong key |
+| 500 | none | Another failure, such as invalid Slack settings |
 
 ## Optional browser session contract (increment 0012)
 

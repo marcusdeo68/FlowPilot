@@ -11,8 +11,9 @@ The editor sends the local start, local end, and IANA time zone on a same-origin
 request. The API tests both possible clock interpretations by converting to UTC
 and back. It accepts a wall time only when exactly one instant survives the round
 trip and the end follows the start. Enter a repeated hour in UTC when you need
-to choose one of its two instants. Browsing shows the event's saved time zone
-and falls back to UTC when the browser cannot format that zone.
+to choose one of its two instants. The editor always works in the event's saved
+time zone. Browsing used that zone too until [0138](0138-event-times.md); it now
+shows the viewer's own time first and adds the event's when it differs.
 
 The creation route delegates to the existing canonical work service. An event
 starts private and scheduled. Its creator can edit its title, description, or

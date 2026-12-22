@@ -110,7 +110,7 @@ login routes. See [0015](implementation/0015-login-transactions.md).
 Increment 0012 adds token-bounded opaque browser sessions. Increment 0031 extends
 the allowed origin to one explicit HTTPS hostname in hosted mode. Credentials
 are hashed at rest. Active-session writes and logout require exact Origin and
-CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. The only exception is a top-level document navigation to the static workspace page, which holds no data and receives no Strict cookie, so a link from webmail or chat opens FlowPilot ([0108](implementation/0108-links-from-other-sites.md)). The Help page at `/api/v2/help` follows the same rule; it is a static file with no script, form or data, under `default-src 'none'; style-src 'self'` ([0107a](implementation/0107a-help-and-welcome.md)). Cookies use
+CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. The only exception is a top-level document navigation to the static workspace page, which holds no data and receives no Strict cookie, so a link from webmail or chat opens FlowPilot ([0108](implementation/0108-links-from-other-sites.md)). The Help page at `/api/v2/help` follows the same rule; it is a static file with no script, form or data, under `default-src 'none'; style-src 'self'; font-src 'self'` ([0107a](implementation/0107a-help-and-welcome.md)). Cookies use
 Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention and provider revocation remain deployment gaps.
@@ -187,7 +187,7 @@ Emails, chat messages, notes, documents, links, and attachments are untrusted co
 ## AI task suggestions
 
 Optional and off by default (`FLOWPILOT_AI_SUGGESTIONS=0`). When the operator
-enables it, a person must opt in against disclosure version 1 and click
+enables it, a person must opt in against disclosure version 2 and click
 **Suggest tasks** for each request; only then is the pasted text (at most
 2,000 characters) and their local date sent to Anthropic. No user, workspace,
 or account identifier is sent, and the request sets no `metadata`. The text is
@@ -196,9 +196,11 @@ wrapped in tags with a random ID and the system prompt treats it as data.
 The model cannot act: it answers through one forced tool whose output is
 validated by a strict schema, then by deterministic grounding. The supporting
 quote must be in the text. Title and text are compared in one canonical form:
-NFKC, the IDNA full stops (U+3002, U+FF0E, U+FF61, U+FE52, U+2024) as `.`,
-format characters (Unicode Cf, such as soft hyphens and zero-width spaces)
-removed, every dash (Pd and U+2212) as `-`, case-folded, and defanged or
+NFKC, case-folded, format characters (Unicode Cf, such as soft hyphens and
+zero-width spaces) and every combining mark (Mn, Mc, Me) removed, the IDNA full
+stops (U+3002, U+FF0E, U+FF61, U+FE52, U+2024) as `.` when between letters,
+digits, hyphens or underscores that are not Chinese (including Bopomofo),
+Japanese or Korean, every dash (Pd and U+2212) as `-`, case-folded, and defanged or
 percent-encoded `.`, `@`, and `/` (`[.]`, `(dot)`, `%2e`, `[at]`, `%40`,
 `%2f`, and similar) restored. One tokenizer then extracts link-like tokens
 (`scheme://…`, `www.…`, bracketed IPv6, IPv4, `local@domain` with or without
@@ -225,7 +227,8 @@ PostgreSQL advisory lock with the worst-case cost of two attempts (the SDK
 retries at most once) reserved before the call; a retried attempt is charged
 at its worst case when the request settles.
 A reused `request_id` is 409 with no second call. Usage rows keep only
-metadata (no text, titles, or workspace) for 90 days and appear in the export.
+metadata (no text, titles, or workspace) for 90 days and appear in the export;
+since 0123b that includes four counts of how many candidates were proposed or skipped.
 Logs record the outcome, tokens, and latency only. `ANTHROPIC_LOG` is refused
 at startup, and a filter on every `anthropic`, `httpx2`, and `httpcore2`
 logger drops records below INFO even if a child logger is set to DEBUG.
@@ -237,6 +240,38 @@ Provider error messages are never copied. A 422 never echoes the text. Tests
 never touch the network. When an account is removed, `python -m
 flowpilot_api.delete_ai_data --subject <id>` deletes its consent and usage
 rows. See [0068](implementation/0068-ai-task-suggestions.md).
+
+**Imported email ([0114](implementation/0114-email-suggestions.md)).** The same rules
+apply to an email the person imported and chose. The server reads the stored text, so
+the browser cannot substitute another, and only a source in the caller's own import
+ledger qualifies. The stored text is sent: sender, date, subject and body, at most 2,000
+characters. The email was written by someone else, who has not agreed to this, and it
+may try to instruct the model. The limits above hold: no tools that act, grounded
+titles only, and a person accepts each task. A convincing request in an email can still
+become a suggestion, so the person must judge it, as they would the email itself.
+
+**Reply text ([0121b](implementation/0121b-ai-reply-drafts.md)).** Off unless
+`FLOWPILOT_AI_REPLIES=1`. Hosted mode refuses it unless the owner approved the notice shown,
+which a test pins by hash (approved 2026-12-19, version 2).
+The person accepts a separate notice (`ai_reply_consents`) and asks for each draft. The
+stored email is sent as above; nothing else. The model answers with one tool holding only
+`abstain` and `body`; the text is refused if it holds a line starting with a header name
+no sentence starts with (`Bcc`, `Cc`, `Reply-To`, `Content-*` and the like), a control,
+format, private-use, separator or blank-looking character (Hangul fillers, the braille
+blank), the prompt's tags, more than 5,000 characters, a link, address, handle or
+phone-length number that is not in the email, or a `javascript:` or `vbscript:` link, or a
+`data:`, `file:` or `blob:` one (checked on text with compatibility forms folded and
+combining marks removed; look-alike letters from any script are a known gap, harmless in
+a plain-text body). The text is the plain-text body, so no line can become a header. It is written
+only into an empty reply in `editing`, at the version the person saw, rechecked after the
+call; anything else drops the answer. Recipient, subject and thread never come from the
+model, and the person approves the exact text before it can reach Gmail (0121a). Usage
+rows, caps, logging and deletion are the same as above; the reply's text lives with the
+reply.
+
+The AI quality report (0123) is read-only and returns only the signed-in person's own
+counts and money: no text, titles, identifiers, other people's use or the deployment's
+total spend. Suggestion and reply counts also require active membership of the workspace.
 
 ## External action approval
 
@@ -390,6 +425,10 @@ view and Work items option values, never titles. It is read as untrusted, used
 only for a workspace the server just listed (so it causes no request), and
 removed by Sign out and Reset session. It grants no access.
 
+The chosen color palette is kept in `localStorage` as `flowpilot.appearance.palette`
+([0110g](implementation/0110g-workspace-palettes.md)). It holds one of four fixed names,
+is ignored if it is anything else, and stays after sign-out because it names no person.
+
 ## Provider-specific review notes
 
 - Gmail read scopes for message bodies are restricted. Google states that storing or transmitting restricted-scope data on servers requires a security assessment; verify current OAuth verification and policy obligations before a live integration ([scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes), [Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
@@ -399,11 +438,14 @@ removed by Sign out and Reset session. It grants no access.
 
 ### Google Gmail API (read-only connection, 0111)
 
+Importing labelled email (0113) adds the
+[rules below](#gmail-import-0113).
+
 - **API support.** OAuth 2.0 for web server apps with PKCE
   ([guide](https://developers.google.com/identity/protocols/oauth2/web-server)),
   the token and revoke endpoints at `oauth2.googleapis.com`, and the Gmail API
-  `users.getProfile` call. 0113 adds `users.messages.list` and `get` for
-  labelled messages. Calls use `httpx2` directly (no Google SDK), with no
+  `users.getProfile` call. 0113 adds `users.labels.list`, `users.messages.list`
+  and `users.messages.get`. Calls use `httpx2` directly (no Google SDK), with no
   redirects, no proxy settings from the environment, a 10-second timeout and
   response size caps.
 - **New dependencies.** `cryptography` 50.x (Apache-2.0 OR BSD-3-Clause) and
@@ -431,32 +473,168 @@ removed by Sign out and Reset session. It grants no access.
   without access logs; FlowPilot logs none of them, which a test checks).
 - **Revocation.** Disconnecting deletes the stored token, then revokes it at
   Google. If Google cannot be reached, FlowPilot says so and the person can
-  remove access in their Google Account.
-- **Owner setup (not done yet).** A Google Cloud project with the Gmail API, an
+  remove access in their Google Account. Reconnecting never revokes. If a person
+  switches to a different Google account without disconnecting first, the old
+  account's grant stays at Google until they remove it there.
+- **Owner setup (done 2026-12-14, not switched on).** A Google Cloud project with the Gmail API, an
   External app in Testing with the friends as test users, a Web client whose only
   redirect is `<origin>/api/v2/connections/gmail/callback`, and the Railway
   variables `FLOWPILOT_GMAIL=1`, `FLOWPILOT_GOOGLE_CLIENT_ID`,
   `FLOWPILOT_GOOGLE_CLIENT_SECRET` and `FLOWPILOT_TOKEN_KEYS`.
+
+- **Replacing the encryption key.** `reseal_tokens` moves every provider's stored
+  tokens to a new key without showing them (decision 0059). Plaintext exists only in
+  the command's memory, as during an import. If a key and a copy of the database may
+  both have leaked, re-sealing is not enough: the people affected must disconnect and
+  connect again.
+
+#### Gmail import (0113)
+
+- **What is read.** Only on the person's click: the label list, the IDs of
+  messages with their `FlowPilot` label, and up to 20 of those messages. The
+  grant itself still covers the whole mailbox; the label rule is enforced by
+  FlowPilot's server, not by Google.
+- **Data stored.** For each email: its Gmail message ID, sender, subject, date and
+  text, at most 2,000 characters, as a source only that person can see. No
+  attachments, HTML, links behind text, or other recipients. The email was
+  written by someone else, so it is third-party personal data: unused imports are
+  deleted after 90 days (decision 0056), except those of someone who can no longer
+  write in the workspace.
+- **Sharing.** An imported email reaches other members only if the person links
+  it to a task and chooses to share its summary or excerpt, as with any source.
+- **Hostile content.** Email is untrusted. It is reduced to text, never rendered
+  as HTML, and shown with `textContent`. Control characters, NUL, lone surrogates and
+  direction overrides are removed. Response size, time, MIME depth, part count,
+  header count and HTML length are all capped.
+- **Prompt injection.** Import makes no model call. An email becomes model input only
+  if the person turns on AI suggestions and asks for tasks from that email (0114).
+- **Google's Limited Use rules.** Google's
+  [user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)
+  restricts passing Gmail data to others. FlowPilot passes an email to Anthropic only
+  for a feature the person can see, after their consent, and Anthropic's commercial
+  terms rule out training on it. Re-check both documents before any launch beyond the
+  invited test users.
+- **Expired access.** Only Google's `invalid_grant` deletes the stored token and
+  marks the connection expired. Google's error text is never stored or returned.
+- **Races.** Nothing is stored if the person disconnected, switched account or
+  lost write access while Gmail was being read.
+
+### Google Calendar API (read-only import, 0117)
+
+Connecting follows the [Gmail rules](#google-gmail-api-read-only-connection-0111): the
+same consent return, sealed tokens, expiry and disconnect. What differs:
+
+- **Minimum scope.** `https://www.googleapis.com/auth/calendar.events.owned.readonly`
+  only: events on calendars the person owns, not calendars shared with them. Google
+  lists it as sensitive, not restricted. The grant covers every calendar they own;
+  FlowPilot's server limits reading to the primary one.
+- **Own Google Cloud project.** Google revokes per project, so a shared one would make
+  disconnecting Calendar also end Gmail access (decision 0057). FlowPilot refuses to
+  start when both clients come from the same project.
+- **What is read.** Only on the person's click: the next 14 days of the primary
+  calendar, and earlier imports missing from that list. The request names its fields
+  and leaves out descriptions, guests' names and addresses, organizers and meeting
+  links. It asks for the person's own reply to an invitation, to skip declined events.
+- **Data stored.** Title, times, time zone and location as a private event; the Google
+  event ID in a ledger; and the calendar's title, which is usually the person's email
+  address. Titles can name other people, so events start private and are shared only
+  by the person.
+- **Hostile content.** Anyone can send an invitation, so titles and locations are
+  untrusted. They are reduced to one line of bounded text, shown with `textContent`,
+  and never sent to a model. Response size, page count, lookups, changes and time are
+  all capped.
+- **Overwriting.** An import never changes an event the person edited, shared,
+  canceled or deleted (decision 0058), and nothing is stored if they disconnected,
+  reconnected or lost write access meanwhile.
+- **Retention.** Imported events are the person's work and stay until deleted. Ledger
+  rows for deleted events are removed after 365 days by `purge_expired`.
+
+### Slack API (read-only import, 0118)
+
+Connecting follows the [Gmail rules](#google-gmail-api-read-only-connection-0111): the
+same consent return, sealed tokens, expiry and disconnect. What differs:
+
+- **Minimum scope.** The user scope `reactions:read`, to which Slack adds `identify`. Any
+  other scope, a bot token or an organization-wide install is refused. The scope covers
+  every message the person reacted to, with text, in channels and direct messages;
+  FlowPilot's server keeps only those this person marked 📥.
+- **One workspace.** The grant and every import must name the workspace in
+  `FLOWPILOT_SLACK_TEAM_ID`.
+- **No PKCE, no token rotation.** Both are one-way settings in Slack. The long-lived token
+  is read-only, sealed like the others and revocable. The single-use state, the session
+  binding and the cookie still protect the return from consent. Unlike PKCE, they would not
+  stop someone who stole an unused code from using it in their own account.
+- **Data stored.** The message's text, date and link, at most 2,000 characters, as a source
+  only that person can see, and its channel and message IDs in a ledger. No author, no
+  names of mentioned people, no files. Messages are third-party personal data.
+- **Deletion.** Ending the access from either side deletes the imported messages (decision
+  0062). A removal in Slack is noticed at the next import or `purge_expired`, which must
+  run at least every two weeks (see the scheduled cleanup below). Only Slack's codes for a removed app or a
+  closed account count; any other failure keeps the data. Otherwise the Gmail retention rules
+  apply: 90 days unused, 365 days for the record.
+- **Hostile content.** Message text is untrusted: bounded, cleaned, shown with
+  `textContent`, and never sent to a model. A link's real address is shown beside
+  its label, which is cut at 100 characters, unless the message itself is shortened there. Slack's error text is never stored, returned or logged.
+
+### Gmail reply drafts (increment 0121a)
+
+- **API and scope.** Gmail API `users.drafts.create`, `users.drafts.list` and
+  `users.drafts.get`, with `https://www.googleapis.com/auth/gmail.compose` only, from a
+  separate Google Cloud project. Google lists the scope as restricted
+  ([scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)), so outside
+  testing mode (listed test users) it needs Google's restricted-scope verification.
+- **Startup guards ([0129](implementation/0129-drafts-startup-guards.md)).** FlowPilot refuses
+  to start when drafts share a Google project with Gmail or an enabled Calendar. Hosted mode
+  also refuses drafts until the owner approves the connection notice, which a test pins by
+  hash (not approved yet).
+- **What it could do.** The scope also allows sending and changing email. FlowPilot's
+  client has no such call. Every draft follows a human approval of its exact recipient,
+  subject, body and thread, bound to a version and a hash, and expiring after 15 minutes.
+- **Recipients.** Taken from the email's Reply-To or From header in Gmail, never from
+  imported text, the person's input or a model. Only one plain address is accepted. The
+  page must show when Reply-To differs from From, because a sender can set it.
+- **Injection.** The body is set as text with the SMTP policy, so it cannot add headers.
+  Subject and threading headers are rebuilt from validated parts.
+- **Data.** Recipient addresses and reply text are third-party personal data. They go
+  with the email's source (90 days unused at most) or when the person leaves the
+  workspace, are in the download, and are deleted by `delete_gmail_draft_data`. Approvals hold a hash, events no content.
+- **Revocation.** Disconnecting deletes the token and revokes only the drafting grant.
+  Drafts already in Gmail stay.
+
+### Scheduled cleanup (increment 0120)
+
+- **The key.** `FLOWPILOT_CLEANUP_KEY` is in Railway and in GitHub's secrets. It can start
+  the retention cleanup and read one result word, nothing else. Startup refuses a weak one,
+  it is compared in constant time, and it is never logged.
+- **What GitHub learns.** Only the outcome of each run. The job logs are public, so the job
+  discards the answer's body, and the site's address is a secret too.
+- **The job.** It has no repository permissions, uses no third-party actions, runs only from
+  `main` and never for a pull request. It sends the key over HTTPS to one Railway address
+  and follows no redirect.
+- **Abuse.** One run at a time, 60 seconds apart. Deletion follows the same retention rules
+  whoever starts it, so a leaked key cannot delete anything early.
 
 ### Anthropic (model provider for AI task suggestions, 0068)
 
 - **API support.** The [Messages API](https://platform.claude.com/docs/en/api/messages)
   with client [tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview)
   and a forced `tool_choice`, through the official Python SDK `anthropic`
-  2.15.x (pinned to one minor version and hash-locked). No server tools,
+  2.20.x (pinned to one minor version and hash-locked). No server tools,
   Files API, batches, or caching.
 - **New dependencies (licences from the installed package metadata).**
   `anthropic` 2.15.0 (Apache-2.0), `docstring-parser` 0.18.0 (MIT), `jiter`
   0.19.0 (MIT; a compiled Rust extension), and `sniffio` 1.3.1 (MIT OR
   Apache-2.0). `anyio`, `httpx2`, `opentelemetry-api`, and `pydantic` were
-  already locked. `anthropic` 2.15.0 was published on 2026-11-30, the day
-  before this review, so it has little field history: check its changelog
-  before enabling and take patch releases within 2.15 through `uv lock`.
+  already locked. The SDK moved to 2.20.0 (published 2026-12-10) in
+  [0134](implementation/0134-dependency-updates.md), with no new dependency.
+  Check its changelog before enabling, and review each later minor version
+  the same way.
 - **Minimum scope.** One API key in a dedicated Console workspace with a
   monthly spend limit; never an Admin key. It is stored only in the Railway
   variable `FLOWPILOT_ANTHROPIC_API_KEY`. Rotate it in the Console if exposed.
-- **Data sent.** The pasted text, the local date, the fixed system prompt and
-  tool schema. No identifiers.
+- **Data sent.** The pasted text or the chosen imported email (sender, date, subject
+  and text, also to draft a reply in 0121b), the local date, the fixed system prompt and tool schema. No FlowPilot
+  identifiers.
 - **Retention and training (fetched 2026-12-01; the owner must re-check before
   enabling).** Anthropic's privacy center says that for its commercial
   products it automatically deletes API inputs and outputs within 30 days of

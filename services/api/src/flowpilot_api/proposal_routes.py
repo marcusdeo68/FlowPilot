@@ -18,6 +18,14 @@ def proposal_routes(service: ProposalService, read_identity, write_identity) -> 
     ) -> Proposal:
         return service.suggest(user.principal, workspace_id, source_id)
 
+    @router.get("/sources/{source_id}/task-proposals")
+    def for_source(
+        workspace_id: UUID,
+        source_id: UUID,
+        user: Annotated[AccessIdentity, Depends(read_identity)],
+    ) -> list[Proposal]:
+        return service.for_source(user.principal, workspace_id, source_id)
+
     @router.get("/proposals")
     def queue(
         workspace_id: UUID,

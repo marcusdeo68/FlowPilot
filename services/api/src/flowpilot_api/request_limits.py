@@ -23,6 +23,7 @@ BODY_LIMITS: tuple[tuple[str, str, int], ...] = (
     ("PATCH", "/api/v2/workspaces/{workspace_id}/notes/{note_id}", 32_768),
     ("POST", "/api/v2/feedback", 32_768),
     ("POST", "/api/v2/workspaces/{workspace_id}/ai/task-suggestions", 32_768),
+    ("PUT", "/api/v2/workspaces/{workspace_id}/sources/{source_id}/reply", 65_536),
 )
 
 

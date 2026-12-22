@@ -57,7 +57,7 @@ def test_heads_up_labels_and_keys_cross_midnight(login_browser):
         ("Too far task", 8),
     ):
         lb.seed_browser_work(page, workspace, [title], due_date=str(day + timedelta(days=days)))
-    c = rp.controls(page)
+    c = rp.open_controls(page)
     popup = c["popup"]
     c["settings"].click()
     c["taskLead"].select_option("7")
@@ -107,7 +107,7 @@ def test_dismissing_heads_up_keeps_due_day_reminder(login_browser):
     workspace, day = before_midnight(page, context, origin, provider, "Heads-up dismissal")
     due = day + timedelta(days=1)
     lb.seed_browser_work(page, workspace, ["Pay rent", "Water plants"], due_date=str(due))
-    c = rp.controls(page)
+    c = rp.open_controls(page)
     popup = c["popup"]
     c["settings"].click()
     c["taskLead"].select_option("1")
@@ -149,7 +149,7 @@ def test_task_lead_setting_persists_syncs_and_sends_param_only_when_needed(login
     workspace = rp.start(page, context, origin, provider, "Heads-up setting")
     day = page.evaluate("() => localDate()")
     url = origin + f"/api/v2/workspaces/{workspace}/reminders?local_date={day}"
-    c = rp.controls(page)
+    c = rp.open_controls(page)
     c["settings"].click()
     expect(c["taskLead"]).to_have_value("0")
     with page.expect_request(lambda r: "/reminders?" in r.url) as first:
@@ -172,7 +172,7 @@ def test_task_lead_setting_persists_syncs_and_sends_param_only_when_needed(login
     # A reload keeps the choice.
     with page.expect_request(url + "&task_priority=high&task_lead_days=7"):
         page.reload()
-    c = rp.controls(page)
+    c = rp.open_controls(page)
     expect(c["taskLead"]).to_have_value("7")
 
     # Another tab's change restarts this tab's polling with the new value.
@@ -181,7 +181,7 @@ def test_task_lead_setting_persists_syncs_and_sends_param_only_when_needed(login
     other.goto(origin + "/api/v2/workspace")
     lb.wait_for_workspace_list(other)
     other.get_by_label("Workspace", exact=True).select_option(workspace)
-    theirs = rp.controls(other)
+    theirs = rp.open_controls(other)
     theirs["settings"].click()
     expect(theirs["taskLead"]).to_have_value("7")
     with page.expect_request(url + "&task_priority=high&task_lead_days=2"):

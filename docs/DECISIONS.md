@@ -1,5 +1,184 @@
 # Architecture decisions
 
+## 0067 - Store how many AI candidates were skipped, as counts on the usage row
+
+**Decision:** A settled note or email AI request records four counts on its `ai_usage`
+row: candidates proposed, and skipped as duplicate, ungrounded or not a task (0123b). NULL
+means not recorded. This refines 0066, which added no columns: the duplicate rate cannot be
+derived from what was stored.
+
+**Why:** The counts are integers about the person's own requests, like the token counts
+beside them, and follow the row's export, deletion and 90-day purge. Writing them in the
+same statement as the cost keeps one settlement per request.
+
+## 0066 - The AI quality report counts only a person's own use, from existing records
+
+**Decision:** The AI quality report (0123) reads only what the app already stores:
+`ai_usage`, suggestion events and reply events. It returns counts and money for the
+signed-in person, never text, titles, identifiers, other people's use or the deployment's
+total spend.
+
+**Why:** A quality measure should not create new personal data to protect. Limiting it to
+the person's own use keeps it a tool for them, not a way to watch other members.
+
+## 0065 - The AI may only fill an empty reply, under its own notice
+
+**Decision:** The AI writes the first text of a reply to an imported email when the person
+asks. It fills only an empty reply that is still being edited, never chooses recipients or
+subject, and needs its own notice. Hosted mode needs the owner's approval of that notice;
+version 2 was approved on 2026-12-19.
+
+**Why:** The person approves the exact text before anything reaches Gmail (0064), so the AI
+adds no new outside action. Filling only an empty reply means typed words are never lost.
+
+**Trade-off:** The person must clear the text to ask again. The model can still write
+something wrong in plain words, which only the person's review catches.
+
+## 0064 - Approved replies are saved as Gmail drafts, through a separate grant
+
+**Decision:** FlowPilot's first outside action saves a reply the person approved as a
+draft in their Gmail, through its own Google project with only `gmail.compose`. It never
+sends. An approval binds the version and a hash of the exact content and expires.
+
+**Why:** A draft can be checked and sent, or thrown away, by the person in Gmail. A
+separate project keeps reading and drafting independent: Google revokes per project.
+
+**Trade-off:** `gmail.compose` is restricted and would also allow sending, so "never
+sends" rests on FlowPilot's code. Gmail has no idempotency key for drafts, so a lost
+answer is resolved by looking for a marker, which leaves a small chance of two drafts.
+
+## 0063 - GitHub Actions starts the cleanup every week
+
+**Decision:** A weekly GitHub Actions job sends one request to FlowPilot, with a key that
+can only start the retention cleanup. This replaces "without a schedule" in 0056.
+
+**Why:** Slack's deadline needs a schedule, and Railway's free plan has no cron jobs. A
+narrow key keeps the database address and the token keys out of GitHub.
+
+**Trade-off:** One more secret to keep. GitHub turns the schedule off after 60 days
+without activity in the repository, and nothing reports that, so the operator checks the
+job once a month.
+
+## 0062 - Ending Slack access deletes what was imported
+
+**Decision:** When a person disconnects Slack, or removes the app there, delete their
+imported Slack messages. Where a task uses one as evidence, replace its text with
+"(removed)". `purge_expired` asks Slack about every connection to notice removals.
+
+**Why:** Slack's developer policy requires deleting an app's data within 14 business days
+of its removal. Google has no such rule, so Gmail and Calendar imports stay.
+
+**Trade-off:** A shared excerpt can disappear for other members, and the operator must run
+`purge_expired` at least every two weeks while Slack is on. Tasks made from a message
+stay, because they are the person's own work.
+
+## 0061 - People choose Slack messages with a reaction
+
+**Decision:** Import only messages the person marked 📥, on a click, with the single user
+scope `reactions:read`, from one workspace named in the settings.
+
+**Why:** Reading channels needs the history of every channel, most of it written by other
+people. A reaction is a deliberate choice of one message, works in direct messages, and
+needs no public endpoint for Slack's events, which a sleeping app would miss.
+
+**Trade-off:** Other people can see the reaction, and nothing arrives until the person
+clicks. The scope still lets FlowPilot see every message the person reacted to; only its
+own code limits it to the marked ones.
+
+## 0060 - AI suggestions from an email belong to the email's own source
+
+**Decision:** The person asks for suggestions on one imported email at a time. Up to
+five are stored as numbered proposals of that email's source, next to the single
+suggestion any source can have. The email prompt is separate from the pasted-text one,
+and a new disclosure version asks everyone for consent again.
+
+**Why:** Pasted text has no source, so each of its suggestions gets its own copy. An
+email already has one. Copies would multiply someone else's words, and deleting the
+email or its 90-day expiry would miss them. The prompt differs because pasted text is
+usually the person's own, while an email was written to them: "I'll send the report" is
+the sender's task.
+
+**Trade-off:** A source can now have several proposals, so deletion, the inbox list and
+the export had to change. Once suggestions arrive, the
+person cannot ask for a fresh set.
+
+## 0059 - Replace the token key in three deployments, re-sealing in between
+
+**Decision:** Deploy the new key second in `FLOWPILOT_TOKEN_KEYS`, then first, then run
+`reseal_tokens`, then deploy without the old key. The command names the keys that can
+go. Rotate after a suspected exposure or when someone with access leaves, not on a
+schedule.
+
+**Why:** Railway briefly runs the old and new containers together, so every running
+release must be able to open a token before any of them seals with the new key.
+
+**Trade-off:** Three deployments instead of one. Re-sealing protects future copies of
+the database; tokens that already leaked must be revoked by disconnecting.
+
+## 0058 - An imported event belongs to the person once they change it
+
+**Decision:** Import Google Calendar events as private FlowPilot events. A later import
+updates or cancels one only if it is still private, scheduled and at the version
+FlowPilot last wrote. A deleted event never returns, and "not found" never cancels. An
+event that an import canceled is added again if Google brings it back; one the person
+canceled is not.
+
+**Why:** Imports run only when the person clicks, so a silent overwrite would be
+noticed late. The version already changes with every edit, share and cancellation, so
+one comparison protects them all without tracking separate fields.
+
+**Trade-off:** After one small edit in FlowPilot, the event stops following Google, and
+the import only reports how many events it left alone. To follow Google again the
+person would need a way to take Google's version, which does not exist yet.
+
+## 0057 - Providers share one connection service; each Google service has its own project
+
+**Decision:** Keep the OAuth connection rules in one `ConnectionService`, with each
+provider supplying fixed facts and two methods. Connect Google Calendar through a
+separate Google Cloud project from Gmail.
+
+**Why:** A second and third copy of security-critical code would drift apart. Google
+revokes access per project: revoking one token removes every scope the person gave
+that project, for all its clients. With one project, disconnecting Calendar would also
+break Gmail, or FlowPilot would have to keep access it said it removed.
+
+**Trade-off:** The operator keeps two consent screens and two test-user lists, and a
+person sees two separate consents. A public launch may need one verified project, and
+people would then have to reconnect.
+
+## 0056 - Unused imported emails are deleted after 90 days, without a schedule
+
+**Decision:** Delete a source imported from Gmail 90 days after its import unless
+a task uses it as evidence, and delete the record that a deleted email was
+imported after 365 days. Run this after each import (for that person) and in the
+operator's `purge_expired` command.
+
+**Why:** Copies of other people's emails should not pile up because someone
+forgot them, but evidence a task relies on must not disappear. Railway App
+Sleeping leaves no process to run a timer, and the pilot pays for no scheduler.
+
+**Trade-off:** An inactive person's imports stay until the operator runs the
+command, so the notice before connecting says when removal happens instead of
+promising a date. After 365 days, an email that still has the label can be imported again.
+
+## 0055 - Gmail import is label-scoped, click-only, and remembers deletions
+
+**Decision:** Import only messages carrying the user label named exactly
+`FlowPilot`, at most 20 per click and once a minute, as private plain-text
+sources. A per-account ledger of message IDs prevents a second import, even after
+the source is deleted or in another workspace. Disconnecting keeps imported
+sources and the ledger.
+
+**Why:** The label is the person's explicit choice of each email. A click keeps
+reading Gmail visible and needs no worker or webhook. Without the ledger, a
+deleted email would return on the next click while it still has the label.
+Imported sources may already be task evidence, so deleting them on disconnect
+could only be partial.
+
+**Trade-off:** Deleting a source by mistake blocks that email from being imported
+for up to a year; the person can paste it as a manual source instead. The ledger
+keeps Gmail message IDs, which reveal nothing without access to the mailbox.
+
 ## 0054 - Seal provider refresh tokens with AES-256-GCM bound to their row; keys live in a deployment variable
 
 **Decision:** Store a provider refresh token only as AES-256-GCM ciphertext. The
@@ -14,7 +193,7 @@ another's connection. The key list allows rotation without a migration.
 
 **Trade-off:** Anyone who can read both the Railway variables and the database
 can open the tokens; an HSM or KMS would separate those, at a cost the pilot does
-not justify. Rotation re-sealing arrives with 0115.
+not justify. Replacing a key follows decision 0059.
 
 ## 0053 - Gmail connects read-only through a confirmed, session-bound OAuth return
 
@@ -39,6 +218,29 @@ tell a switched account from a renamed one.
 after seven days and people must reconnect. `gmail.readonly` exposes the whole
 mailbox to Google's grant even though FlowPilot only imports labelled email
 (0113), and a public launch would need Google's restricted-scope verification.
+
+## 0052 - The workspace page uses a plain-CSS design system with custom properties
+
+FlowPilot's look comes from one stylesheet of `--fp-` color tokens (light and
+dark) and `--ds-` size and font tokens, applied to the existing markup. Panels
+stay flat; one accent per view marks the active view, and a stripe of those
+accents runs under the header. The two-column shell uses `:has()` and falls
+back to one column. Only `box-shadow` and `opacity` animate, and
+`prefers-reduced-motion` turns them off. Rejected: a CSS framework or
+component library (a build step and a larger CSP surface for a small app); a
+web font now (needs `font-src` and a hosted file; system fonts look native);
+color transitions (tests read computed colors right after a state change). See
+[0109a](implementation/0109a-design-foundation.md).
+
+[0110](implementation/0110-workspace-visual-pass.md) updates the palette and uses a
+single evergreen header. The shell continues to use the same token approach.
+The [jade revision](implementation/0110b-jade-workspace.md) uses native
+disclosures to reveal filters and secondary actions while keeping the
+current selection readable in the closed summary.
+[0125](implementation/0125-workspace-shell.md) amends two points: Inter Latin is now
+bundled and served from the same origin (`font-src 'self'`, no third-party request), and
+`border-color` may animate as well. Text stays on surfaces tested for contrast in every
+palette; the selection color holds only button text.
 
 ## 0051 - In-app Help is a static copy of the friend guide, kept in step by a test
 
@@ -258,15 +460,18 @@ advisory lock (serializes every account's writes). Fixed windows allow a
 burst of about twice the minute limit across a boundary. Supersedes the
 deferral in 0034. See [0077](implementation/0077-write-rate-limits.md).
 
-## 0037 - The workspace follows the device's color scheme; no toggle
+## 0037 - The workspace follows the device's light or dark setting
+
+[0110g](implementation/0110g-workspace-palettes.md) updates the original
+decision. The user can choose a palette in Settings. Every palette still
+follows the device light or dark setting.
 
 The workspace follows `prefers-color-scheme` with CSS only. Every color in
 `workspace.css` is a `--fp-*` custom property set in `:root` (the previous
 light values, unchanged) and overridden in one
 `@media (prefers-color-scheme: dark)` block. The page declares
 `color-scheme: light dark` in the CSS and a matching meta tag so native
-controls follow. There is no in-app toggle: it would need a stored preference
-and a script that runs before paint, which this pilot does not need. A unit
+controls follow. The original version had no color chooser. A unit
 test forbids color literals outside the token blocks and checks WCAG AA
 contrast for both schemes (4.5:1 text, 3:1 focus rings and control borders).
 Sign-in interstitials and the legacy dashboard stay light. See

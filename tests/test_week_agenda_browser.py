@@ -382,6 +382,7 @@ def test_week_opens_items_and_reports_truncation(login_browser, login_browser_co
     expect(work_view).to_be_focused()
     expect(page.locator("#schedule-week")).to_be_hidden()
     expect(rows).to_have_count(1)
+    lb.open_more_actions(rows.first)
     expect(rows.first.get_by_role("button", name="Start task", exact=True)).to_be_visible()
     expect(rows.first).to_contain_text("Due 2030-01-09")
 
@@ -392,6 +393,7 @@ def test_week_opens_items_and_reports_truncation(login_browser, login_browser_co
     )
     page.get_by_role("button", name="Next week meeting", exact=True).click()
     expect(work_view.locator("option:checked")).to_have_text("Saved event")
+    lb.open_more_actions(rows.first)
     expect(rows.first.get_by_role("button", name="Cancel event", exact=True)).to_be_visible()
     work_view.select_option("schedule")
     expect(heading).to_have_text("Week of Monday, 7 January 2030")

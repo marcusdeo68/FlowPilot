@@ -9,7 +9,7 @@ password.
 
 ## For friends
 
-The same guide is in FlowPilot: choose **Help** at the top of the page. A test
+The same guide is in FlowPilot: choose **Help** in the sidebar or phone menu. A test
 keeps its headings and labels in step with this section
 ([0107a](implementation/0107a-help-and-welcome.md)).
 
@@ -20,9 +20,9 @@ is due. Add work with **New task** or **New event**, and keep loose text in
 **Notes** or **Private inbox**. FlowPilot reopens where you left off.
 
 **FlowPilot keeps no backups.** Anything can be lost if the database fails.
-Under **Your data**, choose **Download my data** for anything you want to keep.
+Open **Settings**, then **Your data**. Choose **Download my data** for anything you want to keep.
 
-Choose **Help** at the top of FlowPilot to open this page again.
+Choose **Help** in the sidebar or phone menu to open this page again.
 
 ### First sign-in
 
@@ -44,6 +44,23 @@ On your first visit, FlowPilot suggests a workspace called **My workspace**.
 Rename it if you like, then choose **Create workspace**. Only you can see it
 unless you invite someone.
 
+Choose **New workspace** to create another one. Open **Filters & search**
+in Work items to find work by title or narrow the list by status, priority
+or project. Closing the controls keeps those choices active. Choose a task or event to see its details.
+Open **More actions** for available status, checklist, sharing and
+cancellation options.
+
+Use **Search work** or press Ctrl+K (Command+K on Mac) to find a task or
+event by title across all statuses in the selected workspace. Escape
+closes search without changing your list. Select a project in the sidebar
+to see its unfinished work. **Clear filters** returns to the default list.
+
+Use **Group loaded items** in the filters to group by status, priority or
+project. Load more to include the next page. The circle beside a task
+starts it, resumes it or completes it, according to its current status.
+Choose the title to inspect the item. On a wide screen the editor opens
+beside your list. Escape closes the details and returns to the row.
+
 FlowPilot reopens where you left off in this browser: the same workspace,
 view and Work items choices. **Sign out** forgets it.
 
@@ -52,6 +69,11 @@ creates the next one, due one step later, with its checklist unchecked.
 
 Completed something by mistake? Choose **Undo completion**, or filter Work
 items by Completed and choose **Reopen task**.
+
+On a phone, open **Menu** to switch views or access **Invitations** and
+**Settings**. In Work items, **Due soon** shows unfinished tasks due from
+today through the next six local dates. **High priority** shows unfinished
+high-priority tasks.
 
 Work items starts on **Unfinished** in **Task status**: open, active and
 blocked tasks and upcoming events. Finished work moves out of the list; choose
@@ -76,6 +98,22 @@ undone. A source that a task uses as evidence cannot be deleted until that task
 is canceled and deleted. Each AI suggestion keeps its own copy of the pasted
 text, so delete each one you want gone.
 
+Open **Calendar** in the sidebar, or choose **Menu** on a phone.
+Select a date to see events and unfinished tasks due that day in your
+time zone. Choose a title to open it. **New event** starts on the selected
+day. Check the times before saving. Use **Today** to return to the current
+date. A plus sign after a count means that day may have more items.
+
+Event times are always in your own time zone. If an event was set up in
+another time zone, **Today** and the event's details also show the time
+there, such as "10:00 AM in London". You edit an event in its own time zone.
+
+If connections are enabled, open **Private inbox** to connect Gmail,
+Google Calendar or Slack. Import emails labelled FlowPilot, the next
+14 days of calendar events or Slack messages you marked with the inbox
+tray reaction. Imports run when you choose them. Imported events appear
+in Calendar. Saving an event here does not change Google Calendar.
+
 To see your week at a glance, choose **Schedule** in **Work view**, then
 **Week**. Each day lists its events (in your time zone) and the unfinished
 tasks due that day; use **Previous week** and **Next week** to move, and choose
@@ -83,22 +121,25 @@ a title to open it.
 
 ### Join a shared workspace
 
-1. Under **Invitations**, at the bottom of the page, choose **Copy user ID** and send the ID to the
+1. Under **Invitations**, in the sidebar (inside Menu on phones), choose **Copy user ID** and send the ID to the
    workspace owner. It is not a password. It only lets them offer you an
    invitation.
 2. When they say it is sent, reload FlowPilot or choose **Refresh
-   invitations**. A notice at the top of the page says an invitation is
+   invitations**. A notice above the workspace controls says an invitation is
    waiting: choose **Go to invitations**, then **Accept invitation**.
 3. Switch between workspaces with the **Workspace** selector.
 
 ### Your data
 
-Under **Your data**, choose **Download my data** for a copy of what you can
+Open **Settings**, then **Your data**. Choose **Download my data** for a copy of what you can
 see in the selected workspace. **Leave workspace…** is permanent: your
 private notes, items, and sources there are deleted, and shared items you
 added stay with the workspace. You cannot rejoin. The only owner of a
 workspace cannot leave it. If you are the only member left, you can instead
 delete the workspace by typing its name. This cannot be undone.
+
+**AI quality** at the end of the page counts your own use of AI suggestions and replies, with
+an estimate of what they cost. It cannot show tasks the AI missed.
 
 The owner runs the database and can technically read it. The pilot keeps no
 database backups ([checklist](PILOT_CHECKLIST.md)), so deleted data is gone at
@@ -107,7 +148,7 @@ want to keep.
 
 ### Reminders
 
-Choose **In-app reminders** to see tasks due today and events starting soon.
+Open **Settings** in the sidebar and choose **In-app reminders** to see tasks due today and events starting soon.
 Under **Reminder settings**, choose tasks, events or both, a priority, how long
 before an event to remind you, and how long **Snooze** lasts. **Remind about
 due tasks** can start a task's reminder the day before, 2 days before or a week
@@ -132,7 +173,7 @@ Choose **Sign out**. It also signs you out of Auth0. Then close the browser.
 
 ### Feedback
 
-Choose **Feedback** at the top of the page, pick a type, write your message,
+Choose **Feedback** in the sidebar or phone menu, pick a type, write your message,
 and choose **Send feedback**. Only the owner reads it; workspace members never
 see it. Tick **Include the screen I'm on** if it helps explain the problem.
 Your messages are listed under **Your feedback**, where you can delete them.
@@ -154,6 +195,10 @@ You can make 20 requests a day. If a request seems lost, choose **Suggest
 tasks** again with the same text; FlowPilot will not add the suggestions twice.
 Choose **Turn off AI suggestions** to stop sending anything.
 
+If you import emails from Gmail, open one in **Private inbox** and choose **Suggest
+tasks with AI**. That sends this one email, with its sender, date and subject, to
+Anthropic. If it finds several tasks, choose each one under the email to review it.
+
 ## Owner runbook
 
 ### Add a friend
@@ -172,14 +217,84 @@ Choose **Turn off AI suggestions** to stop sending anything.
 3. Paste the ID, choose **Member** or **Observer**, and send.
 4. The friend accepts.
 
-### Clean up old sign-in records
+### Clean up old records
 
-Sign-in starts clean up old records automatically. To clean up everything
+**Every week (0120).** A GitHub Actions job can start the cleanup. Set it up once, before
+you turn Slack import on:
+
+1. Create a key and save it in your password manager. Never put it in a chat or a file:
+   `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+2. Railway, the FlowPilot service, **Variables**: add `FLOWPILOT_CLEANUP_KEY`.
+3. GitHub, the repository's **Settings > Secrets and variables > Actions**: add the secrets
+   `FLOWPILOT_CLEANUP_KEY` (the same value) and `FLOWPILOT_CLEANUP_ORIGIN` (the site's
+   address, `https://….up.railway.app`, without a slash at the end).
+4. GitHub, your account's **Settings > Notifications > Actions**: turn on email for failed
+   workflows.
+5. Open **Actions > Retention cleanup > Run workflow**. It should print "Finished."
+6. Test the email once: set a wrong key of the same length in GitHub, run the job, and wait
+   for the email. Then set the right key and run it again.
+
+If the job fails, open its log. "Partly done" means that Slack could not be asked about
+someone. If that repeats, ask them to disconnect Slack, or run `delete_slack_data`.
+
+**Once a month,** check that the job's last run is green and less than 8 days old. GitHub
+turns schedules off after 60 days without activity in the repository, and sends no failure
+email for that. If it is off, choose **Enable workflow** and run it.
+
+To replace the key, change it in Railway, wait for the deploy, then change it in GitHub.
+
+**By hand.** Sign-in starts clean up old records automatically. To clean up everything
 now, run `python -m flowpilot_api.purge_expired` in a shell inside the running
 container (`railway ssh`). The same command deletes write-limit counters
 whose day window started more than 2 days ago and, if it deleted any, prints
 "Deleted N write-limit record(s)." Nothing else removes those counters
 ([0077](implementation/0077-write-rate-limits.md)).
+
+**If Slack import is on, run this command at least every two weeks.** It asks Slack
+whether each person still allows FlowPilot, and deletes the imported messages of anyone
+who removed it. Slack requires that within 14 business days. The weekly job does this
+for you once it is set up. If it prints "Could not check N Slack connection(s)", run it again
+later. Before you turn Slack import off, ask everyone to disconnect it, or run
+`delete_slack_data` for them ([0118](implementation/0118-slack-import.md)).
+
+If Gmail import is on, run this command at least once a month. It deletes
+imported emails that are older than 90 days and that no task uses, and prints
+"Deleted N imported Gmail source(s) and M Gmail import record(s)." Otherwise
+that happens only when the person next imports
+([0113](implementation/0113-gmail-import.md)). With Google Calendar import on, it also
+deletes year-old records of imported events that were deleted from FlowPilot.
+
+### Replace the token encryption key
+
+Do this if the key may have been exposed, or when someone who could read it leaves
+([0115](implementation/0115-key-rotation.md)). `FLOWPILOT_TOKEN_KEYS` is a list such as
+`k1:…`. The first key seals new tokens, and every key in the list can open old ones.
+Set it in Railway's **Variables** page, never in chat, a file or a command.
+
+1. Make a new key with an ID you haven't used, here `k2`, and save it in your password
+   manager:
+   ```
+   python -c "import secrets; print('k2:' + secrets.token_urlsafe(32))"
+   ```
+2. Put the new key **last**: `k1:…,k2:…`. Deploy, and wait until the previous
+   deployment is removed.
+3. Put the new key **first**: `k2:…,k1:…`. Deploy, and wait again.
+4. Open a shell inside the running container (`railway ssh`) and run:
+   ```
+   python -m flowpilot_api.reseal_tokens
+   ```
+   Expect `You can remove: k1.` If it says to run it again, do so. If it says a token
+   could not be opened, keep every key and find the one that is missing.
+5. Remove the old key: `k2:…`. Deploy, then run the command once more. Expect
+   `No other key is configured.`
+
+From step 3 on, don't roll back to a deployment from before step 2: it can't open tokens
+sealed with the new key, and new connections use that key as soon as step 3 is live.
+Otherwise go back one step at a time. After a rollback to step 2, new tokens are sealed
+with the old key again, so repeat from step 3 before removing it.
+
+If both the key and a copy of the database may have leaked, also ask people to disconnect
+and connect again.
 
 ### Read feedback
 
@@ -232,8 +347,32 @@ To delete a person's account data:
    ```
    python -m flowpilot_api.delete_gmail_data --subject 'auth0|<user id from Auth0>'
    ```
-   Expect `Deleted N Gmail connection(s), M pending connection(s) and K
-   connection event(s).`
+   Expect `Deleted N Gmail connection(s), M pending connection(s), K connection
+   event(s) and I imported-email record(s).`, then `Deleted N imported email(s) that
+   no task uses and kept M.` Step 1 deletes emails in workspaces only they belong to.
+   A kept email is one a task uses, one whose reply is still saving or uncertain, or one in a
+   workspace they can no longer write in. If it says that some emails may remain, run the
+   command again.
+7. Do the same for Google Calendar:
+   ```
+   python -m flowpilot_api.delete_calendar_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N Google Calendar connection(s), M pending connection(s), K
+   connection event(s) and I imported-event record(s).` Events already imported are
+   work items in their workspaces, which step 1 deletes.
+8. Do the same for Slack. This also deletes their imported messages:
+   ```
+   python -m flowpilot_api.delete_slack_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N Slack connection(s), M pending connection(s), K connection
+   event(s) and I imported-message record(s).`
+9. Do the same for Gmail drafts. This also deletes their reply drafts in FlowPilot;
+   drafts already saved stay in their Gmail:
+   ```
+   python -m flowpilot_api.delete_gmail_draft_data --subject 'auth0|<user id from Auth0>'
+   ```
+   Expect `Deleted N Gmail drafts connection(s), M pending connection(s), K
+   connection event(s) and I reply draft record(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 

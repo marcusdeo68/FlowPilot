@@ -1,0 +1,47 @@
+# Starts the retention cleanup on the hosted pilot (docs/implementation/0120-scheduled-cleanup.md).
+# This log is public: print the outcome only.
+name: Retention cleanup
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: retention-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: github.repository == 'marcusdeo68/FlowPilot' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Start the cleanup
+        shell: bash
+        env:
+          ORIGIN: ${{ secrets.FLOWPILOT_CLEANUP_ORIGIN }}
+          KEY: ${{ secrets.FLOWPILOT_CLEANUP_KEY }}
+        run: |
+          if [[ ! "$ORIGIN" =~ ^https://[a-z0-9-]+\.up\.railway\.app$ || ! "$KEY" =~ ^[A-Za-z0-9_-]{43}$ ]]; then
+            echo "A cleanup secret is missing or malformed."
+            exit 1
+          fi
+          for attempt in 1 2 3 4; do
+            # The app or its database may be waking up, and Slack may ask for a minute.
+            if ((attempt > 1)); then sleep 90; fi
+            # The key goes in on stdin, and no redirect is followed with it.
+            status=$(printf 'Authorization: Bearer %s\n' "$KEY" |
+              curl --silent --output /dev/null --write-out '%{http_code}' \
+                --proto '=https' --max-redirs 0 --connect-timeout 30 --max-time 240 \
+                --request POST --data '' --header @- \
+                "$ORIGIN/api/v2/maintenance/cleanup") || status=000
+            case "$status" in
+              200) echo "Finished."; exit 0 ;;
+              401) echo "The key was refused."; exit 1 ;;
+              424) echo "Attempt $attempt: partly done." ;;
+              409 | 429) echo "Attempt $attempt: already running, or too soon." ;;
+              404) echo "Attempt $attempt: the cleanup address was not found." ;;
+              *) echo "Attempt $attempt: no result." ;;
+            esac
+          done
+          echo "The cleanup did not finish. See 'Clean up old records' in docs/PILOT_GUIDE.md."
+          exit 1

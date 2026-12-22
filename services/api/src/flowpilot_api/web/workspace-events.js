@@ -1,29 +1,99 @@
 "use strict";
 
-function renderEventTimes(row, event) {
-  const options = {
-    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-    timeZoneName: "short", timeZone: event.time_zone,
-  };
-  let formatter;
+// Event times (0138). Every view shows the viewer's own time. When the event's time zone
+// gives a different clock time, a second line adds it.
+const eventDay = { weekday: "short", month: "short", day: "numeric" };
+const eventClock = { hour: "numeric", minute: "2-digit" };
+
+function eventDate(date) {
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (date.toDateString() === now.toDateString()) return "Today";
+  if (date.toDateString() === tomorrow.toDateString()) return "Tomorrow";
+  const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  return date.toLocaleDateString(undefined, { ...eventDay, year });
+}
+
+// Not Intl's formatRange: when clocks go back, it shows 1:30 to 1:30 AM as "1:30 AM".
+function drawEventLine(line, startsAt, endsAt) {
+  const starts = new Date(startsAt);
+  const ends = new Date(endsAt);
+  const sameDay = starts.toDateString() === ends.toDateString();
+  // On a day when the clocks change, a time can occur twice, so name the zone.
+  const before = new Date(starts).setHours(0, 0, 0, 0);
+  const after = new Date(ends).setHours(24, 0, 0, 0);
+  const changes = new Date(before).getTimezoneOffset() !== new Date(after).getTimezoneOffset();
+  const options = { ...eventClock, timeZoneName: changes ? "short" : undefined };
+  let [first, last] = [starts, ends].map(time => time.toLocaleTimeString(undefined, options));
+  // "9:21 to 9:51 AM" needs one AM. The text after the last digit is the part they share.
+  const suffix = /\P{Nd}*$/u.exec(last)[0];
+  if (sameDay && first.endsWith(suffix)) first = first.slice(0, first.length - suffix.length);
+  else if (!sameDay) last = eventDate(ends).replace(/^T(?=oday$|omorrow$)/, "t") + ", " + last;
+  const [start, end] = [startsAt, endsAt].map(value => {
+    const timestamp = document.createElement("time");
+    timestamp.dateTime = value;
+    return timestamp;
+  });
+  start.textContent = eventDate(starts) + ", " + first;
+  end.textContent = last;
+  line.replaceChildren(start, " to ", end);
+}
+
+function eventLine(event) {
+  const line = document.createElement("span");
+  line.className = "event-time";
+  drawEventLine(line, event.starts_at, event.ends_at);
+  return line;
+}
+
+// The time in the event's own zone, or "" when the viewer's clock shows the same.
+function eventZoneNote(event) {
+  let timeZone = event.time_zone;
   try {
-    formatter = new Intl.DateTimeFormat(undefined, options);
+    new Intl.DateTimeFormat(undefined, { timeZone });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     // The API may know a time zone identifier that this browser does not.
-    formatter = new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" });
+    timeZone = "UTC";
   }
-  for (const [label, value] of [["Starts ", event.starts_at], ["Ends ", event.ends_at]]) {
-    const line = document.createElement("span");
-    const timestamp = document.createElement("time");
-    timestamp.dateTime = value;
-    timestamp.textContent = formatter.format(new Date(value));
-    line.append(label, timestamp);
-    row.append(line);
-  }
+  // Compare what the two clocks show, not the zones' names.
+  const clocks = value => [timeZone, undefined].map(zone =>
+    new Date(value).toLocaleString("en-US", { timeZone: zone }));
+  const differs = value => new Set(clocks(value)).size > 1;
+  const startDiffers = differs(event.starts_at);
+  if (!startDiffers && !differs(event.ends_at)) return "";
+  // The start is enough, unless a clock change means that only the end differs.
+  const value = startDiffers ? event.starts_at : event.ends_at;
+  const [date, ownDate] = clocks(value).map(text => text.split(",")[0]);
+  // "Europe/London" is a place. "UTC" and "US/Eastern" are not, so use their short names.
+  const city = /^(?!Etc|US|Canada|Brazil|Chile|Mexico).+\/(.+)$/.exec(timeZone)?.[1].replaceAll("_", " ");
+  return (startDiffers ? "" : "ends ") + new Date(value).toLocaleString(undefined, {
+    ...(date !== ownDate && eventDay), ...eventClock, timeZone, timeZoneName: city ? undefined : "short",
+  }) + (city ? " in " + city : "");
 }
 
+function renderEventTimes(row, event) {
+  row.append(eventLine(event));
+  const note = eventZoneNote(event);
+  if (!note) return;
+  const line = document.createElement("span");
+  line.textContent = note;
+  row.append(line);
+}
+
+// A page left open past midnight must not keep calling today's event "Tomorrow".
+let eventLinesDrawn = new Date().toDateString();
+setInterval(() => {
+  const day = new Date().toDateString();
+  if (day === eventLinesDrawn) return;
+  eventLinesDrawn = day;
+  for (const line of document.querySelectorAll(".event-time")) {
+    drawEventLine(line, ...Array.from(line.querySelectorAll("time"), timestamp => timestamp.dateTime));
+  }
+}, 60_000);
+
 function createWorkspaceEvents({
+  day,
   request, context, expired, reload, offerReload, focusRetry, focusLost, deny, syncControls,
 }) {
   const editor = document.querySelector("#event-editor");
@@ -77,6 +147,11 @@ function createWorkspaceEvents({
       end.value = schedule.ends_at.replace(/(\.\d{3})\d+$/, "$1");
     } else {
       zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const date = day?.();
+      if (date) {
+        start.value = date + "T09:00";
+        end.value = date + "T10:00";
+      }
     }
     initial = { title: title.value, description: description.value, shown: readSchedule(), schedule };
     heading.textContent = item ? "Edit event" : "New private event";
@@ -114,7 +189,7 @@ function createWorkspaceEvents({
         pending = false;
         syncControls();
         if (editor.hidden && paused) focusRetry();
-        else if (editor.hidden && trigger.isConnected && focusLost()) trigger.focus();
+        else if (editor.hidden && trigger.isConnected && focusLost()) visibleWorkControl(trigger).focus();
       }
     }
   }
@@ -213,29 +288,33 @@ function createWorkspaceEvents({
     closeEditor();
     if (!paused) feedback.textContent = "";
     syncControls();
-    if (trigger?.isConnected) (paused ? document.querySelector("#retry-work") : trigger).focus();
+    if (trigger?.isConnected) (paused ? document.querySelector("#retry-work") : visibleWorkControl(trigger)).focus();
   });
 
-  function renderActions(row, record, own) {
+  function renderActions(row, record, own, moreActions) {
     if (record.data.status !== "scheduled") return;
     const actions = document.createElement("div");
     actions.className = "actions event-actions";
-    const button = (label, handler) => {
+    const button = (container, label, role, handler) => {
       const control = document.createElement("button");
       control.type = "button";
       control.textContent = label;
+      control.className = role;
       control.addEventListener("click", handler);
-      actions.append(control);
+      container.append(control);
     };
-    if (own) button("Edit event", event => void openExisting(record, event.currentTarget));
-    button("Cancel event", () => {
+    if (own) button(actions, "Edit event", "btn-secondary", event => void openExisting(record, event.currentTarget));
+    const cancel = document.createElement("div");
+    cancel.className = "actions event-actions";
+    button(cancel, "Cancel event", "btn-danger", () => {
       if (pending || paused || !editor.hidden || !row.isConnected) return;
       if (!window.confirm("Cancel this event? It cannot be reopened.")) return;
       void mutate("/work/" + encodeURIComponent(record.id) + "/transitions", "POST", {
         expected_version: record.version, target: "canceled",
       }, "Event canceled.", true, true);
     });
-    row.append(actions);
+    if (own) moreActions.append(actions);
+    moreActions.append(cancel);
   }
 
   return {

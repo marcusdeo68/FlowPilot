@@ -120,7 +120,7 @@ def scalar(engine, sql, **params):
 
 def consent(client, sign, subject="member"):
     response = client.put(
-        "/api/v2/ai/consent", json={"disclosure_version": 1}, headers=auth(sign, subject)
+        "/api/v2/ai/consent", json={"disclosure_version": 2}, headers=auth(sign, subject)
     )
     assert response.status_code == 204, response.text
 
@@ -180,7 +180,7 @@ def test_suggestions_reach_the_inbox_and_become_tasks_only_on_acceptance(ai_clie
     assert settings.json() == {
         "available": True,
         "consented": False,
-        "disclosure_version": 1,
+        "disclosure_version": 2,
         "daily_limit": 20,
         "used_today": 0,
         "provider": "Anthropic",
@@ -241,6 +241,12 @@ def test_suggestions_reach_the_inbox_and_become_tasks_only_on_acceptance(ai_clie
     assert usage["cost_microusd"] == 165  # 900 x 0.10 + 150 x 0.50
     assert usage["reserved_microusd"] == RESERVED and usage["settled_at"] is not None
     assert usage["latency_ms"] >= 0 and usage["prompt_version"] == "tasks-v1"
+    assert (
+        usage["proposed"],
+        usage["skipped_duplicate"],
+        usage["skipped_ungrounded"],
+        usage["skipped_not_task"],
+    ) == (2, 0, 1, 1)
     assert MARKER not in json.dumps(usage, default=str)
     assert client.get("/api/v2/ai/settings", headers=auth(sign)).json()["used_today"] == 1
 
@@ -267,6 +273,12 @@ def test_abstention_and_nothing_kept(ai_client):
     )
     assert suggest(client, workspace, sign).json()["abstained"] is False
     assert [row["outcome"] for row in usage_rows(engine)] == ["abstained", "none"]
+    # Counts stored with each settlement (0123b): an abstention had no candidates; the
+    # second request's two candidates were a suggestion and an invented address.
+    assert [
+        (r["proposed"], r["skipped_duplicate"], r["skipped_ungrounded"], r["skipped_not_task"])
+        for r in usage_rows(engine)
+    ] == [(0, 0, 0, 0), (0, 0, 1, 1)]
     assert scalar(engine, "SELECT count(*) FROM source_items") == 0
 
 
@@ -276,7 +288,7 @@ def test_abstention_and_nothing_kept(ai_client):
 def test_consent_is_required_current_and_withdrawable(ai_client):
     client, workspace, _, _, sign, model, _ = ai_client
     assert suggest(client, workspace, sign).status_code == 409
-    stale = client.put("/api/v2/ai/consent", json={"disclosure_version": 2}, headers=auth(sign))
+    stale = client.put("/api/v2/ai/consent", json={"disclosure_version": 1}, headers=auth(sign))
     assert stale.status_code == 409
     for bad in ({"disclosure_version": "1"}, {"disclosure_version": 0}, {"v": 1}):
         assert client.put("/api/v2/ai/consent", json=bad, headers=auth(sign)).status_code == 422
@@ -318,7 +330,7 @@ def test_feature_off_by_default_builds_no_client(setup, token_tools, monkeypatch
         assert client.get("/api/v2/ai/settings", headers=auth(sign)).json() == {"available": False}
         assert (
             client.put(
-                "/api/v2/ai/consent", json={"disclosure_version": 1}, headers=auth(sign)
+                "/api/v2/ai/consent", json={"disclosure_version": 2}, headers=auth(sign)
             ).status_code
             == 404
         )
@@ -356,7 +368,7 @@ def test_observers_read_only_sessions_and_outsiders_are_refused(ai_client):
     assert (
         client.put(
             "/api/v2/ai/consent",
-            json={"disclosure_version": 1},
+            json={"disclosure_version": 2},
             headers=auth(sign, overrides={"scope": "flowpilot:read"}),
         ).status_code
         == 403
@@ -465,6 +477,7 @@ def test_provider_failures_save_nothing_and_keep_the_reservation(
     [usage] = usage_rows(engine)
     assert usage["outcome"] == outcome and usage["cost_microusd"] == RESERVED
     assert usage["input_tokens"] is None
+    assert usage["proposed"] is None and usage["skipped_duplicate"] is None
     assert scalar(engine, "SELECT count(*) FROM source_items") == 0
     assert MARKER not in caplog.text
 
@@ -486,6 +499,7 @@ def test_invalid_model_output_is_a_502_and_saves_nothing(ai_client, reply):
     assert response.status_code == 502
     [usage] = usage_rows(engine)
     assert usage["outcome"] == "invalid_output" and usage["input_tokens"] == 900
+    assert usage["proposed"] is None and usage["skipped_not_task"] is None
     assert scalar(engine, "SELECT count(*) FROM task_proposals") == 0
 
 
@@ -500,7 +514,7 @@ def test_a_failed_insert_settles_the_reservation(ai_client, monkeypatch):
     with pytest.raises(RuntimeError):
         suggest(client, workspace, sign)
     [usage] = usage_rows(engine)
-    assert usage["outcome"] == "failed"
+    assert usage["outcome"] == "failed" and usage["proposed"] is None
     assert scalar(engine, "SELECT count(*) FROM source_items") == 0
 
 
@@ -600,7 +614,7 @@ def test_export_has_consent_and_usage_without_text(ai_client):
     document = json.loads(
         client.get(f"/api/v2/workspaces/{workspace}/export", headers=auth(sign)).content
     )
-    assert document["ai"]["consent"]["disclosure_version"] == 1
+    assert document["ai"]["consent"]["disclosure_version"] == 2
     [row] = document["ai"]["usage"]
     assert row["outcome"] == "proposed" and set(row) == {
         "request_id",
@@ -614,7 +628,18 @@ def test_export_has_consent_and_usage_without_text(ai_client):
         "reserved_microusd",
         "cost_microusd",
         "latency_ms",
+        "proposed",
+        "skipped_duplicate",
+        "skipped_ungrounded",
+        "skipped_not_task",
     }
+    # What became of the four candidates (0123b): counts only.
+    assert (
+        row["proposed"],
+        row["skipped_duplicate"],
+        row["skipped_ungrounded"],
+        row["skipped_not_task"],
+    ) == (2, 0, 1, 1)
     assert MARKER not in json.dumps(document["ai"])
     owner = json.loads(
         client.get(f"/api/v2/workspaces/{workspace}/export", headers=auth(sign, "owner")).content

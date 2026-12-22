@@ -6,9 +6,15 @@ from urllib.parse import parse_qs
 
 import httpx2
 import pytest
+from flowpilot_api import google_client
 from flowpilot_api.google_client import (
     GMAIL_READONLY,
+    GmailLabel,
+    GoogleGrantExpired,
+    GoogleNotFound,
+    GoogleRateLimited,
     GoogleRejected,
+    GoogleTooLarge,
     GoogleUnavailable,
     HttpGoogleClient,
     parse_grant,
@@ -167,3 +173,152 @@ def test_the_adapter_ignores_proxy_settings(monkeypatch):
     client, seen = client_with(lambda request: httpx2.Response(200, json=GRANT))
     client.exchange_code("4/code", "v" * 43, "https://app.example/cb")
     assert str(seen[0].url).startswith("https://oauth2.googleapis.com/")
+
+
+def test_refresh_sends_the_exact_form_and_tells_an_expired_grant_apart():
+    body = {k: v for k, v in GRANT.items() if k != "refresh_token"}
+    client, seen = client_with(lambda request: httpx2.Response(200, json=body))
+    grant = client.refresh("1//refresh")
+    assert grant.access_token == "ya29.synthetic-access" and grant.refresh_token is None
+    (request,) = seen
+    assert request.method == "POST" and str(request.url) == "https://oauth2.googleapis.com/token"
+    assert parse_qs(request.content.decode()) == {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["1//refresh"],
+        "client_id": [CLIENT_ID],
+        "client_secret": [SECRET],
+    }
+    for status, answer, error in (
+        (400, {"error": "invalid_grant", "error_description": "SECRET-DETAIL"}, GoogleGrantExpired),
+        (400, {"error": "invalid_request"}, GoogleRejected),
+        (401, {"error": "invalid_client"}, GoogleRejected),
+        (401, {"error": "invalid_grant"}, GoogleRejected),
+        (302, {}, GoogleRejected),
+        (429, {"error": "invalid_grant"}, GoogleUnavailable),
+        (500, {}, GoogleUnavailable),
+    ):
+        failing, _ = client_with(lambda request, s=status, a=answer: httpx2.Response(s, json=a))
+        with pytest.raises((GoogleRejected, GoogleUnavailable)) as caught:
+            failing.refresh("1//refresh")
+        assert type(caught.value) is error and "SECRET" not in str(caught.value)
+    broken, _ = client_with(lambda request: httpx2.Response(400, content=b"<html>"))
+    with pytest.raises(GoogleRejected) as caught:
+        broken.refresh("1//refresh")
+    assert type(caught.value) is GoogleRejected
+
+
+GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
+
+
+def query(request):
+    return parse_qs(request.url.query.decode())
+
+
+def test_labels_list_and_get_ask_for_only_the_needed_fields():
+    def answer(request):
+        path = request.url.path.rpartition("/users/me")[2]
+        assert request.method == "GET"
+        assert request.headers["authorization"] == "Bearer ya29.access"
+        if path == "/labels":
+            labels = [
+                {"id": "INBOX", "name": "INBOX", "type": "system"},
+                {"id": "Label_7", "name": "FlowPilot", "type": "user"},
+            ]
+            return httpx2.Response(200, json={"labels": labels})
+        if path == "/messages":
+            if "pageToken" in query(request):
+                return httpx2.Response(200, json={})  # Google leaves an empty list out.
+            return httpx2.Response(200, json={"messages": [{"id": "a1"}], "nextPageToken": "n+/="})
+        return httpx2.Response(200, json={"id": "a1", "internalDate": "1", "payload": {}})
+
+    client, seen = client_with(answer)
+    assert client.labels("ya29.access") == [GmailLabel("Label_7", "FlowPilot", "user")]
+    page = client.list_messages("ya29.access", "Label_7", None, 500)
+    assert page.ids == ("a1",) and page.next_page_token == "n+/="
+    assert client.list_messages("ya29.access", "Label_7", "n+/=", 500).ids == ()
+    assert client.get_message("ya29.access", "a1")["payload"] == {}
+    client.get_message("ya29.access", "a1", headers_only=True)
+    listing = {
+        "labelIds": ["Label_7"],
+        "maxResults": ["500"],
+        "includeSpamTrash": ["false"],
+        "fields": ["messages/id,nextPageToken"],
+    }
+    assert [(str(r.url).partition("?")[0], query(r)) for r in seen] == [
+        (GMAIL + "/labels", {"fields": ["labels(id,name,type)"]}),
+        (GMAIL + "/messages", listing),
+        (GMAIL + "/messages", listing | {"pageToken": ["n+/="]}),
+        (GMAIL + "/messages/a1", {"format": ["full"], "fields": ["id,internalDate,payload"]}),
+        (
+            GMAIL + "/messages/a1",
+            {
+                "format": ["metadata"],
+                "metadataHeaders": ["Subject", "From", "Date"],
+                "fields": ["id,internalDate,payload/headers"],
+            },
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (302, GoogleRejected),
+        (400, GoogleRejected),
+        (401, GoogleUnavailable),
+        (403, GoogleRateLimited),
+        (404, GoogleNotFound),
+        (429, GoogleRateLimited),
+        (503, GoogleUnavailable),
+    ],
+)
+def test_gmail_refusals_are_classified_by_status_only(status, error):
+    client, seen = client_with(
+        lambda request: httpx2.Response(
+            status, json={"error": "SECRET-DETAIL"}, headers={"Location": "https://evil.example/"}
+        )
+    )
+    with pytest.raises((GoogleRejected, GoogleUnavailable)) as caught:
+        client.get_message("ya29.access", "a1")
+    assert type(caught.value) is error and "SECRET" not in str(caught.value)
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    ("call", "body"),
+    [
+        ("labels", {"labels": {}}),
+        ("labels", {"labels": ["x"]}),
+        ("labels", {"labels": [{"id": "../x", "name": "FlowPilot", "type": "user"}]}),
+        ("labels", {"labels": [{"id": "L", "name": 5, "type": "user"}]}),
+        ("list", {"messages": [{"id": "a/b"}]}),
+        ("list", {"messages": [{}]}),
+        ("list", {"messages": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}),
+        ("list", {"nextPageToken": ""}),
+        ("list", {"nextPageToken": "x" * 513}),
+        ("get", {"id": "other", "payload": {}}),
+        ("get", {"id": "a1"}),
+        ("get", []),
+    ],
+)
+def test_malformed_gmail_answers_are_rejected(call, body):
+    client, _ = client_with(lambda request: httpx2.Response(200, json=body))
+    with pytest.raises(GoogleRejected):
+        if call == "labels":
+            client.labels("t")
+        elif call == "list":
+            client.list_messages("t", "Label_7", None, 2)
+        else:
+            client.get_message("t", "a1")
+
+
+def test_an_oversized_message_is_told_apart_and_a_slow_one_is_cut_off(monkeypatch):
+    size = google_client.MAX_MESSAGE_RESPONSE + 1
+    client, _ = client_with(lambda request: httpx2.Response(200, content=b" " * size))
+    with pytest.raises(GoogleTooLarge):
+        client.get_message("ya29.access", "a1")
+    monkeypatch.setattr(google_client, "TOTAL_SECONDS", -1.0)
+    slow, _ = client_with(lambda request: httpx2.Response(200, json={"id": "a1", "payload": {}}))
+    with pytest.raises(GoogleUnavailable) as caught:
+        slow.get_message("ya29.access", "a1")
+    assert str(caught.value) == "timeout"

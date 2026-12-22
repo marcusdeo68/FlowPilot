@@ -59,7 +59,9 @@ Optional AI task suggestions (`ai_suggestions.py`, `ai_anthropic.py`,
 private review pipeline rather than beside it: the model answers through one
 forced tool, a pure `postprocess` keeps only grounded commitments and requests,
 and each becomes a private source plus the ordinary single proposal, so the
-inbox, export, erasure, and version-checked acceptance are unchanged. A request
+inbox, export, erasure, and version-checked acceptance are unchanged. Suggestions from
+an imported email are the exception: they are numbered proposals of the email's own
+source ([0114](implementation/0114-email-suggestions.md)). A request
 uses two transactions and holds none during the call: T1 checks membership,
 consent, the per-person daily cap, and the monthly budget under an advisory
 lock and reserves a usage row; T2 rechecks membership, inserts, and settles the
@@ -176,6 +178,19 @@ The current SQLite database is appropriate only for local development with synth
 ## Local web shell
 
 The first dashboard is a dependency-free static client served by the local FastAPI process. It reads and writes only the existing synthetic/manual commitment API. The task view uses DOM text nodes for API values and same-origin `fetch` requests; sample inbox and schedule content is presentation-only and is not persisted or connected to a provider. Keep this dashboard bound to loopback. Use the separate signed-in workspace for staging.
+
+## Workspace page styling
+
+`web/workspace.css` is a plain-CSS design system with no framework, build step
+or CDN. One font, Inter Latin, is bundled and served from the same origin
+([decision 0052](DECISIONS.md)). Every color is a `--fp-`
+custom property with a dark override chosen by `prefers-color-scheme`;
+spacing, radii, and fonts are `--ds-` properties. On screens wider than 40rem,
+`#workspace:has(#workspace-views:not([hidden]))` becomes a two-column grid:
+the workspace switcher and views in `.app-sidebar`, panels in `.app-content`.
+Browsers without `:has()`, and narrower screens, keep one column. Tests read
+the tokens directly (`tests/test_dark_mode.py`) to check WCAG contrast. See
+[0109a](implementation/0109a-design-foundation.md).
 
 ## Hosted pilot architecture
 

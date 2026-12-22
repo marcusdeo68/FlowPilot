@@ -1,5 +1,12 @@
 # Learning guide for the current foundation
 
+## Revealing controls on demand
+
+In Work items, open Filters & search using the keyboard and select High
+priority. Close the section, then inspect the selected option and the text
+in the summary. Explain why closing a native disclosure leaves the filter
+active. See [0110b](implementation/0110b-jade-workspace.md).
+
 ## Liveness and readiness in a packaged deployment
 
 Run the hosted image rehearsal and compare the probe responses before and after
@@ -766,3 +773,182 @@ the static page, the `Origin` check, the Strict session cookie, or the session
 digest stored at start, and what each one adds alone. Finally, change the
 page's `Referrer-Policy` to `no-referrer` and say what Chromium sends as
 `Origin` on the form post, and why `strict-origin` still keeps the code private.
+
+## What a tombstone remembers
+
+Read [0113](implementation/0113-gmail-import.md). Suppose the ledger row were
+deleted together with its source. Describe what the person would see after
+deleting an imported email and choosing **Import labelled emails** again. Then
+explain why `ON DELETE SET NULL` on the ledger handles every way a source can be
+deleted, without changing the erasure triggers. Finally, find the step that
+re-checks the connection before storing, and describe what could be saved, and
+for whom, if a person disconnected while Gmail was still answering and that check
+were missing.
+
+## One column that keeps two providers apart
+
+Read [0116](implementation/0116-shared-connections.md). In `provider_connections.py`,
+remove `AND provider=:provider` from the update in `start` and predict which test
+fails. Put it back, then do the same for the update in `consume`, and explain why
+most connection tests still pass. Finally, find what stops a Calendar token from being
+opened as a Gmail token even if a row's `provider` were changed by hand.
+
+## A version number that says who changed it last
+
+Read [0117](implementation/0117-calendar-import.md). In `calendar_import.py`, remove the
+comparison of `current.version` with `row["work_version"]` in `_refresh`, and predict
+which lines of `test_edited_shared_canceled_and_deleted_events_are_left_alone` fail
+before running it. Then describe what a person would see if "not found" canceled an
+event and they connected a second Google account. Finally, explain why the importer
+locks the event before its ledger row, and which other action takes those locks in the
+same order.
+
+## Changing a key while two releases are running
+
+Read [0115](implementation/0115-key-rotation.md). Write down which keys the old and the
+new container have during each of the three deployments, and mark who can open a token
+sealed by the other. Then skip the first deployment and find the moment an import would
+fail. Finally, add `version=version+1` to the update in `_reseal`, predict which case of
+`test_an_import_running_across_a_reseal_still_stores_and_can_expire` fails first, and
+explain why.
+
+## One source, several answers
+
+Read [0114](implementation/0114-email-suggestions.md). In `delete_source_rows`, replace
+the list of locked proposals with the earlier `.scalar_one_or_none()` and predict which
+tests in `tests/test_ai_email_suggestions.py` fail, and with what error. Then remove the
+`FOR NO KEY UPDATE` lock in `recheck` and run
+`test_two_requests_at_once_keep_one_set`: explain what the second request does now, and
+which database constraint still prevents duplicate rows. Finally, write an email in
+which the sender promises one thing and asks for another, and say what each of the two
+prompts should return.
+
+## Deleting someone's data from places you cannot delete
+
+Read [0118](implementation/0118-slack-import.md). In `forget_messages`, remove the
+`UPDATE` and predict which assertion of `test_disconnecting_deletes_the_slack_messages`
+fails. Explain why the source cannot simply be deleted there, and what another member
+sees on the task before and after. Then describe how FlowPilot learns that someone
+removed the app in Slack, and what would happen if nobody ran `purge_expired` for a
+month.
+## Design tokens and the cascade
+
+Read [0109a](implementation/0109a-design-foundation.md) and
+`web/workspace.css`. Change `--fp-button-bg` in the dark block only and
+predict which buttons change in each color scheme. Then explain why
+`#workspace-views [aria-pressed="true"] .icon` needs the ID in its selector
+(compare its specificity with `#show-work .icon`), and what a browser without
+`:has()` shows at 1280 px.
+
+## Visually hidden is not aria-hidden
+
+Read [0109b](implementation/0109b-work-cards.md). In DevTools, compare a work
+card's `.chips` `textContent` and `innerText`. Then set one `.visually-hidden`
+separator to `display: none` and inspect the accessible text again. Explain why
+the separators are clipped instead of hidden, and why the checklist
+`<progress>` gets `aria-hidden="true"`.
+
+## Preserving disclosure state
+
+Open Task details in [0110d](implementation/0110d-sand-workspace.md) and
+complete a checklist step. Compare replacing the contents of a chip group
+with replacing the entire details element. Which one preserves the open
+state, and why?
+
+## Nested disclosures and focus
+
+In the [compact list](implementation/0110e-compact-work-list.md), open a
+sharing review, collapse the whole item and close the review. Which
+summary gets focus? Repeat with just More actions collapsed. Explain
+why the nearest closed ancestor alone cannot always restore focus.
+
+## Filtering an ordered page
+
+In [the mint workspace](implementation/0110f-mint-workspace.md), create
+20 tasks due this week and a later one. Explain why Due soon requests
+21 rows and uses the last displayed task as its cursor when a 21st task
+is inside the date window.
+
+## Combining a palette with the device theme
+
+In [0110g](implementation/0110g-workspace-palettes.md), choose Coastal blue
+and inspect the header color token in DevTools. Switch the device theme
+without reloading. Explain how the root palette selector and the media
+query combine, and what happens when the saved option ID is unknown.
+
+## 0110h Calendar boundaries
+
+Pick a week containing a daylight saving change. Compare the two local
+midnights a week apart in UTC. Why would adding 168 hours miss or repeat
+part of a day? Trace the answer in the [calendar note](implementation/0110h-workspace-calendar.md).
+
+## Letting a machine start one job and nothing else
+
+Read [0120](implementation/0120-scheduled-cleanup.md). In `maintenance_routes.py`, replace
+the advisory lock with `True` and predict which test in `tests/test_maintenance.py` fails.
+Then return 200 for a partial result and say who would notice, and when. Finally, list what
+someone could do with a leaked cleanup key, and compare that with a leaked database address.
+
+## Approving an exact action, and doing it once
+
+Read [0121a](implementation/0121a-gmail-reply-drafts.md). Remove `version` from
+`payload_hash` and describe an edit that an old approval would then still cover. Next, in
+`save`, skip the check for an earlier draft and predict which test in
+`tests/test_gmail_drafts.py` fails. Finally, explain why Gmail answering 500 makes the
+reply "uncertain" while answering 400 makes it "failed".
+
+## Writing only if nothing changed
+
+Read [0121b](implementation/0121b-ai-reply-drafts.md). The model call happens between two
+transactions. In `apply_ai_body`, drop the version check and predict which test in
+`tests/test_ai_reply_draft.py` fails, and what the person would lose. Then explain why the
+reply is not simply kept locked during the call. Finally, find the line in the tool schema
+that keeps the model from choosing who the reply goes to.
+
+## Measuring without collecting more
+
+Read [0123](implementation/0123-ai-quality-report.md). In `ai_quality.py`, remove the
+`EXISTS (SELECT 1 FROM ai_usage ...)` line from the suggestion query and write a source by
+hand whose reference looks like an AI one; predict which test fails. Then explain why the
+request id is compared as text rather than cast to `uuid`. Finally, say why the report shows
+the monthly budget but not how much of it is left.
+
+## Unknown is not zero
+
+Read [0123b](implementation/0123b-skipped-suggestion-counts.md). Insert an `ai_usage` row
+with `outcome='proposed'` and `proposed=0`, and name the CHECK that refuses it. Then change
+`_CANDIDATES` in `ai_quality.py` to treat NULL counts as zero and work out what happens to
+the duplicate rate in the weeks after this release.
+## One task list at two widths
+
+Read [0125](implementation/0125-workspace-shell.md). Open a project on a
+wide screen, then inspect a task. Why can the metadata move below its title
+even though the window width stayed constant? Find the container query in
+workspace.css and compare keyboard focus before and after pressing Escape.
+
+## Late answers
+
+Read [0128](implementation/0128-ai-quality-view.md). In `workspace-quality.js`, remove the
+`version !== generation` checks from `load()` and predict which tests in
+`tests/test_ai_quality_browser.py` fail. Then explain why a null rate must not be shown as 0%.
+
+## Cold start versus warm
+
+Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` with
+`--samples 4` twice, a minute apart, and compare the first sample of each run. Explain
+why the 0080 stopwatch reported 2.4 and 2.9 s for a "warm" check whose requests take 0.2 s, and why the
+median, not the mean, is used for the later samples.
+
+## Change one thing at a time
+
+Read [0132](implementation/0132-firefox-crash-in-ci.md). Both CI crashes had both the new
+page and the new test wait. In the table, find the two rows that separate them, and say what
+each one proves: that the page is not needed for the crash, or that it is not enough.
+
+## Compare clocks, not zone names
+
+Read [0138](implementation/0138-event-times.md). In a browser console, format
+`2026-07-01T17:00:00Z` and `2026-12-21T18:00:00Z` with `timeZone` set to
+`America/Los_Angeles` and then `America/Phoenix`. Explain why comparing the zone names would
+give the wrong answer for one of them. Then format `2026-11-01T08:30:00Z` and
+`2026-11-01T09:30:00Z` in Los Angeles, and say why the page adds "PDT" or "PST" that day.

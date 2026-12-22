@@ -91,6 +91,7 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.textContent = member.active ? "Remove access" : "Reactivate access";
+    toggle.className = member.active ? "btn-danger" : "btn-secondary";
     toggle.addEventListener("click", () => {
       if (own && member.active && !window.confirm("Remove your own access to this workspace?")) return;
       updateMember(member, member.role, !member.active);
@@ -125,6 +126,7 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = "Revoke invitation";
+      button.className = "btn-danger";
       button.addEventListener("click", () => void write(
         "/invitations/" + encodeURIComponent(invitation.id) + "/revoke", "POST",
         { expected_version: invitation.version }, "Invitation revoked.",

@@ -113,7 +113,7 @@ class EventZone(BaseModel):
     def known_zone(cls, value: str) -> str:
         try:
             ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
+        except (ZoneInfoNotFoundError, ValueError, OSError) as exc:  # "America" is a folder.
             raise ValueError("Use a valid IANA time zone") from exc
         return value
 

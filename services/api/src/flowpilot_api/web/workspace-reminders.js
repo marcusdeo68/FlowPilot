@@ -1,6 +1,8 @@
 "use strict";
 
 function createWorkspaceReminders({ request, expired, localDate, ownId = () => undefined }) {
+  const sidebarSettings = document.querySelector("#sidebar-settings");
+  const workspaceMenu = document.querySelector("#workspace-menu");
   const toggle = document.querySelector("#toggle-reminders");
   const status = document.querySelector("#reminders-status");
   const popup = document.querySelector("#reminder-popup");
@@ -173,7 +175,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
   function clearPopup() {
     clearTimeout(expiryTimer);
     // Don't strand keyboard focus on a removed reminder button.
-    if (popup.contains(document.activeElement)) toggle.focus();
+    if (popup.contains(document.activeElement)) restoreReminderFocus();
     popup.hidden = true;
     list.replaceChildren();
     overflow.hidden = true;
@@ -412,7 +414,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
         const index = retained >= 0 ? retained : Math.min(oldIndex, next.length - 1);
         list.children[index].querySelector(`[data-reminder-action="${action}"]`).focus();
       } else if (!next.length && (oldIndex >= 0 || groupFocused)) {
-        toggle.focus();
+        restoreReminderFocus();
       }
     }
     shown = next;
@@ -443,9 +445,17 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     }, Math.max(1, Math.min(...cutoffs) - now.getTime()));
   }
 
+  function restoreReminderFocus() {
+    // Reminders may appear before the person opens Settings or the phone menu.
+    const settingsControl = sidebarSettings.open ? toggle : sidebarSettings.querySelector("summary");
+    if (settingsControl.getClientRects().length) settingsControl.focus();
+    else if (workspaceMenu.getClientRects().length) workspaceMenu.focus();
+    else document.querySelector("#toggle-rail").focus();
+  }
+
   function syncSettings() {
     const preferences = state?.preferences ?? defaults;
-    toggle.hidden = settings.hidden = !workspace;
+    sidebarSettings.hidden = !workspace;
     toggle.setAttribute("aria-pressed", String(Boolean(state?.enabled)));
     category.value = preferences.category;
     priority.value = preferences.priority;
@@ -626,6 +636,11 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     persist();
     syncSettings();
     note("Background notifications on. They appear only while FlowPilot is open in a tab.");
+  });
+
+  sidebarSettings.addEventListener("toggle", () => {
+    // The expanded form may stretch past the top of the viewport.
+    if (sidebarSettings.open) sidebarSettings.scrollIntoView({ block: "nearest" });
   });
 
   settings.addEventListener("change", () => {

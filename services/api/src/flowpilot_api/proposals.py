@@ -50,6 +50,7 @@ class Review(Revision):
 class Proposal:
     id: UUID
     source_id: UUID
+    candidate: int  # 0, or 1 to 5 for an AI suggestion from an email (0114).
     title: str
     due_date: date | None
     state: State
@@ -79,20 +80,28 @@ def record(c: Connection, member: Membership, proposal: Proposal, operation: str
 
 
 def propose(
-    c: Connection, member: Membership, source: UUID, summary: str, *, due_date: date | None = None
+    c: Connection,
+    member: Membership,
+    source: UUID,
+    summary: str,
+    *,
+    due_date: date | None = None,
+    candidate: int = 0,
 ) -> Proposal:
-    """Insert one suggestion per source, or return the existing one in its current state.
+    """Insert this suggestion of a source, or return the existing one in its current state.
 
     Manual and note sources never pass ``due_date``; only the AI path does, after
     checking that the date is quoted in the source text (see ai_suggestions.postprocess).
+    Only an imported email has a ``candidate`` other than 0.
     """
-    args = {**scope(member), "source": source, "id": uuid4()}
+    args = {**scope(member), "source": source, "id": uuid4(), "candidate": candidate}
     # A bounded literal title, never an instruction or an inferred deadline.
     row = (
         c.execute(
-            text("""INSERT INTO task_proposals(id, workspace_id, source_id, owner_id, title, due_date)
-        VALUES (:id, :ws, :source, :owner, :title, :due)
-        ON CONFLICT (workspace_id, source_id) DO NOTHING RETURNING *"""),
+            text("""INSERT INTO task_proposals
+            (id, workspace_id, source_id, owner_id, title, due_date, candidate)
+        VALUES (:id, :ws, :source, :owner, :title, :due, :candidate)
+        ON CONFLICT DO NOTHING RETURNING *"""),
             {**args, "title": Task(title=summary[:200]).title, "due": due_date},
         )
         .mappings()
@@ -102,7 +111,7 @@ def propose(
         existing = (
             c.execute(
                 text("""SELECT * FROM task_proposals WHERE workspace_id=:ws
-            AND owner_id=:owner AND source_id=:source"""),
+            AND owner_id=:owner AND source_id=:source AND candidate=:candidate"""),
                 args,
             )
             .mappings()
@@ -205,6 +214,27 @@ class ProposalService:
     def get(self, p: Principal, ws: UUID, pid: UUID) -> Proposal:
         with self.engine.begin() as c:
             return lookup(c, member_for(c, p, ws, write=False), pid)
+
+    def for_source(self, p: Principal, ws: UUID, source: UUID) -> list[Proposal]:
+        """Every suggestion of one of the caller's sources; an email can have several."""
+        with self.engine.begin() as c:
+            member = member_for(c, p, ws, write=False)
+            args = {**scope(member), "source": source}
+            if (
+                c.execute(
+                    text("""SELECT 1 FROM source_items WHERE workspace_id=:ws
+                    AND owner_id=:owner AND id=:source"""),
+                    args,
+                ).first()
+                is None
+            ):
+                raise SourceNotFound
+            rows = c.execute(
+                text("""SELECT * FROM task_proposals WHERE workspace_id=:ws
+                AND owner_id=:owner AND source_id=:source ORDER BY candidate"""),
+                args,
+            ).mappings()
+            return [view(row) for row in rows]
 
     def queue(self, p: Principal, ws: UUID, limit: int) -> list[Proposal]:
         if not 1 <= limit <= 100:

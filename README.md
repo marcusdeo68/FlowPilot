@@ -58,8 +58,9 @@ Chromium on 2026-12-02 for the
   ([0095](docs/implementation/0095-delete-inbox-sources.md)).
 - **Optional AI task suggestions, off by default:** when the operator enables
   it and a person opts in, Anthropic's Claude suggests tasks from pasted text
-  into the same review inbox; nothing becomes a task until accepted
-  ([0068](docs/implementation/0068-ai-task-suggestions.md),
+  or an imported email into the same review inbox; nothing becomes a task until
+  accepted ([0068](docs/implementation/0068-ai-task-suggestions.md),
+  [0114](docs/implementation/0114-email-suggestions.md),
   [evaluation](docs/evals/task-suggestions.md)).
 - **Sharing:** recipient-consented invitations, owner/member/observer roles, and
   author-reviewed, version-bound sharing of tasks and events
@@ -262,6 +263,8 @@ node --check services/api/src/flowpilot_api/web/workspace-feedback.js
 node --check services/api/src/flowpilot_api/web/workspace-week.js
 node --check services/api/src/flowpilot_api/web/workspace-ai.js
 node --check services/api/src/flowpilot_api/web/workspace-data.js
+node --check services/api/src/flowpilot_api/web/workspace-connections.js
+node --check services/api/src/flowpilot_api/web/workspace-quality.js
 ```
 
 GitHub Actions runs these checks on Windows and Linux with Python 3.11 and 3.12.
@@ -348,6 +351,7 @@ workspace API, set:
 | `FLOWPILOT_AI_PRICE_INPUT_USD_PER_MTOK` | none | Input price in USD per million tokens, from Anthropic's pricing page. |
 | `FLOWPILOT_AI_PRICE_OUTPUT_USD_PER_MTOK` | none | Output price in USD per million tokens. |
 | `FLOWPILOT_AI_MONTHLY_BUDGET_USD` | `5` | Deployment-wide spend cap per UTC month. |
+| `FLOWPILOT_AI_REPLIES` | `0` | `1` lets the AI write the first text of an empty reply ([0121b](docs/implementation/0121b-ai-reply-drafts.md)). Needs AI suggestions and Gmail drafts; hosted mode refuses it unless the owner approved its notice (version 2 was, on 2026-12-19). |
 | `FLOWPILOT_AI_DAILY_LIMIT` | `20` | Requests per person per rolling 24 hours. |
 | `FLOWPILOT_AI_MODEL` | `claude-haiku-5-5` | Claude model ID. |
 
@@ -358,6 +362,26 @@ call. Apply `alembic upgrade head`
 first. Each person turns the feature on in **Private inbox**. See
 [increment 0068](docs/implementation/0068-ai-task-suggestions.md) and the
 [evaluation](docs/evals/task-suggestions.md).
+
+Read-only Gmail, Google Calendar and Slack imports are off by default too. They need
+signed-in browser sessions, and Gmail and Calendar each need their own Google Cloud
+project:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `FLOWPILOT_GMAIL`, `FLOWPILOT_CALENDAR`, `FLOWPILOT_SLACK` | `0` | `1` turns that import on. |
+| `FLOWPILOT_GOOGLE_CLIENT_ID`, `FLOWPILOT_GOOGLE_CLIENT_SECRET` | none | The Gmail project's web client. |
+| `FLOWPILOT_CALENDAR_CLIENT_ID`, `FLOWPILOT_CALENDAR_CLIENT_SECRET` | none | The Calendar project's web client. |
+| `FLOWPILOT_SLACK_CLIENT_ID`, `FLOWPILOT_SLACK_CLIENT_SECRET`, `FLOWPILOT_SLACK_TEAM_ID` | none | The Slack app, and the only Slack workspace it may connect. |
+| `FLOWPILOT_GMAIL_DRAFTS`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET` | `0`, none | Saving approved replies as Gmail drafts, from a separate Google project ([0121a](docs/implementation/0121a-gmail-reply-drafts.md)). Needs `FLOWPILOT_GMAIL=1`. Hosted mode refuses it until the owner approves its notice ([0129](docs/implementation/0129-drafts-startup-guards.md)). |
+| `FLOWPILOT_TOKEN_KEYS` | none | `id:key` pairs that encrypt the stored provider tokens. [Replace a key](docs/PILOT_GUIDE.md#replace-the-token-encryption-key) in the documented order. |
+
+While Slack is on, `python -m flowpilot_api.purge_expired` must run at least every two
+weeks. Set `FLOWPILOT_CLEANUP_KEY` so a weekly job can start it
+([0120](docs/implementation/0120-scheduled-cleanup.md)).
+See increments [0113](docs/implementation/0113-gmail-import.md),
+[0117](docs/implementation/0117-calendar-import.md) and
+[0118](docs/implementation/0118-slack-import.md).
 
 Open **Notes** in the signed-in workspace to create private sticky notes. Apply
 `alembic upgrade head` before starting this version of the workspace API. See

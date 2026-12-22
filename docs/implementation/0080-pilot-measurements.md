@@ -7,6 +7,11 @@ and PostgreSQL consumed together over seven days.
 
 ## Public wake and warm checks
 
+Since [0124](0124-railway-measurement.md), time requests with
+`python -m flowpilot_api.measure_railway <origin>`. The stopwatch method below times the
+whole process, including Python and `uv` startup and five requests, so its warm figures overstate latency;
+it is kept for the earlier readings.
+
 Use the pilot HTTPS origin in the example and a local environment prepared
 with `uv sync --locked` from the [README setup](../../README.md#run-locally).
 Run three pairs from the same machine and network. For each pair, leave the
@@ -101,5 +106,6 @@ workspace checks and signed out between trials.
 | 05:36:01.694 | Pass | 0.914 |
 
 The median was **0.914 seconds** on this browser, device and network.
-Credential entry occurred before timing began. The seven-day usage comparison
-remains open under [FP-044](../STATUS.md#open-issues-and-verification-gaps).
+Credential entry occurred before timing began. The usage comparison was closed
+on 2026-12-14 under [FP-044](../STATUS.md#resolved-setup-and-behavior-issues): about $0.016 per day
+after 13.9 days, against $0.0185 at the baseline.
