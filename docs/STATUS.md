@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0134](implementation/0134-dependency-updates.md) combines Dependabot #113 to #116: FastAPI
+  0.167.0, httpx2 and httpcore2 2.18.1, SQLAlchemy 2.1.10 and `anthropic` 2.20.0. SQLAlchemy
+  and httpx2 fix published advisories that FlowPilot's code does not reach. No code,
+  migration, setting or new package. The `anthropic` bound stays at one minor version.
+  No live provider was called.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at
   the end of **Your data**, for the last 7, 30 or 90 days. Missing numbers read "Unknown" or
   "Not enough data", never zero. No API, migration or permission change. Built on 0125.
