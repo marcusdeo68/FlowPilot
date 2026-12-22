@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0135](implementation/0135-strip-board.md) gives the workspace and Help their own look:
+  rows are strips with a colored holder (red late, yellow today, blue event, orange waiting
+  suggestion), one filled button per view, a new mark, and the Archivo font instead of
+  Inter. All four palettes, light and dark. No API, migration or permission change.
 - [0131](implementation/0131-split-browser-ci.md) runs the browser suite in three CI jobs at
   once, because #143's 476 tests no longer fit in one 20-minute job. No test changed.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at

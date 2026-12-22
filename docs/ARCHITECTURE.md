@@ -182,8 +182,8 @@ The first dashboard is a dependency-free static client served by the local FastA
 ## Workspace page styling
 
 `web/workspace.css` is a plain-CSS design system with no framework, build step
-or CDN. One font, Inter Latin, is bundled and served from the same origin
-([decision 0052](DECISIONS.md)). Every color is a `--fp-`
+or CDN. One font, Archivo Latin, is bundled and served from the same origin
+(decisions [0052 and 0069](DECISIONS.md)). Every color is a `--fp-`
 custom property with a dark override chosen by `prefers-color-scheme`;
 spacing, radii, and fonts are `--ds-` properties. On screens wider than 40rem,
 `#workspace:has(#workspace-views:not([hidden]))` becomes a two-column grid:
