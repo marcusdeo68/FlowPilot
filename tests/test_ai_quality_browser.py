@@ -86,10 +86,11 @@ def test_a_person_sees_their_own_counts_with_missing_numbers_named(login_browser
     assert cells(page, "No new tasks to suggest") == ["0", "1", "0"]
     assert cells(page, "FlowPilot error") == []  # outcomes that never happened are left out
     assert cells(page, "Suggestions made") == ["0", "3"]
-    assert cells(page, "You accepted") == ["Not enough data", "1"]
-    assert cells(page, "You dismissed") == ["Not enough data", "1"]
-    assert cells(page, "Waiting for you") == ["Not enough data", "1"]
-    assert cells(page, "You corrected (also counted above)") == ["Not enough data", "1"]
+    assert cells(page, "You accepted") == ["0", "1"]
+    assert cells(page, "You dismissed") == ["0", "1"]
+    assert cells(page, "Waiting for you") == ["0", "1"]
+    assert cells(page, "You corrected (also counted above)") == ["0", "1"]
+    assert cells(page, "Typical time to decide")[0] == "Not enough data"
     assert cells(page, "Possible tasks found") == ["4", "Unknown"]
     assert cells(page, "Repeated an open task") == ["25% (1 of 4)", "Unknown"]
     assert cells(page, "Not backed by the text") == ["25% (1 of 4)", "Unknown"]
@@ -110,10 +111,77 @@ def test_an_empty_account_is_told_so_without_zero_rates(login_browser):
     mobile.view(page, "Your data")
     shown(page, "No AI requests in the last 30 days.")
     assert cells(page, "Not a task") == ["Not enough data", "Not enough data"]
-    assert fact(page, "Then approved") == "Not enough data"
+    assert fact(page, "Then approved") == "0"
+    assert cells(page, "You accepted") == ["0", "0"]
     assert fact(page, "Typical AI response time") == "Not enough data"
     assert fact(page, "spend in this period") == "$0.00"
     assert "0%" not in page.locator("#ai-quality-report").inner_text()
+
+
+def test_every_outcome_amount_and_reply_count_is_shown_exactly(login_browser):
+    page, *_ = start(login_browser)
+    labels = {
+        "proposed": "Gave a suggestion or reply",
+        "abstained": "AI chose not to answer",
+        "none": "No new tasks to suggest",
+        "invalid_output": "Answer could not be used",
+        "unavailable": "AI service was unavailable",
+        "misconfigured": "AI setup problem (for the app owner)",
+        "provider_error": "AI service refused the request",
+        "discarded": "Not saved because something changed meanwhile",
+        "failed": "FlowPilot error",
+        "unsettled": "Not finished",
+    }
+    outcomes = []
+
+    def answer(route):
+        body = route.fetch().json()
+        outcomes.extend(body["requests"]["notes"])
+        for offset, kind in enumerate(("notes", "email", "replies")):
+            for index, outcome in enumerate(body["requests"][kind]):
+                body["requests"][kind][outcome] = 100 * (offset + 1) + index
+        body["reply_drafts"].update(
+            ai_filled=9, edited_after_fill=7, approved_after_fill=5, saved_after_fill=3
+        )
+        body["cost"].update(
+            window_microusd=1_234_560_000,
+            this_month_microusd=20_500_000,
+            monthly_budget_microusd=10_000,
+        )
+        body["latency_ms"].update(count=8, p50=1_500, p95=12_300)
+        route.fulfill(json=body)
+
+    page.route(ROUTE, answer)
+    mobile.view(page, "Your data")
+    shown(page, "Showing AI use in the last 30 days.")
+    # The server's own outcome names: a new one would need a label here and in the page.
+    assert sorted(outcomes) == sorted(labels)
+    for index, outcome in enumerate(outcomes):
+        expected = [str(100 * kind + index) for kind in (1, 2, 3)]
+        assert cells(page, labels[outcome]) == expected, outcome
+    assert cells(page, "Other") == []
+    assert fact(page, "Replies the AI wrote") == "9"
+    assert fact(page, "Then edited") == "7"
+    assert fact(page, "Then approved") == "5"
+    assert fact(page, "Then saved to Gmail") == "3"
+    assert fact(page, "spend in this period") == "$1,234.56"
+    assert fact(page, "spend this month (UTC)") == "$20.50"
+    assert fact(page, "Monthly AI budget when AI is on") == "$0.01"
+    assert fact(page, "Typical AI response time") == "1.5 seconds"
+    assert fact(page, "Slow response time") == "12.3 seconds"
+
+
+def test_signing_out_empties_a_report_that_is_showing(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, workspace, me = start(login_browser)
+    seed(pg[0], workspace, me)
+    mobile.view(page, "Your data")
+    shown(page, "Showing AI use in the last 30 days.")
+    page.get_by_role("button", name="Sign out", exact=True).click()
+    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    expect(page.locator("#ai-quality-report")).to_be_empty()
+    expect(page.locator("#ai-quality-status")).to_be_empty()
 
 
 def test_the_period_is_sent_and_changes_the_counts(login_browser, pg):
@@ -192,6 +260,20 @@ def test_no_report_hides_the_section_only(login_browser):
     mobile.view(page, "Your data")
     expect(page.locator("#ai-quality")).to_be_hidden()
     expect(page.get_by_role("button", name="Download my data", exact=True)).to_be_visible()
+
+
+def test_a_report_gone_at_retry_keeps_focus_in_your_data(login_browser):
+    from playwright.sync_api import expect
+
+    page, *_ = start(login_browser)
+    page.route(ROUTE, lambda route: route.fulfill(status=503, json={"detail": "synthetic"}))
+    mobile.view(page, "Your data")
+    shown(page, "Could not load AI quality.")
+    page.unroute(ROUTE)
+    page.route(ROUTE, lambda route: route.fulfill(status=404, json={"detail": "Not found"}))
+    page.get_by_role("button", name="Retry AI quality", exact=True).click()
+    expect(page.locator("#ai-quality")).to_be_hidden()
+    expect(page.locator("#data-heading")).to_be_focused()
 
 
 def test_an_ended_session_signs_out_and_empties_the_report(login_browser):

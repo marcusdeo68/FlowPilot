@@ -100,7 +100,7 @@ function createWorkspaceQuality({ request, expired }) {
 
   function suggestionTable({ from_notes, from_email }) {
     const kinds = [from_notes, from_email];
-    const count = key => kinds.map(kind => (whole(kind.created) ? number(kind[key]) : NOT_ENOUGH));
+    const count = key => kinds.map(kind => number(kind[key]));
     return table("What happened to suggestions", ["Pasted text", "Email"], [
       ["Suggestions made", ...kinds.map(kind => number(kind.created))],
       ["You accepted", ...count("accepted")],
@@ -136,16 +136,15 @@ function createWorkspaceQuality({ request, expired }) {
   }
 
   function totals({ reply_drafts: replies, cost, latency_ms: speed }) {
-    const after = key => (whole(replies.ai_filled) ? number(replies[key]) : NOT_ENOUGH);
     const list = element("dl");
     for (const [label, value] of [
       ["Replies the AI wrote", number(replies.ai_filled)],
-      ["Then edited (these three can overlap)", after("edited_after_fill")],
-      ["Then approved", after("approved_after_fill")],
-      ["Then saved to Gmail", after("saved_after_fill")],
+      ["Then edited (these three can overlap)", number(replies.edited_after_fill)],
+      ["Then approved", number(replies.approved_after_fill)],
+      ["Then saved to Gmail", number(replies.saved_after_fill)],
       ["Your estimated spend in this period", money(cost.window_microusd)],
       ["Your estimated spend this month (UTC)", money(cost.this_month_microusd)],
-      ["Monthly AI budget, shared by everyone", money(cost.monthly_budget_microusd)],
+      ["Monthly AI budget when AI is on, shared by everyone", money(cost.monthly_budget_microusd)],
       ["Typical AI response time", latency(speed.p50)],
       ["Slow response time (95% were faster)", latency(speed.p95)],
       ["Requests timed", number(speed.count)],
@@ -172,6 +171,8 @@ function createWorkspaceQuality({ request, expired }) {
     } catch (failure) {
       if (version !== generation || expired(failure)) return;
       if (failure === 404) {
+        // Retry focused this section's heading, which is about to be hidden.
+        if (section.contains(document.activeElement)) document.querySelector("#data-heading").focus();
         section.hidden = true;
         status.textContent = "";
         return;

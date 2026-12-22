@@ -263,6 +263,8 @@ node --check services/api/src/flowpilot_api/web/workspace-feedback.js
 node --check services/api/src/flowpilot_api/web/workspace-week.js
 node --check services/api/src/flowpilot_api/web/workspace-ai.js
 node --check services/api/src/flowpilot_api/web/workspace-data.js
+node --check services/api/src/flowpilot_api/web/workspace-connections.js
+node --check services/api/src/flowpilot_api/web/workspace-quality.js
 ```
 
 GitHub Actions runs these checks on Windows and Linux with Python 3.11 and 3.12.
