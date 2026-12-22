@@ -47,7 +47,9 @@ secrets or personal details here.
   15 idle minutes took 5.5 s, 4.8 s and 5.3 s for the whole check, against 2.4 s
   and 2.9 s warm. Sleep was unconfirmed. Three signed-in Edge trials on
   2026-12-06 UTC had a median of **0.914 s**. The seven-day usage comparison
-  remains open. Follow the
+  remains open. On 2026-12-21 a cold request took 9.3 s against 0.2 s warm; cost fits
+  the Free plan; the memory fit is unresolved because the readings disagree
+  ([0124](implementation/0124-railway-measurement.md)). Follow the
   [pilot measurement procedure](implementation/0080-pilot-measurements.md)
   for paired public checks, the signed-in trial, and seven-day usage snapshots.
 - [x] Teardown rehearsal (2026-11-30, Railway CLI):
@@ -132,6 +134,8 @@ secrets or personal details here.
   test email that says "Can you send me the room list by Friday? I'll book the
   catering." Open it and choose **Suggest tasks with AI**. Expect one suggestion about
   the room list and none about the catering, which is the sender's task.
+- [ ] **Gmail, Calendar, Slack and replies:** before offering any of them, run its part of
+  the [live-test runbook](LIVE_TEST_RUNBOOK.md) with a test account.
 
 ## 4. Inviting friends
 
