@@ -97,6 +97,12 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # One job no longer fits the suite (0131). tests/test_ci_browser_parts.py checks that
+    # every test file belongs to exactly one part.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['a-l', 'm-r', 's-z']
     services:
       postgres:
         image: postgres:17
@@ -121,10 +127,11 @@ jobs:
       - run: python -m pip install uv==0.13.7
       - run: uv sync --locked --extra dev --extra browser
       - run: uv run --no-sync playwright install --with-deps --only-shell chromium
-      - run: uv run --no-sync pytest -q -m browser
+      - run: uv run --no-sync pytest -q -m browser tests/test_[${{ matrix.part }}]*.py
       # The preview is outside test discovery; run it so its fixtures stay
       # in step with the browser suites (FP-064).
-      - run: uv run --no-sync pytest -q tests/workspace_preview.py
+      - if: matrix.part == 'a-l'
+        run: uv run --no-sync pytest -q tests/workspace_preview.py
 
   browser-engine-smoke:
     runs-on: ubuntu-latest
