@@ -70,7 +70,8 @@ synthetic** comes first alphabetically.
   if loading the person's profile fails, nothing is read or written, and
   **Refresh workspaces** then reopens the saved place instead of overwriting
   it with the first workspace. Picking a workspace before that cancels the
-  pending reopen;
+  pending reopen, and since [0136](0136-reopen-precedence.md) so does any
+  other explicit choice (FP-078);
 - `tests/test_login_browser.py::test_workspace_browser_event_lifecycle_in_work_and_today`
   now asserts that signing in again reopens Today with the Events work view,
   then chooses **Work items** and **All work** before its existing checks
