@@ -107,6 +107,8 @@ agent never enters a secret, gives consent, or opens a Slack workspace other tha
 
    Expect "ready" for the part you are about to test. Until the drafts project exists,
    `GMAIL_DRAFTS` is not ready and the last line says `False`.
+   This check does not cover the drafts notice: the hosted app still refuses to start with
+   drafts on until your approval is recorded ([owner step 10](#owner-steps)).
 4. **Switch on:** set the part's variable to `1` in Railway, wait until the new
    deployment is live, then run `python -m flowpilot_api.check_railway <url>` from a
    checkout. Reload FlowPilot. The panel appears in **Private inbox**.
