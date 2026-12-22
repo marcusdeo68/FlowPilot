@@ -16,7 +16,8 @@ limit notice. Today and Due tasks keep calling the route without a lower bound.
 
 A due date identifies a calendar day. Its label is formatted with a UTC
 formatter against a UTC date literal so it stays on the saved day in every
-browser time zone. Events still display their scheduled times with time zones.
+browser time zone. Events display in the viewer's time zone since
+[0138](0138-event-times.md).
 The sections load and retry independently. A current access denial while
 loading Schedule or using its event and sharing controls clears both sections.
 Responses from a workspace the user has left are discarded.
