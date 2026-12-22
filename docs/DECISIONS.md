@@ -236,6 +236,10 @@ single evergreen header. The shell continues to use the same token approach.
 The [jade revision](implementation/0110b-jade-workspace.md) uses native
 disclosures to reveal filters and secondary actions while keeping the
 current selection readable in the closed summary.
+[0125](implementation/0125-workspace-shell.md) amends two points: Inter Latin is now
+bundled and served from the same origin (`font-src 'self'`, no third-party request), and
+`border-color` may animate as well. Text stays on surfaces tested for contrast in every
+palette; the selection color holds only button text.
 
 ## 0051 - In-app Help is a static copy of the friend guide, kept in step by a test
 

@@ -29,7 +29,10 @@ verification for each revision. Update this file when an item's state changes.
 - [0125](implementation/0125-workspace-shell.md) brings the workspace
   redesign (0109a to 0110h and this note) onto main from Codex's local branch
   `0123-shell` (86200c6). It was numbered 0123 there; FP-085 and FP-086 were FP-082 and
-  FP-083. The results below are from before that merge. The signed-in workspace shares a responsive rail,
+  FP-083. The #138 audit and CI found lost focus after a fast project error, unreadable
+  text on open rows in three dark palettes, a toggle that looked off while hovered,
+  invitations closing on refresh, and a permission test that no longer tested anything;
+  all are fixed with tests. The results below are from before that merge. The signed-in workspace shares a responsive rail,
   quick search, compact rows, side inspector and Settings. No deployment.
   Default pytest passed 1,146 with 1,089 skipped. The earlier PostgreSQL
   run passed 714 with two Help failures during edits. All five Help cases
@@ -103,12 +106,6 @@ verification for each revision. Update this file when an item's state changes.
   (decisions 0061 and 0062, migration 0031). Ending the access deletes the imported
   messages. It is behind `FLOWPILOT_SLACK`. A live check on 2026-12-15 confirmed that
   Slack returns full message text with only `reactions:read`. Open gaps: the whole flow
-  has not run against real Slack, and `purge_expired` must run at least every two weeks
-  while Slack is on, but nothing schedules it.
-- Follow-ups from the audits of #124 to #127: an email is not sent again after a change
-  of view or a proxy timeout, a provider's long wait is not slept through, half-typed
-  dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
-  twice, and the same encryption key under two IDs is refused at startup.
   has not run against real Slack.
 - [0114](implementation/0114-email-suggestions.md) suggests tasks from one imported
   email when the person chooses **Suggest tasks with AI** (decision 0060, migration
@@ -1334,7 +1331,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 | --- | --- | --- |
 | FP-086 | When another tab created the first workspace, refreshing left the creation form open with the automatic suggestion. The chooser now distinguishes the untouched suggestion from user input. | The independent audit reproduced this on first run. `tests/test_login_browser.py::test_single_workspace_is_selected_on_load` now checks the collapsed form and blank name after refresh. |
 | FP-085 | Closing a sharing review after collapsing More actions tried to focus the hidden Share button. [0110b](implementation/0110b-jade-workspace.md) returns focus to the visible summary in that case and retains the Retry path for uncertain writes. | The independent Chromium audit reproduced focus falling to the page body. `tests/test_recovery_focus_browser.py::test_close_sharing_returns_focus_to_collapsed_actions` and both uncertain-write cases passed with the fix. |
-| FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_in_a_sidebar` passed with static positioning during first run and sticky positioning after creation. |
+| FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_beside_the_workspace` passed with static positioning during first run and sticky positioning after creation. |
 | FP-083 | Fixed for mailboxes with at most 30 drafts in [0122](implementation/0122-reply-draft-safety.md); with more, the reply stays uncertain and the person checks Gmail. Found by the #131 audit: Check Gmail looked only at drafts in the email's thread and recorded "failed" when none matched, so a draft Gmail filed elsewhere could be saved twice. Every listed draft can now be checked, the thread first, and only a search of Gmail's whole list in a single page reports absent. | `test_a_draft_gmail_filed_in_another_thread_is_still_found` |
 | FP-084 | Fixed in [0122](implementation/0122-reply-draft-safety.md). Found by the #131 audit: the 90-day Gmail cleanup cascaded to replies that were saving or uncertain. The cleanup now skips those emails, re-checking under the source lock. | `test_the_cleanup_keeps_an_email_while_its_reply_is_unresolved`, `test_the_cleanup_waits_for_a_save_that_is_running` |
 | FP-044 | Railway idle usage was unmeasured. A second reading at 2026-12-14 02:16 UTC (`railway usage --json`, same billing period start 2026-11-30T04:42:59Z as the 2026-12-03 baseline) shows the FlowPilot project at $0.2252 after 13.9 days: about $0.016 per day against $0.0185 at the baseline, nearly all memory, with egress at $0.0005. Railway estimates $0.24 for the period, so idle use with App Sleeping is small and steady. On 2026-12-21 ([0124](implementation/0124-railway-measurement.md)) the period stood at $0.42 after 21.6 days, app memory peaked at 0.33 GB in 4-minute readings (hourly summaries show up to 0.45 GB and 4-hour summaries 0.64 GB, unresolved against the Free plan's 0.5 GB), the volume held 118 MB, and a cold request took 9.3 s against 0.2 s warm. Remaining: a reading after the switch to the Free plan, including memory restarts. | Readings in `.tools/coordination/` (untracked): `FP-044-usage-baseline.json` and `FP-044-usage-reading-2026-12-13.json`. |

@@ -49,7 +49,6 @@ def colors(page):
                 surface: css("#notes-panel", "backgroundColor"),
                 sidebar: css(".app-sidebar > section", "backgroundColor"),
                 wash: css(".app-sidebar > section", "backgroundImage"),
-                cloud: Boolean(document.querySelector(".sky")),
                 note: css("#notes-items li", "backgroundColor"),
                 popup: css("#reminder-popup", "backgroundColor"),
             };

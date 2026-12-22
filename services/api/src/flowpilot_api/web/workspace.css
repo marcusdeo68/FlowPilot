@@ -583,7 +583,9 @@ body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) main > p:not(:
 }
 #work-items:has(> li) { border-bottom: var(--line); }
 #work-items > li:hover { background: var(--hover); }
-#work-items > li:has(.work-entry[open]) { background: var(--selected); }
+/* Muted, accent and tone text is unreadable on --selected in some dark palettes, so an
+   area that holds it uses --hover instead. Only button text goes on --selected. */
+#work-items > li:has(.work-entry[open]) { background: var(--hover); }
 .group-label {
   grid-column: 1 / -1; background: var(--fp-bg); font-size: var(--small);
   font-weight: 620; padding: 16px 8px 8px; border-bottom: var(--line);
@@ -813,7 +815,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title,#choose-headi
 #work-tools > summary { display: grid; place-items: center; width: 44px; height: 44px;
   padding: 0; list-style: none; color: var(--fp-muted); border-radius: var(--ds-radius-md); }
 #work-tools > summary::-webkit-details-marker { display: none; }
-#work-tools[open] > summary { color: var(--fp-accent); background: var(--selected); }
+#work-tools[open] > summary { color: var(--fp-button-text); background: var(--selected); }
 .work-controls-end:has(#work-tools[open]), #work-tools[open] { display: contents; }
 .work-controls-end:has(#work-tools[open]) #work-view { margin-inline-start: auto; }
 .filter-popover, #task-editor, #event-editor, #share-form, #project-tools[open], #source-form {
@@ -915,7 +917,8 @@ button#toggle-reminders[aria-pressed=true], button#toggle-reminder-notifications
 #notes-panel > .actions { margin-bottom: 16px; }
 #notes-items .actions { margin-top: 12px; }
 #source-items:not(:empty) { margin-block: 12px; }
-#source-items li:has([aria-current]), #source-items li button[aria-current] { background: var(--selected); color: var(--fp-button-text); }
+#source-items li:has([aria-current]), #source-items li button[aria-current] { background: var(--hover); color: var(--fp-text); }
+#source-items li:has([aria-current]) { box-shadow: inset 3px 0 var(--fp-accent); }
 .entry-details .chip:not([class*="chip-"]) { background: none; padding-inline: 0; }
 .entry-details .chips { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .entry-details .chip[data-label] { flex-basis: 100%; }

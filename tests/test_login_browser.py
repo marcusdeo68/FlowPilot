@@ -2572,7 +2572,9 @@ def test_today_clears_all_lists_on_denied_task_write(login_browser, action):
     expect(page.locator("#today-events-status")).to_be_empty()
     page.get_by_role("button", name="Work items", exact=True).click()
     expect(page.get_by_text("Due task", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Edit task", exact=True)).to_have_count(0)
+    # The actions sit in a closed disclosure, so look for hidden buttons too.
+    edit = page.get_by_role("button", name="Edit task", exact=True, include_hidden=True)
+    expect(edit).to_have_count(0)
 
 
 @pytest.mark.parametrize("action", ["Start task", "Edit task", "Create project"])
