@@ -50,7 +50,10 @@ TEXT_PAIRS = [
     ("tone-alert-text", "tone-alert-bg"),
     ("tone-done-text", "tone-done-bg"),
     ("tone-alert-text", "surface"),
-    ("muted", "surface-alt"),
+    ("tone-alert-text", "surface-alt"),
+    ("tone-warn-text", "surface"),
+    ("tone-warn-text", "surface-alt"),
+    ("link", "surface-alt"),
 ]
 NON_TEXT_PAIRS = [
     ("focus", "bg"),

@@ -2838,9 +2838,12 @@ createProject.addEventListener("submit", async (event) => {
     recoveryControl = status === 409 ? projectName : refreshWorkspaces;
   } finally {
     if (version === sessionVersion && id === select.value) {
+      // Check before the button is enabled again: a fast answer can arrive before the
+      // browser moves focus off the disabled button.
+      const lost = focusLost();
       projectSaving = false;
       syncWorkControls();
-      if (recoveryControl && focusLost()) recoveryControl.focus();
+      if (recoveryControl && lost) recoveryControl.focus();
     }
   }
 });

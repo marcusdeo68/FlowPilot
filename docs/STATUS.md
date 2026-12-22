@@ -9,6 +9,23 @@ verification for each revision. Update this file when an item's state changes.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at
   the end of **Your data**, for the last 7, 30 or 90 days. Missing numbers read "Unknown" or
   "Not enough data", never zero. No API, migration or permission change. Built on 0125.
+- [0129](implementation/0129-drafts-startup-guards.md) makes startup enforce two promises
+  about Gmail drafts: no two enabled Google features share a Google project (FP-087), and
+  hosted mode refuses drafts until the owner approves the connection notice (FP-088). The
+  notice is still not approved, and drafts stay off.
+- 0126 adds the [live-test runbook](LIVE_TEST_RUNBOOK.md): how to test Gmail, Calendar, Slack,
+  reply drafts and the AI features against the real providers, the owner's steps, and how to
+  switch off safely. No live check was run and every switch is unchanged. It found
+  FP-087 (startup does not check that Gmail drafts uses its own Google project) and FP-088
+  (nor that the owner approved the drafts notice), both fixed in 0129. Reply checks wait
+  for the page.
+- [0124](implementation/0124-railway-measurement.md) adds `measure_railway`, which times
+  public requests without process startup. On 2026-12-21 the first request after idle took
+  9.3 s and later ones 0.2 s; App Sleeping is on in the Railway config. Usage was $0.42
+  for Nov 30 to Dec 21 (about $0.59 a month), well within the Free plan's $5 a month.
+  App memory peaked at 0.33 GB in 4-minute readings, but Railway's hourly and 4-hour
+  summaries show up to 0.45 and 0.64 GB against the Free plan's 0.5 GB, so the memory fit
+  is unresolved. FP-044 updated.
 - [0123b](implementation/0123b-skipped-suggestion-counts.md) stores, with each settled note
   or email AI request, how many candidates were proposed or skipped as duplicate,
   ungrounded or not a task (migration 0035, decision 0067), and the AI quality report shows
@@ -25,15 +42,20 @@ verification for each revision. Update this file when an item's state changes.
 - [0125](implementation/0125-workspace-shell.md) brings the workspace
   redesign (0109a to 0110h and this note) onto main from Codex's local branch
   `0123-shell` (86200c6). It was numbered 0123 there; FP-085 and FP-086 were FP-082 and
-  FP-083. The results below are from before that merge. The signed-in workspace shares a responsive rail,
-  quick search, compact rows, side inspector and Settings. No deployment.
+  FP-083. The #138 audit and CI found lost focus after a fast project error, unreadable
+  text on open rows in three dark palettes, a toggle that looked off while hovered,
+  invitations closing on refresh, and a permission test that no longer tested anything;
+  all are fixed with tests. An independent audit signed off 07c4e80, where every CI job
+  passed (377 browser and 747 PostgreSQL tests). The signed-in workspace shares a
+  responsive rail, quick search, compact rows, side inspector and Settings.
+  Before that merge, on Codex's branch:
   Default pytest passed 1,146 with 1,089 skipped. The earlier PostgreSQL
   run passed 714 with two Help failures during edits. All five Help cases
   passed after the update. Chromium passed 341 of 371 on the first run.
   Of 30 retries, 27 passed. A sign-in timeout, a failed setup fetch and a
   task facts whitespace assertion passed on the next targeted run. These
-  are incremental results across edits. A clean full CI run on the final
-  revision, Docker and assistive technology review remain outstanding.
+  are incremental results across edits. An assistive technology review
+  remains outstanding.
   WebKit passed two smoke cases. Firefox crashed opening a blank page
   before navigation. Retry on a working Firefox host. Pyright, Node and
   the package build passed. All 24 packaged web assets matched the source.
@@ -99,12 +121,6 @@ verification for each revision. Update this file when an item's state changes.
   (decisions 0061 and 0062, migration 0031). Ending the access deletes the imported
   messages. It is behind `FLOWPILOT_SLACK`. A live check on 2026-12-15 confirmed that
   Slack returns full message text with only `reactions:read`. Open gaps: the whole flow
-  has not run against real Slack, and `purge_expired` must run at least every two weeks
-  while Slack is on, but nothing schedules it.
-- Follow-ups from the audits of #124 to #127: an email is not sent again after a change
-  of view or a proxy timeout, a provider's long wait is not slept through, half-typed
-  dates survive **Suggest task**, overlapping Calendar imports do not add a returned event
-  twice, and the same encryption key under two IDs is refused at startup.
   has not run against real Slack.
 - [0114](implementation/0114-email-suggestions.md) suggests tasks from one imported
   email when the person chooses **Suggest tasks with AI** (decision 0060, migration
@@ -1311,6 +1327,7 @@ verification for each revision. Update this file when an item's state changes.
 
 | ID | Type / status | Evidence and impact | Next action / closure evidence |
 | --- | --- | --- | --- |
+| FP-089 | Retention gap / low, open | Found by the #139 audit, by reading the code: `delete_gmail_data` deletes the import records but keeps the emails, and the 90-day cleanup finds unused emails only through those records (`_OLD_SOURCES` in `gmail_import.py`). Emails kept this way stay until the person deletes them or the workspace, although the Gmail notice promises removal after 90 days. Gmail import is off, so nobody is affected yet. | Decide whether the command deletes unused emails too or keeps the records the cleanup needs; close with a PostgreSQL test that runs the command, then the cleanup on a 91-day-old email. |
 | FP-078 | Reopen precedence / low, open | Found by the #117 audit (probe P2): if loading the person's profile fails, a view or filter chosen before **Refresh workspaces** is replaced by the saved place when the pending reopen runs ([0105b](implementation/0105b-remember-where-i-was.md)). Only a workspace pick cancels it. Nothing is lost on the server; it happens only in that degraded state. | Clear `placePending` on explicit view and filter changes. Close with a browser test that fails on 7442997. |
 | FP-067 | Browser CI setup timeout / mitigation in verification | In run `47167205128` Playwright setup took 9m26s. The 10-minute job canceled the browser suite and skipped the preview. It passed on retry. Run `47245090143` canceled during Chromium installation. Run `47252978691` canceled during Firefox and WebKit installation. Setup can consume the budget before pytest runs, delaying sign-off. | [0082](implementation/0082-browser-ci-time-budget.md) raises both browser job budgets to 20 minutes. Require green candidate CI for all browser tests and record the next run that completes after slow setup. If a job times out again, capture step timings and the setup output. |
 | FP-009 | Coverage expansion / partial | Chromium covers the workflows. [0061](implementation/0061-mobile-layout-and-accessibility-baseline.md) adds 360 px and 414 px mobile emulation (no overflow, 44 px tap targets), axe-core 4.14.1 with zero serious or critical violations per view, and a keyboard-only core path. [0075](implementation/0075-browser-engine-smoke.md) adds Firefox and WebKit smoke coverage for sign-in, task persistence, and dark mode. [0081](implementation/0081-mobile-sign-in-targets.md) checks the 44 px targets on FlowPilot's sign-in forms. Open areas include broader alternate-engine coverage, iOS Safari, real devices, visual comparison, manual screen-reader review, and moderate and minor axe items. | Expand browser coverage based on pilot issues and do a manual screen-reader check. |
@@ -1330,10 +1347,12 @@ Keep resolved entries so the reason for a fix remains discoverable.
 | --- | --- | --- |
 | FP-086 | When another tab created the first workspace, refreshing left the creation form open with the automatic suggestion. The chooser now distinguishes the untouched suggestion from user input. | The independent audit reproduced this on first run. `tests/test_login_browser.py::test_single_workspace_is_selected_on_load` now checks the collapsed form and blank name after refresh. |
 | FP-085 | Closing a sharing review after collapsing More actions tried to focus the hidden Share button. [0110b](implementation/0110b-jade-workspace.md) returns focus to the visible summary in that case and retains the Retry path for uncertain writes. | The independent Chromium audit reproduced focus falling to the page body. `tests/test_recovery_focus_browser.py::test_close_sharing_returns_focus_to_collapsed_actions` and both uncertain-write cases passed with the fix. |
-| FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_in_a_sidebar` passed with static positioning during first run and sticky positioning after creation. |
+| FP-081 | On a tall desktop viewport during first run, scrolling to Invitations could leave the full-width workspace chooser pinned over invitation buttons. [0110](implementation/0110-workspace-visual-pass.md) applies sticky positioning once the navigation appears in the two-column layout. | The independent Chromium audit reproduced the overlap at 1280 × 900 using hit-testing. `tests/test_app_shell_browser.py::test_wide_screens_put_the_switcher_and_views_beside_the_workspace` passed with static positioning during first run and sticky positioning after creation. |
+| FP-088 | Fixed in [0129](implementation/0129-drafts-startup-guards.md). Hosted mode started with `FLOWPILOT_GMAIL_DRAFTS=1` although the owner has not approved the drafts connection notice. It now refuses until `NOTICE_APPROVED` is set in a reviewed change. | `test_hosted_mode_refuses_drafts_until_the_notice_is_approved` fails before the change and passes after. |
+| FP-087 | Fixed in [0129](implementation/0129-drafts-startup-guards.md). Startup did not check that Gmail drafts uses its own Google project, which decision 0064 relies on, so disconnecting drafts could also have ended Gmail or Calendar access. Every pair of enabled Google features is now compared. | The drafts cases of `test_two_features_in_one_project_stop_startup` fail before the change and pass after. |
 | FP-083 | Fixed for mailboxes with at most 30 drafts in [0122](implementation/0122-reply-draft-safety.md); with more, the reply stays uncertain and the person checks Gmail. Found by the #131 audit: Check Gmail looked only at drafts in the email's thread and recorded "failed" when none matched, so a draft Gmail filed elsewhere could be saved twice. Every listed draft can now be checked, the thread first, and only a search of Gmail's whole list in a single page reports absent. | `test_a_draft_gmail_filed_in_another_thread_is_still_found` |
 | FP-084 | Fixed in [0122](implementation/0122-reply-draft-safety.md). Found by the #131 audit: the 90-day Gmail cleanup cascaded to replies that were saving or uncertain. The cleanup now skips those emails, re-checking under the source lock. | `test_the_cleanup_keeps_an_email_while_its_reply_is_unresolved`, `test_the_cleanup_waits_for_a_save_that_is_running` |
-| FP-044 | Railway idle usage was unmeasured. A second reading at 2026-12-14 02:16 UTC (`railway usage --json`, same billing period start 2026-11-30T04:42:59Z as the 2026-12-03 baseline) shows the FlowPilot project at $0.2252 after 13.9 days: about $0.016 per day against $0.0185 at the baseline, nearly all memory, with egress at $0.0005. Railway estimates $0.24 for the period, so idle use with App Sleeping is small and steady. | Readings in `.tools/coordination/` (untracked): `FP-044-usage-baseline.json` and `FP-044-usage-reading-2026-12-13.json`. |
+| FP-044 | Railway idle usage was unmeasured. A second reading at 2026-12-14 02:16 UTC (`railway usage --json`, same billing period start 2026-11-30T04:42:59Z as the 2026-12-03 baseline) shows the FlowPilot project at $0.2252 after 13.9 days: about $0.016 per day against $0.0185 at the baseline, nearly all memory, with egress at $0.0005. Railway estimates $0.24 for the period, so idle use with App Sleeping is small and steady. On 2026-12-21 ([0124](implementation/0124-railway-measurement.md)) the period stood at $0.42 after 21.6 days, app memory peaked at 0.33 GB in 4-minute readings (hourly summaries show up to 0.45 GB and 4-hour summaries 0.64 GB, unresolved against the Free plan's 0.5 GB), the volume held 118 MB, and a cold request took 9.3 s against 0.2 s warm. Remaining: a reading after the switch to the Free plan, including memory restarts. | Readings in `.tools/coordination/` (untracked): `FP-044-usage-baseline.json` and `FP-044-usage-reading-2026-12-13.json`. |
 | FP-082 | Found while building 0117: an event with the time zone `America` (a folder in the time zone database, not a zone) caused a 500, because `ZoneInfo` raises `OSError` for it. `known_zone` now refuses it like any unknown zone. | The `America` case in `tests/test_manual_events.py::test_manual_event_auth_and_wall_time_validation` expects a 422. |
 | FP-080 | Found by the 2026-12-14 live pilot check: after accepting an invitation and then leaving that workspace, "Invitation accepted." stayed next to "You left the workspace…". `workspaceRemoved` now clears the Invitations message. | `tests/test_invitation_notice_browser.py::test_leaving_an_accepted_workspace_clears_the_accepted_message` fails on 698b32c and passes after the change. |
 | FP-079 | A fast 422 could leave keyboard focus on Add step after a rejected checklist write. The handler now checks focus while the submitter is disabled and restores it once the correction field is usable. | The Chromium regression `test_fast_checklist_validation_returns_focus_to_new_step` reproduces the failing CI behavior on `5fa0a65`. See [0107b](implementation/0107b-first-run-guidance.md). |

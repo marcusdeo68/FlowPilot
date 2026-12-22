@@ -5,6 +5,7 @@ import re
 import pytest
 import test_login_browser as lb
 import test_mobile_accessibility_browser as mobile
+from test_dark_mode import contrast
 from test_feedback_browser import watch_csp
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
@@ -102,6 +103,51 @@ def test_palette_applies_in_both_device_schemes_and_persists(login_browser):
     expect(open_palette_setting(page)).to_have_value("rose-mint")
     assert selected_palette(page) is None
     assert csp == []
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_open_rows_stay_readable_in_every_palette(login_browser, scheme):
+    """Overdue, high-priority and blocked text on the open row, the filters button and
+    the selected inbox item."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    page.emulate_media(color_scheme=scheme)
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Readable rows")
+    lb.seed_browser_work(page, workspace, ["Late task"], due_date="2026-01-02", priority="high")
+    page.get_by_role("button", name="Private inbox", exact=True).click()
+    lb.capture_source_in_browser(page, "readable", "Readable source", "Bring the forms")
+    page.get_by_role("button", name="Readable source", exact=True).click()
+
+    def check_all(state, selector):
+        for name in PALETTES:
+            page.evaluate("name => { document.documentElement.dataset.palette = name; }", name)
+            # The state under test must be on screen, or the check proves nothing.
+            expect(page.locator(selector).first).to_be_visible()
+            mobile.run_axe(page, f"{state}, {name} {scheme}")
+
+    check_all("selected source", "#source-items li:has([aria-current])")
+    page.get_by_role("button", name="Work items", exact=True).click()
+    row = page.locator("#work-items > li").filter(has_text="Late task")
+    for action, status in (("Start task", "active"), ("Block task", "blocked")):
+        lb.open_more_actions(row)
+        row.get_by_role("button", name=action, exact=True).click()
+        expect(row).to_have_attribute("data-status", status)
+    lb.open_entry(row)
+    check_all("open row", "#work-items > li:has(.work-entry[open])")
+    lb.open_work_tools(page)
+    # axe skips this button because its label is visually hidden, so compare its colors.
+    for name in PALETTES:
+        page.evaluate("name => { document.documentElement.dataset.palette = name; }", name)
+        colors = page.locator("#work-tools[open] > summary").evaluate(
+            "e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]"
+        )
+        text, fill = (
+            "#" + "".join(f"{int(part):02x}" for part in re.findall(r"\d+", color)[:3])
+            for color in colors
+        )
+        assert contrast(text, fill) >= 4.5, f"open filters, {name} {scheme}: {text} on {fill}"
 
 
 def test_unknown_stored_palette_falls_back_to_default(login_browser):

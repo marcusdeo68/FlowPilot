@@ -33,6 +33,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
 
   function revealInvitations() {
     document.querySelector("#workspace-menu").setAttribute("aria-expanded", "true");
+    setRail(true); // In workspace.js. A closed rail would keep the panel hidden.
     invitationTools.open = true;
     heading.focus();
   }
@@ -177,7 +178,9 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   });
   invitationTools.addEventListener("focusout", event => {
     // Leave the sidebar footer reachable after tabbing out of the invitation details.
-    if (desktop.matches && event.relatedTarget && !invitationTools.contains(event.relatedTarget)) {
+    // Refresh workspaces keeps them open: they stay on screen through a reload.
+    if (desktop.matches && event.relatedTarget && !invitationTools.contains(event.relatedTarget)
+      && event.relatedTarget.id !== "refresh-workspaces") {
       invitationTools.open = false;
     }
   });

@@ -148,6 +148,40 @@ def test_notice_button_follows_the_invitations_panel_and_keeps_focus(login_brows
     expect(page.get_by_role("heading", name="Invitations", exact=True)).to_be_focused()
 
 
+def test_notice_stays_visible_while_the_sidebar_is_collapsed(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    memberships, teammate, made = invite(pg, provider, ["Synthetic book club"])
+    lb.open_workspace(page, origin, provider)
+    lb.create_workspace_in_browser(page, origin, "My synthetic workspace")
+    views = page.get_by_role("navigation", name="Workspace views")
+    go = page.get_by_role("button", name="Go to invitations", exact=True)
+    page.get_by_role("button", name="Collapse sidebar", exact=True).click()
+    expect(views).to_be_hidden()
+    expect(notice(page)).to_be_in_viewport()
+    expect(page.locator("#context-bar")).to_be_in_viewport()
+    # The notice is a strip above the page, not a full-height column.
+    assert page.locator(".app-sidebar").bounding_box()["height"] < 160
+    mobile.run_axe(page, "invitation notice with the sidebar collapsed")
+    go.click()
+    expect(views).to_be_visible()
+    expect(page.get_by_role("button", name="Collapse sidebar", exact=True)).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    expect(page.get_by_role("heading", name="Invitations", exact=True)).to_be_focused()
+
+    # Once the invitation is gone, a collapsed sidebar takes no space.
+    page.get_by_role("button", name="Collapse sidebar", exact=True).click()
+    go.focus()
+    revoke(memberships, teammate, made[0])
+    page.evaluate("() => document.querySelector('#refresh-invitations').click()")
+    expect(notice(page)).to_be_hidden()
+    expect(page.get_by_role("heading", name="Invitations", exact=True)).to_be_focused()
+    page.get_by_role("button", name="Collapse sidebar", exact=True).click()
+    expect(page.locator(".app-sidebar")).to_be_hidden()
+
+
 @pytest.mark.parametrize(
     "login_browser_context",
     [mobile.MOBILE["360"], mobile.MOBILE_DARK],
