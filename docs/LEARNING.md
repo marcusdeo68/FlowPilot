@@ -944,3 +944,10 @@ median, not the mean, is used for the later samples.
 Read [0132](implementation/0132-firefox-crash-in-ci.md). Both CI crashes had both the new
 page and the new test wait. In the table, find the two rows that separate them, and say what
 each one proves: that the page is not needed for the crash, or that it is not enough.
+## Compare clocks, not zone names
+
+Read [0138](implementation/0138-event-times.md). In a browser console, format
+`2026-07-01T17:00:00Z` and `2026-12-21T18:00:00Z` with `timeZone` set to
+`America/Los_Angeles` and then `America/Phoenix`. Explain why comparing the zone names would
+give the wrong answer for one of them. Then format `2026-11-01T08:30:00Z` and
+`2026-11-01T09:30:00Z` in Los Angeles, and say why the page adds "PDT" or "PST" that day.
