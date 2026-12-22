@@ -106,5 +106,6 @@ workspace checks and signed out between trials.
 | 05:36:01.694 | Pass | 0.914 |
 
 The median was **0.914 seconds** on this browser, device and network.
-Credential entry occurred before timing began. The seven-day usage comparison
-remains open under [FP-044](../STATUS.md#open-issues-and-verification-gaps).
+Credential entry occurred before timing began. The usage comparison was closed
+on 2026-12-14 under [FP-044](../STATUS.md#resolved-setup-and-behavior-issues): about $0.016 per day
+after 13.9 days, against $0.0185 at the baseline.

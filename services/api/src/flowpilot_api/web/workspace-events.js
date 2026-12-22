@@ -24,6 +24,7 @@ function renderEventTimes(row, event) {
 }
 
 function createWorkspaceEvents({
+  day,
   request, context, expired, reload, offerReload, focusRetry, focusLost, deny, syncControls,
 }) {
   const editor = document.querySelector("#event-editor");
@@ -77,6 +78,11 @@ function createWorkspaceEvents({
       end.value = schedule.ends_at.replace(/(\.\d{3})\d+$/, "$1");
     } else {
       zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const date = day?.();
+      if (date) {
+        start.value = date + "T09:00";
+        end.value = date + "T10:00";
+      }
     }
     initial = { title: title.value, description: description.value, shown: readSchedule(), schedule };
     heading.textContent = item ? "Edit event" : "New private event";
@@ -114,7 +120,7 @@ function createWorkspaceEvents({
         pending = false;
         syncControls();
         if (editor.hidden && paused) focusRetry();
-        else if (editor.hidden && trigger.isConnected && focusLost()) trigger.focus();
+        else if (editor.hidden && trigger.isConnected && focusLost()) visibleWorkControl(trigger).focus();
       }
     }
   }
@@ -213,29 +219,33 @@ function createWorkspaceEvents({
     closeEditor();
     if (!paused) feedback.textContent = "";
     syncControls();
-    if (trigger?.isConnected) (paused ? document.querySelector("#retry-work") : trigger).focus();
+    if (trigger?.isConnected) (paused ? document.querySelector("#retry-work") : visibleWorkControl(trigger)).focus();
   });
 
-  function renderActions(row, record, own) {
+  function renderActions(row, record, own, moreActions) {
     if (record.data.status !== "scheduled") return;
     const actions = document.createElement("div");
     actions.className = "actions event-actions";
-    const button = (label, handler) => {
+    const button = (container, label, role, handler) => {
       const control = document.createElement("button");
       control.type = "button";
       control.textContent = label;
+      control.className = role;
       control.addEventListener("click", handler);
-      actions.append(control);
+      container.append(control);
     };
-    if (own) button("Edit event", event => void openExisting(record, event.currentTarget));
-    button("Cancel event", () => {
+    if (own) button(actions, "Edit event", "btn-secondary", event => void openExisting(record, event.currentTarget));
+    const cancel = document.createElement("div");
+    cancel.className = "actions event-actions";
+    button(cancel, "Cancel event", "btn-danger", () => {
       if (pending || paused || !editor.hidden || !row.isConnected) return;
       if (!window.confirm("Cancel this event? It cannot be reopened.")) return;
       void mutate("/work/" + encodeURIComponent(record.id) + "/transitions", "POST", {
         expected_version: record.version, target: "canceled",
       }, "Event canceled.", true, true);
     });
-    row.append(actions);
+    if (own) moreActions.append(actions);
+    moreActions.append(cancel);
   }
 
   return {

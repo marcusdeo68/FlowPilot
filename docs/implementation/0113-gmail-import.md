@@ -84,7 +84,9 @@ runs when the person next imports and when the operator runs `purge_expired`.
 
 Disconnecting keeps imported sources and the ledger. The workspace export lists
 the sources and, under `gmail.imported_messages`, the ledger rows.
-`delete_gmail_data` deletes the ledger; the sources go with their workspaces.
+`delete_gmail_data` deletes the imported emails that no task uses, and their ledger
+rows. An email that has to stay keeps its row, so the 90-day cleanup can still find it
+([0130](0130-gmail-deletion.md)).
 
 ## Why it is structured this way
 

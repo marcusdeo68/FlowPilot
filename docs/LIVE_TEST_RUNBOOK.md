@@ -55,8 +55,8 @@ Only the owner can do these, because they need the owner's accounts, secrets, co
 
 9. Create a third Google Cloud project for drafts ([part 5](#5-gmail-reply-drafts)).
 10. Approve or change the Gmail drafts connection notice (`disclosure` in
-    `gmail_drafts.py`). **The server does not enforce this**: hosted mode starts with
-    `FLOWPILOT_GMAIL_DRAFTS=1` whether or not you approved it (FP-088, fix planned in 0129).
+    `gmail_drafts.py`). Hosted mode refuses `FLOWPILOT_GMAIL_DRAFTS=1` until the approval
+    is recorded in the code ([0129](implementation/0129-drafts-startup-guards.md)).
 
 **Time limits**
 
@@ -107,6 +107,8 @@ agent never enters a secret, gives consent, or opens a Slack workspace other tha
 
    Expect "ready" for the part you are about to test. Until the drafts project exists,
    `GMAIL_DRAFTS` is not ready and the last line says `False`.
+   This check does not cover the drafts notice: the hosted app still refuses to start with
+   drafts on until your approval is recorded ([owner step 10](#owner-steps)).
 4. **Switch on:** set the part's variable to `1` in Railway, wait until the new
    deployment is live, then run `python -m flowpilot_api.check_railway <url>` from a
    checkout. Reload FlowPilot. The panel appears in **Private inbox**.
@@ -304,9 +306,9 @@ takes three deployments; the order matters.
 **Setup** (not done)
 
 - A third Google Cloud project, used for nothing else, with the Gmail API enabled, the app
-  in **Testing** and the same test account as a test user. **FlowPilot does not check that
-  this project is separate** from Gmail's (FP-087, fix planned in 0129). If they were the same, disconnecting one would
-  also end the other. The [settings check](#before-every-part) compares them.
+  in **Testing** and the same test account as a test user. If two
+  features shared a project, disconnecting one would also end the other, so startup
+  refuses it ([0129](implementation/0129-drafts-startup-guards.md)).
 - Variables: `FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET`.
   `FLOWPILOT_GMAIL=1` is required, or the app won't start.
 - Redirect: `<origin>/api/v2/connections/gmaildraft/callback`
@@ -419,7 +421,7 @@ end the access.
    | Command | Also deletes | Keeps |
    | --- | --- | --- |
    | `delete_gmail_draft_data` | All their reply drafts in FlowPilot, with the approvals and history | Drafts already in Gmail |
-   | `delete_gmail_data` | The record of imported emails, so replies to those emails can't be opened any more | The imported emails. They are no longer removed after 90 days (FP-089): delete them, or the workspace, yourself |
+   | `delete_gmail_data` | The record of imported emails, and the imported emails no task uses, with their replies in FlowPilot | Emails a task uses, whose reply is saving or uncertain, or in a workspace they can no longer write in. The 90-day cleanup still covers them |
    | `delete_calendar_data` | The record of imported events, so a later import adds the same events **again**, beside the old ones | The imported events |
    | `delete_slack_data` | All their imported messages. One that a task uses reads "(removed)" | Tasks made from them |
 

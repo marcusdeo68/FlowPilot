@@ -232,7 +232,7 @@ def export_imported(connection: Connection, user_id: UUID, limit: int) -> list[d
 _OLD_SOURCES = """SELECT s.workspace_id, s.owner_id, s.id
     FROM {ledger} g JOIN source_items s ON s.id=g.source_id
     JOIN memberships m ON m.workspace_id=s.workspace_id AND m.user_id=s.owner_id
-    WHERE g.imported_at < statement_timestamp() - interval '90 days'
+    WHERE g.imported_at < statement_timestamp() - make_interval(days => :days)
     AND (CAST(:user AS uuid) IS NULL OR g.user_id=:user)
     AND m.active AND m.role IN ('owner', 'member')
     AND NOT EXISTS (SELECT 1 FROM evidence_links e
@@ -270,14 +270,15 @@ def purge_imported_sources(
     batch: int = 100,
     batches: int | None = None,
     ledger: Ledger = "gmail_imported_messages",
+    days: int = 90,
 ) -> int:
-    """Delete imported sources older than 90 days that no task uses, one at a time."""
+    """Delete imported sources older than ``days`` that no task uses, one at a time."""
     deleted, passed = 0, []
     while batches is None or batches > 0:
         with engine.connect() as c:
             rows = c.execute(
                 text(_OLD_SOURCES.format(ledger=ledger)),
-                {"user": user_id, "passed": passed, "batch": batch},
+                {"user": user_id, "passed": passed, "batch": batch, "days": days},
             ).all()
         for workspace_id, owner_id, source_id in rows:
             if _delete_old_source(engine, workspace_id, owner_id, source_id):

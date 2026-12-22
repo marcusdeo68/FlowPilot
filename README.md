@@ -263,6 +263,8 @@ node --check services/api/src/flowpilot_api/web/workspace-feedback.js
 node --check services/api/src/flowpilot_api/web/workspace-week.js
 node --check services/api/src/flowpilot_api/web/workspace-ai.js
 node --check services/api/src/flowpilot_api/web/workspace-data.js
+node --check services/api/src/flowpilot_api/web/workspace-connections.js
+node --check services/api/src/flowpilot_api/web/workspace-quality.js
 ```
 
 GitHub Actions runs these checks on Windows and Linux with Python 3.11 and 3.12.
@@ -375,7 +377,7 @@ project:
 | `FLOWPILOT_GOOGLE_CLIENT_ID`, `FLOWPILOT_GOOGLE_CLIENT_SECRET` | none | The Gmail project's web client. |
 | `FLOWPILOT_CALENDAR_CLIENT_ID`, `FLOWPILOT_CALENDAR_CLIENT_SECRET` | none | The Calendar project's web client. |
 | `FLOWPILOT_SLACK_CLIENT_ID`, `FLOWPILOT_SLACK_CLIENT_SECRET`, `FLOWPILOT_SLACK_TEAM_ID` | none | The Slack app, and the only Slack workspace it may connect. |
-| `FLOWPILOT_GMAIL_DRAFTS`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET` | `0`, none | Saving approved replies as Gmail drafts, from a separate Google project ([0121a](docs/implementation/0121a-gmail-reply-drafts.md)). Needs `FLOWPILOT_GMAIL=1`. |
+| `FLOWPILOT_GMAIL_DRAFTS`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID`, `FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET` | `0`, none | Saving approved replies as Gmail drafts, from a separate Google project ([0121a](docs/implementation/0121a-gmail-reply-drafts.md)). Needs `FLOWPILOT_GMAIL=1`. Hosted mode refuses it until the owner approves its notice ([0129](docs/implementation/0129-drafts-startup-guards.md)). |
 | `FLOWPILOT_TOKEN_KEYS` | none | `id:key` pairs that encrypt the stored provider tokens. [Replace a key](docs/PILOT_GUIDE.md#replace-the-token-encryption-key) in the documented order. |
 
 While Slack is on, `python -m flowpilot_api.purge_expired` must run at least every two

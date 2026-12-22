@@ -17,7 +17,37 @@ def open_editor(page, origin, provider):
     lb.open_workspace(page, origin, provider)
     workspace = lb.create_workspace_in_browser(page, origin, "Repeat workspace")
     page.get_by_role("button", name="New task", exact=True).click()
+    page.locator("#task-options summary").click()
     return workspace
+
+
+def test_collapsed_options_preserve_choices_and_reveal_invalid_intervals(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    lb.create_workspace_in_browser(page, origin, "Quick entry")
+    new_task = page.get_by_role("button", name="New task", exact=True)
+    new_task.click()
+    summary = page.locator("#task-options summary")
+    interval = page.locator("#task-repeat-interval")
+    expect(interval).to_be_hidden()
+    page.locator("#task-title").fill("Plan the next meeting")
+    page.locator("#task-due-date").fill("2030-02-10")
+    summary.press("Enter")
+    page.locator("#task-repeat").select_option("weekly")
+    interval.fill("100")
+    summary.press("Space")
+    page.locator("#save-task").click()
+    expect(interval).to_be_focused()
+    interval.fill("2")
+    summary.press("Space")
+    expect(summary).to_contain_text("Repeats every 2 weeks")
+    page.locator("#save-task").click()
+    expect(page.locator("#work-items")).to_contain_text("Repeats every 2 weeks")
+    new_task.click()
+    expect(interval).to_be_hidden()
+    expect(page.locator("#task-options-summary")).to_be_empty()
 
 
 def test_repeating_task_completes_into_next_occurrence(login_browser):
@@ -58,6 +88,7 @@ def test_repeating_task_completes_into_next_occurrence(login_browser):
     expect(row).to_contain_text("Repeats monthly")
     expect(row).to_contain_text("Checklist 0/2")
 
+    lb.open_more_actions(row)
     row.get_by_role("button", name="Start task", exact=True).click()
     expect(row.get_by_role("button", name="Complete task", exact=True)).to_be_enabled()
     # Open the checklist so its module holds a panel for the row being replaced.
@@ -77,6 +108,7 @@ def test_repeating_task_completes_into_next_occurrence(login_browser):
 
     # Nothing stays disabled after the reload: list, row and checklist controls work.
     expect(page.get_by_role("button", name="New task", exact=True)).to_be_enabled()
+    lb.open_more_actions(nxt)
     for name in ("Edit task", "Start task", "Cancel task", "Share with workspace"):
         expect(nxt.get_by_role("button", name=name, exact=True)).to_be_enabled()
     toggle = nxt.locator(".checklist-actions > button")
@@ -107,6 +139,7 @@ def test_repeating_task_completes_into_next_occurrence(login_browser):
         "interval": 2,
     }
     expect(later).to_contain_text("Repeats every 2 months")
+    lb.open_more_actions(later)
     later.get_by_role("button", name="Edit task", exact=True).click()
     due.fill("")
     with page.expect_response(lambda r: r.url.endswith("/task-details")) as stopped:
@@ -117,9 +150,11 @@ def test_repeating_task_completes_into_next_occurrence(login_browser):
 
     # A finished task cannot start a new rule; the editor says so without a request.
     # Finished tasks are listed under Any status, not the default (0105a).
+    lb.open_work_tools(page)
     page.get_by_label("Task status", exact=True).select_option("")
     finished = page.locator("#work-items > li").filter(has_text="Due 2026-01-31")
     expect(finished).to_contain_text("completed")
+    lb.open_more_actions(finished)
     finished.get_by_role("button", name="Edit task", exact=True).click()
     repeat.select_option("daily")
     page.get_by_role("button", name="Save changes", exact=True).click()
@@ -147,6 +182,7 @@ def test_share_review_shows_the_rule(login_browser):
     page.reload()
     row = page.locator("#work-items > li").filter(has_text="Weekly review")
     expect(row).to_contain_text("Repeats every 2 weeks")
+    lb.open_more_actions(row)
     row.get_by_role("button", name="Share with workspace", exact=True).click()
     fields = page.locator("#share-fields")
     expect(fields).to_contain_text("Repeats")

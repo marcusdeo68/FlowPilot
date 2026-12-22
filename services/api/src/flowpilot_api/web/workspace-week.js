@@ -14,6 +14,13 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
   const next = document.querySelector("#next-week");
   const retry = document.querySelector("#retry-week");
   const openDue = document.querySelector("#week-open-due-tasks");
+  const month = document.querySelector("#schedule-month");
+  const monthHeading = document.querySelector("#month-heading");
+  const monthGrid = document.querySelector("#month-grid");
+  const monthAgenda = document.querySelector("#month-agenda");
+  const monthStatus = document.querySelector("#month-status");
+  const monthRetry = document.querySelector("#retry-month");
+  let selectedDate;
   const priorityRank = { high: 0, normal: 1, low: 2 };
   let version = 0;
   // The chosen week's first local date ("YYYY-MM-DD"), or undefined for the current week.
@@ -108,7 +115,7 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
     return button;
   }
 
-  function render(page, start, cutoff) {
+  function dayRows(page, start, cutoff) {
     const todayKey = dateKey(new Date());
     const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
     const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -162,7 +169,7 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
       }
       rows.push(row);
     }
-    days.replaceChildren(...rows);
+    return rows;
   }
 
   // The first local day that might be missing items when a list reached its limit.
@@ -179,7 +186,124 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
     return earliest < firstKey ? firstKey : earliest;
   }
 
-  async function load() {
+  function readWeek(path, start) {
+    const query = new URLSearchParams({
+      start_date: dateKey(start),
+      window_start: start.toISOString(),
+      window_end: addDays(start, 7).toISOString(),
+    });
+    return request(path + "/work-week?" + query);
+  }
+
+  function drawMonth(first, weeks) {
+    const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+    const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
+    const today = dateKey(new Date());
+    const cells = [];
+    for (let i = 0; i < 7; i++) {
+      const label = document.createElement("span");
+      label.textContent = weekday.format(addDays(weeks[0].start, i));
+      cells.push(label);
+    }
+    for (const { page, start } of weeks) {
+      const cutoff = truncatedFrom(page, start);
+      const rows = dayRows(page, start, cutoff);
+      rows.forEach((row, index) => {
+        const day = addDays(start, index);
+        if (day.getMonth() !== first.getMonth()) return;
+        const key = dateKey(day);
+        const count = row.querySelectorAll(".week-title").length;
+        const incomplete = cutoff && key >= cutoff;
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.dataset.date = key;
+        cell.textContent = String(day.getDate());
+        cell.disabled = locked;
+        cell.setAttribute("aria-label", fullDate.format(day) + ", " + plural(count, "item")
+          + (incomplete ? ", possibly incomplete" : ""));
+        cell.setAttribute("aria-pressed", String(key === selectedDate));
+        if (today === key) cell.setAttribute("aria-current", "date");
+        if (count || incomplete) {
+          const badge = document.createElement("small");
+          badge.dataset.count = incomplete ? count + "+" : String(count);
+          badge.setAttribute("aria-hidden", "true");
+          cell.append(badge);
+          const firstTitle = row.querySelector(".week-title");
+          if (firstTitle) {
+            const preview = document.createElement("span");
+            preview.className = "month-preview";
+            preview.dataset.title = firstTitle.textContent;
+            preview.setAttribute("aria-hidden", "true");
+            cell.append(preview);
+            cell.setAttribute("aria-label", cell.getAttribute("aria-label") + ", " + firstTitle.textContent);
+          }
+        }
+        function selectDay() {
+          selectedDate = key;
+          monthGrid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+          cell.setAttribute("aria-pressed", "true");
+          monthAgenda.replaceChildren(row);
+          for (const button of row.querySelectorAll("button")) button.disabled = locked;
+        }
+        cell.addEventListener("click", selectDay);
+        if (key === selectedDate) selectDay();
+        cells.push(cell);
+      });
+    }
+    monthGrid.replaceChildren(...cells);
+    monthGrid.querySelector("button").classList.add("start-" + (first.getDay() - weeks[0].start.getDay() + 7) % 7);
+  }
+
+  async function loadMonth() {
+    const path = context();
+    if (!path) return;
+    clear();
+    const token = version;
+    selectedDate ??= dateKey(new Date());
+    const selected = fromKey(selectedDate);
+    const first = new Date(selected.getFullYear(), selected.getMonth(), 1);
+    const starts = [];
+    for (let day = startOfWeek(first); day <= new Date(first.getFullYear(), first.getMonth() + 1, 0); day = addDays(day, 7)) {
+      starts.push(day);
+    }
+    month.hidden = false;
+    monthHeading.textContent = first.toLocaleDateString(undefined, { year: "numeric", month: "long" });
+    monthStatus.textContent = "Loading month...";
+    try {
+      const results = await Promise.allSettled(starts.map(start => readWeek(path, start)));
+      if (token !== version) return;
+      // A transient error must not mask a concurrent access revocation.
+      const errors = results.filter(result => result.status === "rejected").map(result => result.reason);
+      if (errors.length) throw errors.includes(401) ? 401 : errors.includes(403) ? 403 : errors[0];
+      const weeks = results.map((result, index) => ({ start: starts[index], page: result.value }));
+      drawMonth(first, weeks);
+      monthStatus.textContent = "Events and tasks due in " + (Intl.DateTimeFormat().resolvedOptions().timeZone || "local time")
+        + ". Select a date for details.";
+    } catch (problem) {
+      if (token !== version || expired(problem) || (problem === 403 && denied(problem))) return;
+      monthStatus.textContent = "Could not load this month.";
+      monthRetry.hidden = false;
+    }
+  }
+
+  function shiftMonth(offset) {
+    if (!context()) return;
+    const date = fromKey(selectedDate);
+    selectedDate = offset ? dateKey(new Date(date.getFullYear(), date.getMonth() + offset, 1)) : undefined;
+    void loadMonth();
+  }
+
+  document.querySelector("#previous-month").addEventListener("click", () => shiftMonth(-1));
+  document.querySelector("#this-month").addEventListener("click", () => shiftMonth(0));
+  document.querySelector("#next-month").addEventListener("click", () => shiftMonth(1));
+  monthRetry.addEventListener("click", () => {
+    monthHeading.focus();
+    void loadMonth();
+  });
+
+  async function load(layout) {
+    if (layout === "month") return loadMonth();
+    if (!month.hidden) clear();
     const path = context();
     if (!path) {
       clear();
@@ -187,7 +311,6 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
     }
     const loadVersion = ++version;
     const start = weekStart();
-    const end = addDays(start, 7);
     const weekLabel = "Week of " + new Intl.DateTimeFormat(undefined, { dateStyle: "full" }).format(start);
     section.hidden = false;
     heading.textContent = weekLabel;
@@ -197,16 +320,11 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
     retry.hidden = openDue.hidden = true;
     dueFrom = "";
     status.textContent = "Loading week…";
-    const query = new URLSearchParams({
-      start_date: dateKey(start),
-      window_start: start.toISOString(),
-      window_end: end.toISOString(),
-    });
     try {
-      const page = await request(path + "/work-week?" + query);
+      const page = await readWeek(path, start);
       if (loadVersion !== version) return;
       const cutoff = truncatedFrom(page, start);
-      render(page, start, cutoff);
+      days.replaceChildren(...dayRows(page, start, cutoff));
       let message = weekLabel + ": " + plural(page.events.length, "event") + ", "
         + plural(page.tasks.length, "task") + ".";
       if (cutoff) {
@@ -237,6 +355,10 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
 
   function clear() {
     version += 1;
+    month.hidden = monthRetry.hidden = true;
+    monthAgenda.replaceChildren();
+    monthGrid.replaceChildren();
+    monthStatus.textContent = "";
     days.replaceChildren();
     heading.textContent = zone.textContent = status.textContent = "";
     retry.hidden = openDue.hidden = true;
@@ -245,12 +367,13 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
   }
 
   function reset() {
-    chosen = undefined;
+    selectedDate = chosen = undefined;
     clear();
   }
 
   function sync(navigationLocked) {
     locked = navigationLocked;
+    for (const button of month.querySelectorAll("button")) button.disabled = locked;
     retry.disabled = openDue.disabled = navigationLocked;
     for (const button of days.querySelectorAll("button")) button.disabled = navigationLocked;
   }
@@ -268,5 +391,5 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
     if (!openDue.disabled && dueFrom) openDueFrom(dueFrom);
   });
 
-  return { load, clear, reset, sync };
+  return { load, clear, reset, sync, selectedDay: () => month.hidden ? undefined : selectedDate };
 }

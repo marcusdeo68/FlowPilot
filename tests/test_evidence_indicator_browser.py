@@ -58,8 +58,11 @@ def test_view_source_evidence_only_on_tasks_with_visible_evidence(login_browser,
     inbox_id = lb.accept_inbox_task(page, "Owner inbox task")
     show_work(page)
     owned = row(page, "Owner inbox task")
+    lb.open_more_actions(owned)
     expect(owned.get_by_role("button", name=EVIDENCE, exact=True)).to_be_visible()
-    expect(row(page, "Typed by hand").get_by_role("button", name=EVIDENCE)).to_have_count(0)
+    expect(
+        row(page, "Typed by hand").get_by_role("button", name=EVIDENCE, include_hidden=True)
+    ).to_have_count(0)
     owned.get_by_role("button", name=EVIDENCE, exact=True).click()
     expect(owned.get_by_text("The original source excerpt", exact=True)).to_be_visible()
     # A status change re-renders the row from the server response; the button stays.
@@ -97,15 +100,20 @@ def test_view_source_evidence_only_on_tasks_with_visible_evidence(login_browser,
         expect(member.get_by_label("Workspace", exact=True)).to_have_value(workspace)
         show_work(member, "workspace")
         expect(row(member, "Owner inbox task")).to_be_visible()
-        expect(row(member, "Owner inbox task").get_by_role("button", name=EVIDENCE)).to_have_count(
-            0
-        )
-        expect(row(member, "Typed by hand").get_by_role("button", name=EVIDENCE)).to_have_count(0)
+        expect(
+            row(member, "Owner inbox task").get_by_role(
+                "button", name=EVIDENCE, include_hidden=True
+            )
+        ).to_have_count(0)
+        expect(
+            row(member, "Typed by hand").get_by_role("button", name=EVIDENCE, include_hidden=True)
+        ).to_have_count(0)
 
         # The member's own accepted inbox task shows the button for them.
         lb.accept_inbox_task(member, "Member inbox task")
         show_work(member)
         mine = row(member, "Member inbox task")
+        lb.open_more_actions(mine)
         expect(mine.get_by_role("button", name=EVIDENCE, exact=True)).to_be_visible()
         # Evidence erased after the list loaded still reports that none is available.
         member.route("**/evidence", lambda route: route.fulfill(json=[]), times=1)
@@ -116,6 +124,7 @@ def test_view_source_evidence_only_on_tasks_with_visible_evidence(login_browser,
 
     # The owner still sees the button on their own shared task.
     show_work(page, "workspace")
+    lb.open_more_actions(row(page, "Owner inbox task"))
     expect(row(page, "Owner inbox task").get_by_role("button", name=EVIDENCE)).to_be_visible()
 
     # A read-only session keeps the button (reading evidence is not a write) and opens it.
@@ -132,7 +141,8 @@ def test_view_source_evidence_only_on_tasks_with_visible_evidence(login_browser,
     page.goto(origin + "/api/v2/workspace")
     show_work(page)
     read_row = row(page, "Owner inbox task")
+    lb.open_more_actions(read_row)
     expect(read_row.get_by_role("button")).to_have_text([EVIDENCE])
     read_row.get_by_role("button", name=EVIDENCE, exact=True).click()
     expect(read_row.get_by_text("The original source excerpt", exact=True)).to_be_visible()
-    expect(row(page, "Typed by hand").get_by_role("button")).to_have_count(0)
+    expect(row(page, "Typed by hand").get_by_role("button", include_hidden=True)).to_have_count(0)

@@ -98,6 +98,7 @@ def test_shortcut_follows_visible_blocked_tasks(login_browser, pg):
     expect(shortcut(page)).to_be_hidden()
 
     plants = row(page, "Water plants")
+    lb.open_more_actions(plants)
     plants.get_by_role("button", name="Start task", exact=True).click()
     expect(plants.get_by_role("button", name="Block task", exact=True)).to_be_visible()
     with page.expect_response(lambda r: is_check(r.request)) as blocked:
@@ -228,6 +229,7 @@ def test_shortcut_moves_focus_to_today_when_it_disappears(login_browser):
     move(page, workspace, blocker, "active")
     held = []
     page.route(check_url(origin, workspace), lambda route: held.append(route), times=1)
+    lb.open_more_actions(row(page, "Due today"))
     row(page, "Due today").get_by_role("button", name="Start task", exact=True).click()
     expect(page.get_by_text("Task status updated.", exact=False)).to_be_visible()
     for _ in range(200):
