@@ -143,6 +143,7 @@ def delete_for_subject(
                 ).scalar_one()
         except SQLAlchemyError:
             complete = False
+            imported = 0  # A failure rolls back the deletion of the records.
     return DeletedGmailData(
         len(deleted.rows),
         deleted.pending,

@@ -576,6 +576,11 @@ def test_operator_deletion_removes_unused_emails_and_their_records(env, connecte
     owner, owner_headers = gc.browser(env, "owner")
     gc.connect(owner, owner_headers)
     assert run(env, owner, owner_headers).json() == result(3)
+    with env.engine.begin() as c:  # The record of an email they deleted stops its return.
+        c.execute(
+            text("INSERT INTO gmail_imported_messages (user_id, message_id) VALUES (:u, 'gone')"),
+            {"u": env.users["owner"]},
+        )
     of_owner = "SELECT * FROM {} WHERE {}='" + str(env.users["owner"]) + "' ORDER BY 1, 2"
     before = [
         rows(env, of_owner.format(*table))
@@ -585,7 +590,7 @@ def test_operator_deletion_removes_unused_emails_and_their_records(env, connecte
             ("provider_connections", "user_id"),
         )
     ]
-    assert [len(found) for found in before] == [3, 3, 1]
+    assert [len(found) for found in before] == [3, 4, 1]
     out = delete_data()
     assert "and 3 imported-email record(s)." in out
     assert "Deleted 3 imported email(s) that no task uses and kept 0." in out
