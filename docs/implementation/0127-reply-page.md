@@ -37,11 +37,20 @@ only server change serves the new script.
 - **One gesture takes one step.** Approving, saving, agreeing to the AI notice and sending
   the email to the AI are separate decisions. After each step the keyboard moves to the
   state text, never to the next button, and the buttons rest for one second (marked
-  `aria-disabled`, so a screen reader says so). Repeats of a held key are ignored wherever
-  the keyboard is by then. So is a second click at the same spot, in any section: the page
-  can scroll another button under a mouse that has not moved. Counting clicks is not
-  enough, because the browser starts a new count when the button under the mouse changes.
-  Approve also stays in place, disabled, when Save appears beside it.
+  `aria-disabled`, so a screen reader says so). The second starts when the result is on
+  screen, and a press is judged by when it was made, so a slow device cannot use the pause
+  up or deliver a click after it. Repeats of a held key are ignored wherever the keyboard
+  is by then. Counting clicks is not enough, because the browser starts a new count when
+  the button under the mouse changes.
+- **A mouse that has not moved has not chosen anything new.** The page remembers where the
+  mouse was when it started a step (`aim`). Until it moves, its presses are ignored
+  everywhere during the pause, and after the pause too if the page scrolled, because it
+  may then be on another section's button. Moving the mouse, turning its wheel, pressing a
+  key, or changing email, view or workspace forgets it. A finger is only held back by the
+  pause. Screen reader and keyboard clicks are not affected.
+- **The button just used stays in place, dimmed.** Approve remains beside Save. It is
+  `aria-disabled` and not `disabled`: Chromium does not tell the page about a mouse press on
+  a disabled button, so that press would take the focus off the state text.
 - **Turning AI replies off never needs a reply.** The setting belongs to the person, and the
   server lets any signed-in person withdraw it. The switch has its own section in Private
   inbox, for every role, whenever AI replies are available and the setting can be read.
@@ -66,7 +75,9 @@ model. It covers the whole path by keyboard, changes in another tab, expired app
 and late answers, every failure while preparing and saving text, uncertain saves, unsaved
 text, deletion, AI consent and limits, and phones in light and dark with axe. Gestures use
 a real mouse with gaps of 100 to 800 ms, a native double-click, and Enter and Space held for
-two seconds, and count the requests that were sent.
+two seconds, and count the requests that were sent. The gaps are set in the events' own
+times, so they are exact on a slow computer too. Tests that are not about gestures or
+timing use a pause of 50 ms, set by the test and not by the page.
 
 ## Limitations
 
@@ -75,8 +86,12 @@ two seconds, and count the requests that were sent.
   refuses to start with the feature on ([0129](0129-drafts-startup-guards.md)).
 - A failed save does not say why; the server keeps the reason but does not return it.
 - Unsaved text is kept in this tab only and is lost on a reload the person confirms.
-- For about a second after each step the reply's buttons do nothing. A second click on the
-  now disabled Approve button also takes the keyboard focus off the state text.
+- For about a second after each step the reply's buttons do nothing. If the page scrolled,
+  the mouse must also move a little before it can click again at the same place.
+- When someone chooses to leave for the provider with unsaved text and its page is slow, the
+  connect button works again after a second. The browser does not say which answer was
+  given, so the page cannot tell staying from a slow departure. Pressing it again only
+  starts connecting again.
 - Someone with no workspace open does not see **Turn off AI replies**.
 
 ## Next

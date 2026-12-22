@@ -139,7 +139,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
 
   disconnect.addEventListener("click", async () => {
     if (busy) return;
-    const version = generation;
+    const version = ++generation; // A read that is still running is out of date now.
     busy = true;
     render();
     state.textContent = "Disconnecting…";
@@ -165,8 +165,9 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
   });
 
   return {
+    // While something runs, its own answer will show the connection as it is then.
     show() {
-      load();
+      if (!busy) load();
     },
     // The open workspace changed: importing may no longer be possible there.
     select() {

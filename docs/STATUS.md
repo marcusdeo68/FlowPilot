@@ -14,7 +14,10 @@ verification for each revision. Update this file when an item's state changes.
   approved the connection notice. The #143 audit found that one double-click or held key
   could approve and save, or agree to the AI notice and send the email, that a connection
   panel stuck after staying on the page, and that a signed-out page kept the recipient and
-  subject; all are fixed with tests.
+  subject; all are fixed with tests. Its second audit and CI found that a second click could
+  take the focus off the state text, that a mouse left lying after the page scrolled could
+  agree to the other AI notice, that a click delivered late could still save, and that a
+  disconnection was lost if a failed save read the connection again; fixed with tests.
 - [0131](implementation/0131-split-browser-ci.md) runs the browser suite in three CI jobs at
   once, because #143's 476 tests no longer fit in one 20-minute job. No test changed.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at

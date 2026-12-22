@@ -53,9 +53,13 @@ function createWorkspaceReply({
   let generation = 0;
   let workspace; // { csrf } of the workspace on screen, for the AI setting.
   let aiReads = 0;
-  let resting; // Timer until the buttons work again after a step.
+  let resting; // Set while the buttons rest after a step.
+  let restedAt = 0; // When they last came back, on the clock of the events.
   let held; // The key that started a step and is still down.
-  let spot; // Where the mouse was when it started a step.
+  let pointer; // "mouse", "touch" or "pen": what pressed last.
+  // Where the last step was pressed, until the mouse moves: { x, y, section, mouse,
+  // scrolled }. That press was meant for what was there then, not for what is there now.
+  let aim;
   let drafts; // The Gmail drafts connection, or undefined while the feature is off.
   let selected; // { base, csrf, canWrite, path, key } of the open email.
   let loaded = false;
@@ -142,11 +146,11 @@ function createWorkspaceReply({
     saveText.disabled = off || !changed;
     prepare.hidden = !loaded || Boolean(view);
     prepare.disabled = off || !active;
-    // Once approved it stays, disabled, so that Save does not appear under the mouse.
+    // Once approved it stays, dimmed, so that Save does not appear under the mouse.
     const approved = state === "approved" && !reapprove;
     approve.hidden = !["editing", "failed", "approved"].includes(state);
     approve.textContent = state === "editing" ? "Approve reply" : approved ? "Reply approved" : "Approve again";
-    approve.disabled = off || approved || changed || !view?.body.trim();
+    approve.disabled = off || changed || !view?.body.trim();
     save.hidden = state !== "approved" || reapprove;
     save.disabled = off || changed;
     check.hidden = state !== "uncertain";
@@ -163,7 +167,7 @@ function createWorkspaceReply({
     aiDisclosure.textContent = aiSettings?.disclosure ?? "";
     // Like Approve, the first button stays in its place when the second one appears.
     aiOn.textContent = consented ? "AI replies turned on" : "Turn on AI replies";
-    aiOn.disabled = off || consented;
+    aiOn.disabled = off;
     aiWrite.hidden = !consented;
     aiWrite.disabled = off;
     aiSwitch.hidden = !aiSettings?.available;
@@ -171,8 +175,12 @@ function createWorkspaceReply({
       ? "AI replies are on. Nothing is sent to Anthropic until you choose Write with AI." : "AI replies are off.";
     aiOff.hidden = !consented;
     aiOff.disabled = off;
+    // Dimmed rather than disabled: the browser does not tell the page about a mouse press
+    // on a disabled button, so nothing could stop that press from taking the focus away.
     for (const button of steps) {
-      if (resting) button.setAttribute("aria-disabled", "true");
+      const used = (button === approve && approved) || (button === aiOn && consented);
+      button.tabIndex = used ? -1 : 0;
+      if (resting || used) button.setAttribute("aria-disabled", "true");
       else button.removeAttribute("aria-disabled");
     }
   }
@@ -184,13 +192,21 @@ function createWorkspaceReply({
     render();
   }
 
+  // The rest starts once the result is on screen (the second frame), so that a slow device
+  // does not use it up before the person can see what changed.
   function rest() {
-    clearTimeout(resting);
-    resting = setTimeout(() => {
+    const current = resting = {};
+    const end = () => {
+      if (resting !== current) return;
       resting = undefined;
+      restedAt = performance.now();
       render();
-    }, REST_MS);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(end, REST_MS)));
   }
+  // Judged by when the person pressed: a slow device can deliver a press after the rest.
+  const tooSoon = event => Boolean(resting) || event.timeStamp < restedAt;
+  const dimmed = button => button.getAttribute("aria-disabled") === "true";
 
   // Run `act` for a new, single click or key press on this button, and for nothing else.
   function step(button, act) {
@@ -198,26 +214,45 @@ function createWorkspaceReply({
     button.addEventListener("click", event => {
       // The browser restarts its click count when the button under the mouse changes, so
       // the count alone would let a double-click through.
-      if (resting || event.detail > 1) {
+      if (dimmed(button) || tooSoon(event) || event.detail > 1) {
         event.preventDefault();
         return;
       }
-      spot = event.detail ? { x: event.clientX, y: event.clientY } : undefined;
+      aim = event.detail ? {
+        x: event.clientX, y: event.clientY, section: button.closest("section"),
+        mouse: pointer === "mouse", scrolled: false,
+      } : undefined;
       act?.();
     });
   }
-  // The page may scroll or change under a mouse that has not moved, so the rest of a
-  // double-click can land on any button, even in another section. Ignore it everywhere.
+  // True for a press by the hand that started the last step, before it chose anything new:
+  // the rest of a double-click, or a mouse left lying where the page then scrolled.
+  function leftover(event) {
+    if (!aim || !event.detail) return false;
+    const moved = Math.hypot(event.clientX - aim.x, event.clientY - aim.y) > 8;
+    if (moved || !aim.section.getClientRects().length) aim = undefined;
+    return Boolean(aim) && (tooSoon(event) || aim.scrolled);
+  }
+  // It can land on any button, even in another section, so ignore it everywhere.
   for (const type of ["mousedown", "click"]) {
     document.addEventListener(type, event => {
-      if (!spot || !event.detail || !(busy || resting)) return;
-      if (Math.hypot(event.clientX - spot.x, event.clientY - spot.y) > 8) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      if (leftover(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else if (type === "mousedown" && steps.has(event.target) && dimmed(event.target)) {
+        event.preventDefault(); // Keeps the focus where it is.
+      }
     }, true);
   }
+  // Not every browser tells a click what made it, but they all tell the press before it.
+  document.addEventListener("pointerdown", event => { pointer = event.pointerType; }, true);
+  document.addEventListener("mousemove", event => {
+    if (aim && Math.hypot(event.clientX - aim.x, event.clientY - aim.y) > 8) aim = undefined;
+  }, true);
+  document.addEventListener("wheel", () => { aim = undefined; }, { capture: true, passive: true });
   // A held key repeats wherever the keyboard is by then, so follow the key, not the button.
   document.addEventListener("keydown", event => {
+    if (!event.repeat) aim = undefined; // The person has gone on with the keyboard.
     if (event.key !== "Enter" && event.key !== " ") return;
     if (!event.repeat) held = steps.has(event.target) ? event.key : undefined;
     else if (event.key === held || steps.has(event.target)) event.preventDefault();
@@ -228,7 +263,7 @@ function createWorkspaceReply({
 
   function setBusy(value) {
     busy = value;
-    if (!value) rest();
+    rest(); // From the press, and again from the result.
     lock(value); // Also renders, through the inbox's own controls.
     render();
   }
@@ -358,12 +393,20 @@ function createWorkspaceReply({
     } else say("");
   }
 
+  // Focus without moving the page further than needed, and remember if it did move.
+  function focusOn(item) {
+    item.focus({ preventScroll: true });
+    const { top } = item.getBoundingClientRect();
+    item.scrollIntoView({ block: "nearest" });
+    if (aim?.mouse && item.getBoundingClientRect().top !== top) aim.scrolled = true;
+  }
+
   // After a step, put the keyboard on what happened, unless the person moved elsewhere.
   function focusState() {
     const active = document.activeElement;
     const moved = active && active !== document.body && !steps.has(active)
       && !active.disabled && active.getClientRects().length > 0;
-    if (!moved) (stateText.textContent ? stateText : heading).focus();
+    if (!moved) focusOn(stateText.textContent ? stateText : heading);
   }
 
   // What each action achieved, from the reply as it is now; undefined if it did not.
@@ -488,7 +531,7 @@ function createWorkspaceReply({
     setBusy(false);
     say(message);
     // The person should read the AI's text before anything else.
-    if ((action === "ai" || action === "prepare") && answer.ok) body.focus();
+    if ((action === "ai" || action === "prepare") && answer.ok) focusOn(body);
     else if (hadFocus) focusState();
     return answer;
   }
@@ -555,7 +598,7 @@ function createWorkspaceReply({
     confirming = undefined;
     rest();
     render();
-    if (restoreFocus) remove.focus();
+    if (restoreFocus) focusOn(remove);
   }
 
   step(remove, () => {
@@ -594,7 +637,7 @@ function createWorkspaceReply({
     confirming = group;
     rest();
     render();
-    keep.focus();
+    focusOn(keep);
   });
 
   async function changeConsent(on) {
@@ -623,7 +666,7 @@ function createWorkspaceReply({
     else if (unknown && !read) tell("Could not confirm the AI setting. Try again.");
     else tell(answer.limited ?? "Could not change the AI setting. Try again.");
     if (inReply) focusState();
-    else aiSwitchState.focus();
+    else focusOn(aiSwitchState);
   }
   step(aiOn, () => void changeConsent(true));
   step(aiOff, () => void changeConsent(false));
@@ -652,6 +695,7 @@ function createWorkspaceReply({
 
   function close() {
     generation += 1;
+    aim = undefined;
     if (selected && loaded) {
       if (dirty()) kept.set(selected.key, { text: body.value, saved: displayed });
       else kept.delete(selected.key);

@@ -5,6 +5,7 @@ The page may only ever approve and save what it shows, and nothing sends email.
 
 import json
 import re
+import time
 
 import pytest
 import test_ai_suggestions_browser as ai
@@ -137,6 +138,20 @@ def answer(body=TEXT, *, abstain=False):
     return ModelReply([(REPLY_TOOL_NAME, {"abstain": abstain, "body": body})], "tool_use", 900, 90)
 
 
+# After each step the buttons rest for a second. Tests about gestures and timing wait for
+# all of it (``real_pause``). The others meet the same pauses, but short ones. Playwright's
+# fake clock does not fit here: the page compares its clock with the time of real events.
+SHORT_PAUSE = """
+  const wait = window.setTimeout.bind(window);
+  window.setTimeout = (act, ms, ...args) => wait(act, ms === 1000 ? 50 : ms, ...args);
+"""
+
+
+@pytest.fixture
+def real_pause():
+    """Ask for the page's own pause, see ``build``."""
+
+
 def build(request, monkeypatch, pg, *, drafts_on=True, ai_on=False):
     drafts = FakeGmailDraftClient(email='<b onclick="x">mail</b>@example.com')
     model = FakeModelClient(lambda _request: answer())
@@ -157,6 +172,8 @@ def build(request, monkeypatch, pg, *, drafts_on=True, ai_on=False):
         monkeypatch.setattr(workspace_api, "AiSuggestionService", Ai)
         monkeypatch.setenv("FLOWPILOT_AI_REPLIES", "1")
     parts = request.getfixturevalue("gmail_browser")
+    if "real_pause" not in request.fixturenames:
+        parts[0].add_init_script(SHORT_PAUSE)
     parts[-1].messages = {
         "a1": message(
             part("text/plain", "Can you send the plan?"),
@@ -256,6 +273,7 @@ def test_connect_shows_the_notice_and_disconnect_keeps_gmail(reply):
 # The whole path, and what an approval covers
 
 
+@pytest.mark.usefixtures("real_pause")
 def test_prepare_write_approve_and_save_one_draft_with_the_keyboard(reply):
     from playwright.sync_api import expect
 
@@ -491,6 +509,7 @@ def test_an_uncertain_save_offers_check_gmail_before_delete(reply, found):
     assert reply.drafts.creates == 1  # The earlier draft was found, not made twice.
 
 
+@pytest.mark.usefixtures("real_pause")
 def test_the_wait_before_checking_ends_on_the_page(reply):
     from playwright.sync_api import expect
 
@@ -932,22 +951,37 @@ def on_screen(page, locator):
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
+def press(page, at, made):
+    """Click with the real mouse, saying when the person pressed (seconds since 1970).
+
+    The browser passes this on as the event's time, so a gap between two presses is exact
+    even when this process or the browser is slow to deliver the second one.
+    """
+    page.mouse.move(*at)
+    cdp = page.context.new_cdp_session(page)
+    for kind in ("mousePressed", "mouseReleased"):
+        event = {"type": kind, "x": at[0], "y": at[1], "button": "left", "clickCount": 1}
+        cdp.send("Input.dispatchMouseEvent", event | {"timestamp": made})
+    cdp.detach()
+
+
 def gesture(page, button, kind):
     """A double-click with a real mouse, or a key that is held for over two seconds."""
     from playwright.sync_api import expect
 
     expect(button).to_be_enabled()
     if isinstance(kind, int):
-        at = on_screen(page, button)
-        page.mouse.click(*at)
-        page.wait_for_timeout(kind)
-        page.mouse.click(*at)
+        at, first = on_screen(page, button), time.time()
+        press(page, at, first)
+        page.wait_for_timeout(max(0, kind - (time.time() - first) * 1000))
+        press(page, at, first + kind / 1000)
         return
     if kind == "double":  # The browser counts these two as one double-click.
         page.mouse.dblclick(*on_screen(page, button))
         return
     button.focus()
-    for _ in range(70):  # Without a key up in between, each press after the first repeats.
+    end = time.monotonic() + 2.1
+    while time.monotonic() < end:  # Without a key up, each press after the first repeats.
         page.keyboard.down(kind)
         page.wait_for_timeout(30)
     page.keyboard.up(kind)
@@ -956,6 +990,7 @@ def gesture(page, button, kind):
 GESTURES = [100, 200, 300, 450, 800, "double", "Enter", "Space"]
 
 
+@pytest.mark.usefixtures("real_pause")
 @pytest.mark.parametrize("kind", GESTURES)
 def test_one_gesture_never_approves_and_saves(reply, kind):
     from playwright.sync_api import expect
@@ -969,11 +1004,11 @@ def test_one_gesture_never_approves_and_saves(reply, kind):
     page.wait_for_timeout(500)
     assert [last for _, last, _ in reply.sent] == ["reply", "reply", "approve"]
     assert reply.drafts.creates == 0
-    # A deliberate second step still works, and a keyboard user is told where they are.
+    # A deliberate second step still works, and the keyboard is on the state until then.
+    expect(reply.part("state")).to_be_focused()
     save = reply.button("Save as Gmail draft")
     expect(save).to_be_enabled()
     if kind in ("Enter", "Space"):
-        expect(reply.part("state")).to_be_focused()
         page.keyboard.press("Tab")
         expect(save).to_be_focused()
         page.keyboard.press(kind)
@@ -983,6 +1018,7 @@ def test_one_gesture_never_approves_and_saves(reply, kind):
     assert len(reply.saves()) == 1 and reply.drafts.creates == 1
 
 
+@pytest.mark.usefixtures("real_pause")
 @pytest.mark.parametrize("kind", GESTURES)
 def test_one_gesture_never_turns_on_ai_and_sends_the_email(ai_reply, kind):
     from playwright.sync_api import expect
@@ -1010,6 +1046,7 @@ def test_one_gesture_never_turns_on_ai_and_sends_the_email(ai_reply, kind):
     assert len(ai_reply.model.requests) == 1
 
 
+@pytest.mark.usefixtures("real_pause")
 def test_a_button_rests_when_it_appears(reply):
     from playwright.sync_api import expect
 
@@ -1040,6 +1077,246 @@ def test_a_button_rests_when_it_appears(reply):
     assert len(reply.saves()) == 1
 
 
+@pytest.mark.usefixtures("real_pause")
+@pytest.mark.parametrize("gap", [100, 300, 800])
+@pytest.mark.parametrize("flow", ["Approve reply", "Turn on AI replies"])
+def test_a_second_click_leaves_the_keyboard_on_the_state(ai_reply, flow, gap):
+    """Nothing scrolls on a tall screen, so the second click meets the button just used."""
+    from playwright.sync_api import expect
+
+    page = ai_reply.page
+    page.set_viewport_size({"width": 1280, "height": 3000})
+    ai_reply.start()
+    ai_reply.prepare()
+    if flow == "Approve reply":
+        ai_reply.write()
+    before = len(ai_reply.sent)
+    gesture(page, ai_reply.button(flow), gap)
+    follows = "Save as Gmail draft" if flow == "Approve reply" else "Write with AI"
+    expect(ai_reply.button(follows)).to_be_enabled()
+    expect(ai_reply.part("state")).to_be_focused()
+    assert ai_reply.drafts.creates == 0 and ai_reply.model.requests == []
+    assert [last for _, last, _ in ai_reply.sent[before:]] in (["approve"], [])
+
+
+@pytest.mark.usefixtures("real_pause")
+def test_a_press_made_during_the_pause_does_not_count_later(reply):
+    """A busy computer can deliver a click after the pause that it was made in."""
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.start()
+    reply.prepare()
+    reply.write()
+    approve, save = reply.button("Approve reply"), reply.button("Save as Gmail draft")
+    expect(approve).to_be_enabled()
+    first = time.time()
+    press(page, on_screen(page, approve), first)
+    expect(save).to_be_enabled()
+    press(page, on_screen(page, save), first + 0.45)
+    page.wait_for_timeout(500)
+    assert reply.saves() == [] and reply.drafts.creates == 0
+    press(page, on_screen(page, save), time.time())
+    expect(reply.part("status")).to_contain_text("Nothing was sent.")
+    assert len(reply.saves()) == 1
+
+
+@pytest.mark.usefixtures("real_pause")
+def test_the_pause_starts_when_the_result_is_drawn(reply):
+    """A slow first draw must not use up the pause before the button can be seen."""
+    from playwright.sync_api import expect
+
+    reply.start()
+    reply.prepare()
+    reply.write()
+    expect(reply.button("Approve reply")).to_be_enabled()
+    announced = reply.page.evaluate(
+        """() => new Promise(done => {
+          const save = document.querySelector("#reply-save");
+          const shown = new MutationObserver(() => {
+            if (save.hidden || save.disabled) return;
+            shown.disconnect();
+            requestAnimationFrame(() => {
+              const end = performance.now() + 1200;
+              while (performance.now() < end);
+              const look = () => done(save.getAttribute("aria-disabled"));
+              requestAnimationFrame(() => setTimeout(look, 100));
+            });
+          });
+          shown.observe(save, { attributes: true });
+          document.querySelector("#reply-approve").click();
+        })"""
+    )
+    assert announced == "true"
+    expect(reply.button("Save as Gmail draft")).to_be_enabled()
+
+
+DECOY = """([x, y]) => {
+  let decoy = document.querySelector("#decoy");
+  if (!decoy) {
+    decoy = document.createElement("button");
+    decoy.id = "decoy";
+    decoy.addEventListener("click", () => { decoy.count += 1; });
+    document.body.append(decoy);
+  }
+  decoy.count = 0;
+  Object.assign(decoy.style, { position: "fixed", zIndex: 9, width: "40px", height: "40px",
+    left: `${x - 20}px`, top: `${y - 20}px` });
+}"""
+
+
+def presses(page, at, act):
+    """How many presses reach a button that is under the mouse at `at` when `act` runs."""
+    page.evaluate(DECOY, list(at))
+    act()
+    count = page.evaluate("document.querySelector('#decoy').count")
+    page.evaluate("document.querySelector('#decoy').remove()")
+    return count
+
+
+@pytest.mark.usefixtures("real_pause")
+def test_a_mouse_that_has_not_moved_presses_nothing_that_scrolled_under_it(ai_reply):
+    from playwright.sync_api import expect
+
+    page = ai_reply.page
+    ai_reply.start()
+    ai_reply.prepare()
+    others = []
+    page.on("request", lambda r: others.append(r.url) if r.url.endswith("/ai/consent") else None)
+    turn, write = ai_reply.button("Turn on AI replies"), ai_reply.button("Write with AI")
+    # Each way in which the person shows that they are looking at the page again.
+    ways = {
+        "move": lambda at: page.mouse.move(at[0] + 30, at[1]),
+        "wheel": lambda at: page.mouse.wheel(0, 1),
+        "key": lambda at: page.keyboard.press("Shift"),
+    }
+    places = [(300, "start", way) for way in ways] + [(720, "start", "move"), (720, "end", "move")]
+    for height, place, way in places:
+        page.set_viewport_size({"width": 1280, "height": height})
+        ai_reply.sql("DELETE FROM ai_reply_consents")
+        ai_reply.reopen()
+        expect(turn).to_be_enabled()
+        turn.evaluate("(e, block) => e.scrollIntoView({ block })", place)
+        box, before = turn.bounding_box(), page.evaluate("scrollY")
+        at = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        press(page, at, time.time())
+        expect(write).to_be_enabled()
+        page.wait_for_timeout(50)
+        press(page, at, time.time())  # After the pause, on whatever is there by now.
+        page.wait_for_timeout(300)
+        assert others == [] and ai_reply.model.requests == [], place
+        if height == 300:  # The state text was above the screen, so the page scrolled.
+            assert page.evaluate("scrollY") != before
+        elif page.evaluate("scrollY") == before:
+            continue
+        assert presses(page, at, lambda at=at: press(page, at, time.time())) == 0
+        # A script click, as a screen reader makes, and a mouse that has moved both work.
+        assert presses(page, at, lambda: page.evaluate("decoy.click()")) == 1
+        ways[way](at)
+        page.wait_for_timeout(50)
+        assert presses(page, at, lambda at=at: press(page, at, time.time())) == 1, way
+
+
+@pytest.mark.usefixtures("real_pause")
+def test_a_finger_can_press_the_same_place_again(ai_reply):
+    """A finger does not move over the page first, so it is held back by the pause only."""
+    from playwright.sync_api import expect
+
+    page = ai_reply.page
+    page.set_viewport_size({"width": 1280, "height": 720})
+    ai_reply.start()
+    ai_reply.prepare()
+    cdp = ai_reply.context.new_cdp_session(page)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+    turn = ai_reply.button("Turn on AI replies")
+    expect(turn).to_be_enabled()
+    turn.evaluate("e => e.scrollIntoView({ block: 'end' })")
+    box, before = turn.bounding_box(), page.evaluate("scrollY")
+    at = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    def tap():
+        point = {"x": at[0], "y": at[1]}
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(100)
+
+    tap()
+    expect(ai_reply.part("status")).to_contain_text("AI replies are on.")
+    assert presses(page, at, tap) == 0
+    expect(ai_reply.button("Write with AI")).to_be_enabled()
+    assert page.evaluate("scrollY") != before
+    page.wait_for_timeout(400)  # Two taps in quick succession would zoom instead.
+    assert presses(page, at, tap) == 1
+
+
+@pytest.mark.usefixtures("real_pause")
+def test_the_mouse_is_only_held_back_by_its_own_step(reply):
+    from playwright.sync_api import expect
+
+    page = reply.page
+    page.set_viewport_size({"width": 1280, "height": 3000})
+    reply.start()
+    reply.prepare()
+    reply.write()
+
+    def pressed(at):
+        return presses(page, at, lambda: press(page, at, time.time()))
+
+    approve, save = reply.button("Approve reply"), reply.button("Save as Gmail draft")
+    expect(approve).to_be_enabled()
+    at = on_screen(page, approve)
+    press(page, at, time.time())
+    expect(reply.part("state")).to_contain_text("Approved until")
+    assert pressed(at) == 0
+    expect(save).to_be_enabled()
+    assert pressed(at) == 1  # The page did not scroll, so the pause was all there is to it.
+
+    held = []
+    page.route("**/reply/save", lambda route: held.append(route))
+    at = on_screen(page, save)
+    press(page, at, time.time())
+    page.wait_for_timeout(1300)
+    assert held and pressed(at) == 1  # Saving takes long; the rest of the page still works.
+    held[0].continue_()
+    expect(reply.part("status")).to_contain_text("Nothing was sent.")
+
+    # The email is closed and opened by voice control while the mouse stays where it was.
+    reply.button("Close source details").evaluate("e => e.click()")
+    page.locator("#source-items button").first.evaluate("e => e.click()")
+    expect(reply.part("to")).to_have_text("ana@example.com")
+    assert pressed(at) == 1
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_unsaved_text_can_be_neither_approved_nor_saved_to_gmail(reply, approved):
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.start()
+    reply.prepare()
+    reply.write()
+    if approved:
+        reply.approve()
+    reply.part("body").fill(TEXT + " Not saved")
+    expect(reply.button("Save text")).to_be_enabled()  # The pause is over.
+    before = len(reply.sent)
+    names = ["save", "approve"] if approved else ["approve"]
+    for name in names:
+        button = reply.part(name)
+        page.mouse.click(*on_screen(page, button))
+        for key in ("Enter", "Space"):
+            button.evaluate("e => { document.activeElement.blur(); e.focus(); }")
+            page.keyboard.press(key)
+        button.evaluate("e => e.click()")
+        button.evaluate("e => e.dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+    page.wait_for_timeout(300)
+    assert reply.sent[before:] == [] and reply.drafts.creates == 0
+    expect(reply.part("body")).to_have_value(TEXT + " Not saved")
+    stored = reply.sql("SELECT state FROM reply_drafts").scalar_one()
+    assert stored == ("approved" if approved else "editing")
+
+
+@pytest.mark.usefixtures("real_pause")
 @pytest.mark.parametrize("key", ["Enter", "Space"])
 def test_a_key_held_from_save_text_takes_one_step(reply, key):
     from playwright.sync_api import expect
@@ -1054,6 +1331,7 @@ def test_a_key_held_from_save_text_takes_one_step(reply, key):
     assert reply.sql("SELECT state FROM reply_drafts").scalar_one() == "editing"
 
 
+@pytest.mark.usefixtures("real_pause")
 @pytest.mark.parametrize("kind", [300, "Enter"])
 def test_one_gesture_never_retries_or_discards(reply, kind):
     from playwright.sync_api import expect
@@ -1076,6 +1354,7 @@ def test_one_gesture_never_retries_or_discards(reply, kind):
 # What stays on the page
 
 
+@pytest.mark.usefixtures("real_pause")
 @pytest.mark.parametrize("again", [False, True], ids=["connect", "connect-again"])
 def test_staying_after_connect_keeps_the_connection_usable(reply, again):
     from playwright.sync_api import expect
@@ -1112,6 +1391,43 @@ def test_staying_after_connect_keeps_the_connection_usable(reply, again):
     assert seen == ["beforeunload"]
     connect.click()
     page.get_by_role("link", name="Allow").wait_for()
+
+
+@pytest.mark.parametrize("late", ["disconnect", "read"])
+def test_disconnecting_while_the_connection_is_read_again(reply, late):
+    """A failed save reads the connection again, which must not lose the disconnection."""
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.drafts.create_error = DraftRefused("refused")
+    reply.approved()
+    held = {}
+    page.route("**/reply/save", lambda route: held.update(save=route))
+    page.route("**/gmaildraft/disconnect", lambda route: held.update(disconnect=route))
+    page.route("**/connections/gmaildraft", lambda route: held.update(read=route))
+    reply.save()
+    if late == "disconnect":
+        reply.button("Disconnect Gmail drafts").click()
+        page.wait_for_function("document.querySelector('#gmaildraft-disconnect').disabled")
+    page.wait_for_timeout(200)
+    held["save"].fulfill(response=held["save"].fetch())
+    expect(reply.part("status")).to_have_text("Could not save the draft in Gmail.")
+    if late == "read":
+        page.wait_for_timeout(200)
+        before = held["read"].fetch()  # Still connected when this was read.
+        reply.button("Disconnect Gmail drafts").click()
+        page.wait_for_timeout(200)
+    elif "read" in held:
+        held["read"].continue_()
+    held["disconnect"].fulfill(response=held["disconnect"].fetch())
+    state = page.locator("#gmaildraft-state")
+    expect(state).to_contain_text("Gmail drafts disconnected.")
+    if late == "read":
+        held["read"].fulfill(response=before)
+        page.wait_for_timeout(300)
+    expect(state).to_contain_text("Gmail drafts disconnected.")
+    expect(reply.button("Connect Gmail drafts")).to_be_enabled()
+    expect(reply.part("connect-hint")).to_have_text("Connect Gmail drafts below first.")
 
 
 PERSONAL = ["account", "to", "subject", "other-text", "state", "body"]
