@@ -13,8 +13,17 @@ from sqlalchemy import Engine
 
 from flowpilot_api.gmail_draft_client import GMAIL_COMPOSE, GmailDraftClient, HttpGmailDraftClient
 from flowpilot_api.google_client import AUTHORIZE_URL, GOOGLE_ISSUER
-from flowpilot_api.google_connections import GoogleConnectionService, google_settings
+from flowpilot_api.google_connections import (
+    GoogleConnectionService,
+    google_settings,
+    require_own_project,
+)
 from flowpilot_api.provider_connections import Account, ProviderSettings, ProviderSpec
+
+# The owner has not approved the notice below (``disclosure``) yet, so hosted mode refuses
+# to start with the feature on. Only the owner can approve it. A test pins the text, so
+# any change to it must be approved again and the pin updated.
+NOTICE_APPROVED = False
 
 GMAIL_DRAFTS = ProviderSpec(
     name="gmaildraft",
@@ -34,7 +43,6 @@ GMAIL_DRAFTS = ProviderSpec(
         " Nothing was connected."
     ),
     disclosure_version=1,
-    # Awaiting the owner's approval before the feature is turned on (0121a).
     disclosure=(
         "Connecting lets FlowPilot save reply drafts in your Gmail. Google's permission also"
         " allows sending and changing email; FlowPilot only creates a draft after you approve"
@@ -56,17 +64,31 @@ class GmailDraftSettings(ProviderSettings):
             client_id="FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID",
             client_secret="FLOWPILOT_GMAIL_DRAFTS_CLIENT_SECRET",
         )
-        if found is not None and env.get("FLOWPILOT_GMAIL", "0") != "1":
+        if found is None:
+            return cls(enabled=False)
+        if env.get("FLOWPILOT_GMAIL", "0") != "1":
             raise ValueError("FLOWPILOT_GMAIL_DRAFTS requires FLOWPILOT_GMAIL=1")
-        return cls(enabled=False) if found is None else cls(True, *found)
+        others = ["FLOWPILOT_GOOGLE_CLIENT_ID"]
+        if env.get("FLOWPILOT_CALENDAR", "0") == "1":
+            others.append("FLOWPILOT_CALENDAR_CLIENT_ID")
+        for other in others:
+            require_own_project(env, GMAIL_DRAFTS.label, "FLOWPILOT_GMAIL_DRAFTS_CLIENT_ID", other)
+        return cls(True, *found)
 
 
 class GmailDraftConnectionService(GoogleConnectionService[GmailDraftClient]):
     spec = GMAIL_DRAFTS
 
     @classmethod
-    def from_environment(cls, engine: Engine, origin: str | None) -> "GmailDraftConnectionService":
-        return cls(engine, GmailDraftSettings.from_environment(), origin=origin)
+    def from_environment(
+        cls, engine: Engine, origin: str | None, *, hosted: bool
+    ) -> "GmailDraftConnectionService":
+        settings = GmailDraftSettings.from_environment()
+        if settings.enabled and hosted and not NOTICE_APPROVED:
+            raise ValueError(
+                "FLOWPILOT_GMAIL_DRAFTS needs the owner to approve the Gmail drafts notice shown"
+            )
+        return cls(engine, settings, origin=origin)
 
     def _http_client(self, settings: ProviderSettings) -> GmailDraftClient:
         return HttpGmailDraftClient(settings.client_id, settings.client_secret)

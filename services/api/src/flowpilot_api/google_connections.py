@@ -1,7 +1,7 @@
 """What every Google connection checks: settings, the grant, and access tokens (0116).
 
-Gmail and Google Calendar use separate Google Cloud projects, because revoking one
-Google grant removes every scope the same project was given.
+Gmail, Google Calendar and Gmail drafts use separate Google Cloud projects, because
+revoking one Google grant removes every scope the same project was given.
 """
 
 import re
@@ -46,6 +46,20 @@ def google_settings(
     if not _SECRET.fullmatch(secret):
         raise ValueError(f"{label} connections require {client_secret}")
     return identifier, secret, TokenKeys.from_environment(env)
+
+
+def require_own_project(env: Mapping[str, str], label: str, client_id: str, other: str) -> None:
+    """Refuse two client IDs, named by these variables, from one Google Cloud project.
+
+    A client ID starts with its project's number, then "-" or, in old ones, ".". One
+    project for both would make disconnecting either remove the other.
+    """
+    mine, theirs = (re.split("[-.]", env.get(name, ""))[0] for name in (client_id, other))
+    if mine == theirs:
+        raise ValueError(
+            f"{label} needs its own Google Cloud project and client:"
+            f" {client_id} and {other} are from the same project"
+        )
 
 
 class GoogleOAuth(Protocol):
