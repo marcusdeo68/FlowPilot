@@ -6,7 +6,6 @@ revoking one Google grant removes every scope the same project was given (decisi
 """
 
 import os
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -15,7 +14,11 @@ from sqlalchemy import Engine, text
 
 from flowpilot_api.calendar_client import CALENDAR_READONLY, CalendarClient, HttpCalendarClient
 from flowpilot_api.google_client import AUTHORIZE_URL, GOOGLE_ISSUER
-from flowpilot_api.google_connections import GoogleConnectionService, google_settings
+from flowpilot_api.google_connections import (
+    GoogleConnectionService,
+    google_settings,
+    require_own_project,
+)
 from flowpilot_api.plain_text import one_line
 from flowpilot_api.provider_connections import (
     Account,
@@ -70,11 +73,9 @@ class CalendarSettings(ProviderSettings):
         )
         if found is None:
             return cls(enabled=False)
-        # A client ID starts with its project's number, then "-" or, in old ones, ".". One
-        # project for both would make disconnecting either remove the other.
-        gmail = env.get("FLOWPILOT_GOOGLE_CLIENT_ID", "")
-        if re.split("[-.]", found[0])[0] == re.split("[-.]", gmail)[0]:
-            raise ValueError("Google Calendar needs its own Google Cloud project and client")
+        require_own_project(
+            env, CALENDAR.label, "FLOWPILOT_CALENDAR_CLIENT_ID", "FLOWPILOT_GOOGLE_CLIENT_ID"
+        )
         return cls(True, *found)
 
 

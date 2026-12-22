@@ -579,6 +579,10 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
   separate Google Cloud project. Google lists the scope as restricted
   ([scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)), so outside
   testing mode (listed test users) it needs Google's restricted-scope verification.
+- **Startup guards ([0129](implementation/0129-drafts-startup-guards.md)).** FlowPilot refuses
+  to start when drafts share a Google project with Gmail or an enabled Calendar. Hosted mode
+  also refuses drafts until the owner approves the connection notice, which a test pins by
+  hash (not approved yet).
 - **What it could do.** The scope also allows sending and changing email. FlowPilot's
   client has no such call. Every draft follows a human approval of its exact recipient,
   subject, body and thread, bound to a version and a hash, and expiring after 15 minutes.
