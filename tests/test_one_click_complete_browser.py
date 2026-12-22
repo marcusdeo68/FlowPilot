@@ -138,7 +138,7 @@ def test_circle_by_status_and_start_in_the_details(login_browser):
 
     # Blocked: the circle resumes, says so, and keeps the details shut.
     stuck_row = row(page, "Stuck chore")
-    circle(page, "Stuck chore", "Resume task").click()
+    circle(page, "Stuck chore", "Resume").click()
     expect(stuck_row.locator(".row-status")).to_have_text("active")
     expect(page.locator(".work-entry[open]")).to_have_count(0)
     expect(circle(page, "Stuck chore")).to_be_focused()
@@ -299,7 +299,7 @@ def test_double_click_on_undo_or_a_blocked_circle_acts_once(login_browser):
     page.reload()
     lb.wait_for_workspace_list(page)
     sent.clear()
-    x, y = center(circle(page, "Beta", "Resume task"))
+    x, y = center(circle(page, "Beta", "Resume"))
     page.mouse.click(x, y)
     expect(row(page, "Beta").locator(".row-status")).to_have_text("active")
     page.mouse.click(x, y)
@@ -431,6 +431,7 @@ def test_refused_or_uncertain_completion_says_so(login_browser, answer):
     retry = page.get_by_role("button", name="Retry work list", exact=True)
     expect(retry).to_be_focused()
     expect(undo_button(page)).to_be_hidden()
+    assert page.evaluate("quickPress === undefined")  # Retry works at once.
     if answer in (403, 404):
         expect(page.locator("#work-items > li")).to_have_count(0)
     else:

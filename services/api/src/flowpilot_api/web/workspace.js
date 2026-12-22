@@ -1229,7 +1229,7 @@ function renderItem(item, today, order = 0) {
     const quick = document.createElement("button");
     quick.className = "row-action";
     quick.type = "button";
-    const verb = advance === "completed" ? "Complete task" : "Resume task";
+    const verb = advance === "completed" ? "Complete task" : "Resume";
     quick.setAttribute("aria-label", verb + ": " + item.data.title);
     quick.title = verb;
     quick.addEventListener("click", event => {
@@ -1982,6 +1982,7 @@ function focusWorkResult(id, quick = false) {
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
+  quickPress = undefined;
   if (!focusLost()) return;
   const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
   const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
@@ -1992,7 +1993,8 @@ function focusAfterDenied() {
 // A conflict or an unconfirmed change keeps the row but disables its buttons
 // until the list reloads; Retry work list is the step the message names (0096).
 function focusRetryWork() {
-  settleQuickPress();
+  // Nothing moved into place, and Retry is safe: the next press always counts.
+  quickPress = undefined;
   if (focusLost()) retryWork.focus();
 }
 

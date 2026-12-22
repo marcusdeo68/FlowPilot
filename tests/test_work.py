@@ -6,7 +6,10 @@ from pydantic import TypeAdapter, ValidationError
 def test_types_have_distinct_lifecycles():
     assert can_change_work_status(Commitment(title="Promise"), "confirmed")
     assert not can_change_work_status(Task(title="Task"), "confirmed")
-    assert not can_change_work_status(Task(title="Task"), "completed")
+    # An open task completes directly (0142); a commitment or a blocked task does not.
+    assert can_change_work_status(Task(title="Task"), "completed")
+    assert not can_change_work_status(Commitment(title="Promise", status="confirmed"), "completed")
+    assert not can_change_work_status(Task(title="Task", status="blocked"), "completed")
     assert can_change_work_status(Task(title="Task", status="active"), "completed")
     assert not can_change_work_status(Task(title="Task", status="completed"), "active")
 

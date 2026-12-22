@@ -6,7 +6,7 @@ beside a message that names the task. The owner approved this on 2026-12-22.
 | Task is | The circle | Its name for screen readers |
 |---|---|---|
 | open or active | completes it | "Complete task: Water the plants" |
-| blocked | resumes it (active) | "Resume task: Water the plants" |
+| blocked | resumes it (active) | "Resume: Water the plants" |
 | completed or canceled | is a mark, not a button | none |
 
 - Pressing the circle never opens the details panel. **Start task** is still there, under
@@ -18,8 +18,8 @@ beside a message that names the task. The owner approved this on 2026-12-22.
   [0066](0066-reopen-finished-tasks.md) it returns to **open**, even if it was active: the
   earlier status is in the history, not on the task, and one press on **Start task** restores
   it. The Help page says so.
-- After a completion, focus goes to Undo. After Undo or **Resume task** on the circle, it goes
-  to that row's circle.
+- After a completion, focus goes to Undo. After Undo, or after resuming on the circle, it
+  goes to that row's circle.
 
 ## Example
 
@@ -44,7 +44,8 @@ task's history has one new event, `status_changed` from `open` to `completed`.
    change and its reload run, for 500 ms after the page shows the result, and when the system
    counts it as part of a double click. For the keyboard, "same place" is wherever the page put
    the focus. Holding Enter down never repeats on a circle or Undo. A press anywhere else
-   always counts, so ticking off several tasks quickly works.
+   always counts, so ticking off several tasks quickly works. After a refused or uncertain
+   answer the guard ends, so **Retry work list** works at once (0096).
 
 ## Why it is structured this way
 
