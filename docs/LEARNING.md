@@ -945,3 +945,8 @@ Read [0135](implementation/0135-strip-board.md). In `workspace.css`, change the 
 slides late strips from `margin-inline` to `transform: translateX(...)`, open a late task on
 Today and see where its details panel goes. Then look up "containing block" for
 `position: fixed` and explain it.
+## Change one thing at a time
+
+Read [0132](implementation/0132-firefox-crash-in-ci.md). Both CI crashes had both the new
+page and the new test wait. In the table, find the two rows that separate them, and say what
+each one proves: that the page is not needed for the crash, or that it is not enough.

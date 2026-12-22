@@ -741,7 +741,7 @@ function syncWorkControls() {
   notesPanel.inert = accessPanel.inert = dataPanel.inert = workspaceSelectionBusy || invitationSaving;
   inboxPanel.inert = workPanel.inert = invitationSaving;
   const checklistPending = checklist.pending();
-  invitationsPanel.inert = workspaceSelectionBusy || accessSaving || notesBusy || editorOpen
+  invitationsPanel.inert = workspaceSelectionBusy || accessSaving || dataSaving || notesBusy || editorOpen
     || inboxSaving || taskUpdate === "pending" || checklistPending;
   goToInvitations.disabled = invitationsPanel.inert;
   workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || checklistPending
