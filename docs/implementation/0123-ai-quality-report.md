@@ -19,7 +19,7 @@ A signed-in person can ask how well the AI has worked for them:
 - **Latency**: how long the model took (median and 95th percentile).
 
 It is on whether or not AI is turned on: with AI off it shows past use, or zeros. There is
-no page yet (UI work); the route is ready for one.
+a page in **Your data** since [0128](0128-ai-quality-view.md).
 
 ## Request and data path
 
@@ -103,5 +103,5 @@ tests fail.
 
 ## Next
 
-A page for the report (UI work). Skipped counts were added in
+The page is [0128](0128-ai-quality-view.md). Skipped counts were added in
 [0123b](0123b-skipped-suggestion-counts.md).

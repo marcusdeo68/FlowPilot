@@ -926,6 +926,12 @@ wide screen, then inspect a task. Why can the metadata move below its title
 even though the window width stayed constant? Find the container query in
 workspace.css and compare keyboard focus before and after pressing Escape.
 
+## Late answers
+
+Read [0128](implementation/0128-ai-quality-view.md). In `workspace-quality.js`, remove the
+`version !== generation` checks from `load()` and predict which tests in
+`tests/test_ai_quality_browser.py` fail. Then explain why a null rate must not be shown as 0%.
+
 ## Cold start versus warm
 
 Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` with

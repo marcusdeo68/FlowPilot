@@ -91,4 +91,4 @@ earlier AI migrations refuse while their data exists.
 
 ## Next
 
-A page for the report (UI work).
+The page is [0128](0128-ai-quality-view.md).
