@@ -381,9 +381,12 @@ def wait_for_workspace_list(page):
     """
     from playwright.sync_api import expect
 
-    refresh = page.locator("#refresh-workspaces")
+    # Not to_have_js_property: it runs in the page's own JavaScript world, and when it has to
+    # wait, Playwright reads ARIA elements there. Firefox before 163 crashes when a second
+    # world, such as get_by_label, reads the same elements (FP-090).
+    refresh = page.locator("#refresh-workspaces:not([hidden])")
     # A cold first load on a busy host can be slow; allow 30 s, longer than the page default.
-    expect(refresh).to_have_js_property("hidden", False, timeout=30_000)
+    expect(refresh).to_be_attached(timeout=30_000)
     expect(refresh).to_be_enabled(timeout=30_000)
 
 
