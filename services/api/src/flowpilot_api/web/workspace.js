@@ -211,6 +211,7 @@ const inbox = createWorkspaceInbox({
     syncWorkControls();
   },
   denyWrites: clearWorkspaceWriteHint,
+  reloadDrafts: () => gmailDrafts.show(),
   openWork(workId) {
     openWorkItems("", workId);
   },
@@ -417,6 +418,16 @@ const gmail = createWorkspaceConnection({
   target: importTarget,
   imported: () => inbox.reload(),
 });
+// A second Google permission, only for saving approved replies as drafts (0121a).
+const gmailDrafts = createWorkspaceConnection({
+  name: "gmaildraft",
+  label: "Gmail drafts",
+  words: GMAIL_DRAFT_WORDS,
+  request,
+  expired,
+  target: () => undefined,
+  changed: current => inbox.draftsChanged(current),
+});
 // Events are loaded when the person opens Today or Work items, so nothing reloads here.
 const calendar = createWorkspaceConnection({
   name: "calendar",
@@ -549,6 +560,7 @@ function clearSession() {
   invitations.clear();
   pilotFeedback.clear();
   gmail.clear();
+  gmailDrafts.clear();
   calendar.clear();
   slack.clear();
   clearTodayLists();
@@ -577,8 +589,9 @@ function clearSession() {
 }
 
 function signedOut(message) {
+  const lost = inbox.unsaved();
   clearSession();
-  sessionStatus.textContent = message;
+  sessionStatus.textContent = message + (lost ? " Unsaved reply text was cleared." : "");
   signIn.hidden = !loginEnabled;
   // With provider sign-out, an expired session still offers ending the
   // provider session, which outlives FlowPilot's 15-minute session.
@@ -2219,6 +2232,7 @@ async function start() {
     workspace.hidden = signOut.hidden = false;
     pilotFeedback.show(current);
     gmail.show();
+    gmailDrafts.show();
     calendar.show();
     slack.show();
     place.resume();
@@ -2231,6 +2245,7 @@ async function start() {
 }
 
 async function endSession() {
+  if (inbox.unsaved() && !window.confirm("Your reply text is not saved. Sign out and lose it?")) return;
   const token = session?.csrf_token;
   // Signing out forgets saved reminder choices; an expired session keeps them (0089).
   reminders.forget();

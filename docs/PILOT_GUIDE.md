@@ -192,6 +192,10 @@ If you import emails from Gmail, open one in **Private inbox** and choose **Sugg
 tasks with AI**. That sends this one email, with its sender, date and subject, to
 Anthropic. If it finds several tasks, choose each one under the email to review it.
 
+If replies are enabled, an imported email also has a **Reply** section. Connect **Gmail
+drafts**, write your reply, approve it, then choose **Save as Gmail draft**. FlowPilot
+never sends email: you send the draft yourself from Gmail.
+
 ## Owner runbook
 
 ### Add a friend

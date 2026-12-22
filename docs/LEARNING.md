@@ -925,3 +925,11 @@ Read [0125](implementation/0125-workspace-shell.md). Open a project on a
 wide screen, then inspect a task. Why can the metadata move below its title
 even though the window width stayed constant? Find the container query in
 workspace.css and compare keyboard focus before and after pressing Escape.
+
+## Approve what you saw
+
+Read [0127](implementation/0127-reply-page.md). In `workspace-reply.js`, make Approve read
+the reply again just before sending, and use that version. Which test in
+`tests/test_reply_browser.py` fails, and what did the person approve? Then remove the line
+in `setView` that drops a decided save's request ID. Which test fails, and why does the
+server answer 200 to the next save but create nothing?

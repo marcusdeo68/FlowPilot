@@ -8,6 +8,7 @@ function createWorkspaceInbox({
   openWork,
   lockWorkNavigation,
   denyWrites,
+  reloadDrafts,
 }) {
   const addSource = document.querySelector("#add-source");
   const refresh = document.querySelector("#refresh-inbox");
@@ -88,6 +89,22 @@ function createWorkspaceInbox({
     settingsChanged: () => syncControls(),
   });
 
+  // The reply to an imported email (0127). It shares the same navigation lock.
+  const reply = createWorkspaceReply({
+    expired,
+    writeLimitProblem,
+    writeAdmitted,
+    lock(value) {
+      setSaving(value);
+      syncControls();
+    },
+    forbidden() {
+      showForbidden(context);
+      refresh.focus();
+    },
+    reloadConnection: reloadDrafts,
+  });
+
   // Every suggestion of the open source, whichever one is shown.
   function allSuggestions() {
     return opened?.suggestions ?? (opened?.proposal ? [opened.proposal] : []);
@@ -151,6 +168,7 @@ function createWorkspaceInbox({
     deleteHint.hidden = !loaded || !inUse;
     deleteSource.disabled = saving;
     syncEmail(dirty || invalidDate, stale);
+    reply.sync(saving || Boolean(confirming));
     if (confirming) {
       // An open confirmation waits for an answer before anything else changes.
       for (const button of list.querySelectorAll("button")) button.disabled = true;
@@ -192,6 +210,7 @@ function createWorkspaceInbox({
     }
     if (previewFields.reference.textContent.startsWith("gmail:")) {
       text += " The email stays in Gmail, and FlowPilot will not import it again for a year after it was first imported.";
+      text += reply.deleteWarning();
     } else if (previewFields.reference.textContent.startsWith("slack:")) {
       text += " The message stays in Slack, and FlowPilot will not import it again while Slack is connected.";
     }
@@ -233,6 +252,7 @@ function createWorkspaceInbox({
       if (context !== active || opened !== selection) return;
       closeConfirm(false);
       setSaving(false);
+      reply.discard();
       void loadInbox(false, "Source deleted.");
       focusAfter = refresh;
     } catch (status) {
@@ -268,6 +288,7 @@ function createWorkspaceInbox({
 
   function closeDetail() {
     closeConfirm(false);
+    reply.close();
     opened?.source.button?.removeAttribute("aria-current");
     opened = undefined;
     detail.hidden = preview.hidden = proposalForm.hidden = true;
@@ -543,6 +564,7 @@ function createWorkspaceInbox({
       loading.textContent = "";
       if (selection.suggestions) renderSuggestions(selection, proposal);
       else renderProposal(selection, proposal);
+      if (data.reference.startsWith("gmail:")) reply.open(active, source.entry.id);
     } catch (status) {
       if (context !== active || opened !== selection || expired(status)) return;
       if (status === 403) showForbidden(active);
@@ -707,10 +729,14 @@ function createWorkspaceInbox({
     signedOut() {
       clear();
       ai.forget();
+      reply.forget();
     },
+    draftsChanged: reply.connection,
+    // Reply text that is not saved, here or in an email that was closed.
+    unsaved: reply.unsaved,
     // New emails arrived. Reloading closes the open source, so never drop a draft.
     reload() {
-      const draft = hasChanges() || dueDate.validity.badInput;
+      const draft = hasChanges() || dueDate.validity.badInput || reply.dirty();
       if (saving || confirming || draft) feedback.textContent = "Refresh the inbox to see what changed.";
       else void loadInbox();
     },

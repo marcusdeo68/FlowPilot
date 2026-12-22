@@ -6,6 +6,12 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0127](implementation/0127-reply-page.md) adds the page for replies: a **Gmail drafts**
+  connection panel, and a **Reply** section on an imported email to write (or let the AI
+  write), approve and save a Gmail draft. Nothing is sent. It is hidden while
+  `FLOWPILOT_GMAIL_DRAFTS` is off, which it still is. No API or migration change. Open
+  verification gaps: never run against real Gmail or a real model, and the owner has not
+  approved the connection notice.
 - [0123b](implementation/0123b-skipped-suggestion-counts.md) stores, with each settled note
   or email AI request, how many candidates were proposed or skipped as duplicate,
   ungrounded or not a task (migration 0035, decision 0067), and the AI quality report shows
@@ -75,13 +81,13 @@ verification for each revision. Update this file when an item's state changes.
 - [0121b](implementation/0121b-ai-reply-drafts.md) lets the AI write the first text of an
   empty reply, which the person still edits and approves (decision 0065, migration 0034).
   Off unless `FLOWPILOT_AI_REPLIES=1`; hosted mode refuses it unless the owner approved its
-  notice (version 2 was, on 2026-12-19, in 0121c). Tested with a fake model only; no page yet.
+  notice (version 2 was, on 2026-12-19, in 0121c). Tested with a fake model only; the page is 0127.
 - [0122](implementation/0122-reply-draft-safety.md) fixes FP-083 and FP-084: Check Gmail
   also looks outside the email's thread, and the 90-day cleanup keeps an email while its
   reply is saving or uncertain.
 - [0121a](implementation/0121a-gmail-reply-drafts.md) saves a reply the person approved
   as a draft in their Gmail, through a separate Gmail drafts connection (decision 0064,
-  migration 0032). Nothing is sent. Off unless `FLOWPILOT_GMAIL_DRAFTS=1`; no page yet.
+  migration 0032). Nothing is sent. Off unless `FLOWPILOT_GMAIL_DRAFTS=1`; the page is 0127.
   Open verification gaps: never run against real Gmail, including whether Gmail keeps the
   draft's Message-ID; the owner has not approved the connection notice yet.
 - [0120](implementation/0120-scheduled-cleanup.md) lets a weekly GitHub Actions job start

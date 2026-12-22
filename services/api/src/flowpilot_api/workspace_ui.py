@@ -126,6 +126,10 @@ def workspace_ui(
     def connections_script():
         return FileResponse(ASSETS / "workspace-connections.js", media_type="text/javascript")
 
+    @router.get(WORKSPACE_URL + "-reply.js", include_in_schema=False)
+    def reply_script():
+        return FileResponse(ASSETS / "workspace-reply.js", media_type="text/javascript")
+
     @router.get(WORKSPACE_URL + "-week.js", include_in_schema=False)
     def week_script():
         return FileResponse(ASSETS / "workspace-week.js", media_type="text/javascript")

@@ -7,6 +7,7 @@
   <title>Workspaces · FlowPilot</title>
   <link rel="stylesheet" href="/api/v2/workspace.css">
   <script src="/api/v2/workspace-ai.js" defer></script>
+  <script src="/api/v2/workspace-reply.js" defer></script>
   <script src="/api/v2/workspace-inbox.js" defer></script>
   <script src="/api/v2/workspace-notes.js" defer></script>
   <script src="/api/v2/workspace-events.js" defer></script>
@@ -710,6 +711,46 @@
           </div>
           <p id="source-delete-hint" hidden>A task uses this source. To delete it, cancel and delete that task first; shared tasks cannot be deleted.</p>
           <p id="proposal-feedback" role="status"></p>
+          <section id="reply-panel" aria-labelledby="reply-heading" hidden>
+            <h4 id="reply-heading" tabindex="-1">Reply</h4>
+            <p id="reply-notice">FlowPilot never sends email. It saves a draft in Gmail, and you send it from there.</p>
+            <p id="reply-connect-hint" hidden></p>
+            <dl id="reply-fields" hidden>
+              <dt>Gmail account</dt><dd id="reply-account"></dd>
+              <dt>To</dt><dd id="reply-to"></dd>
+              <dt>Subject</dt><dd id="reply-subject"></dd>
+            </dl>
+            <p id="reply-to-warning" hidden>This reply goes to a different address than the sender's. Check it before you approve.</p>
+            <div id="reply-ai" hidden>
+              <p id="reply-ai-disclosure"></p>
+              <div class="actions">
+                <button id="reply-ai-write" type="button" aria-describedby="reply-ai-disclosure">Write with AI</button>
+                <button id="reply-ai-on" type="button" aria-describedby="reply-ai-disclosure">Turn on AI replies</button>
+                <button id="reply-ai-off" type="button">Turn off AI replies</button>
+              </div>
+            </div>
+            <form id="reply-form" aria-label="Reply text" hidden>
+              <label for="reply-body">Reply text</label>
+              <textarea id="reply-body" rows="8" maxlength="5000" dir="auto" aria-describedby="reply-count reply-state"></textarea>
+              <p id="reply-count"></p>
+              <button id="reply-save-text" type="submit">Save text</button>
+            </form>
+            <div id="reply-other" hidden>
+              <p>The saved reply is different:</p>
+              <p id="reply-other-text" dir="auto"></p>
+              <button id="reply-use-saved" type="button">Use the saved text</button>
+            </div>
+            <p id="reply-state"></p>
+            <div class="actions">
+              <button id="reply-prepare" type="button" hidden>Prepare reply</button>
+              <button id="reply-approve" type="button" hidden>Approve reply</button>
+              <button id="reply-save" type="button" hidden>Save as Gmail draft</button>
+              <button id="reply-check" type="button" hidden>Check Gmail</button>
+              <button id="reply-reload" type="button" hidden>Check again</button>
+              <button id="reply-delete" type="button" class="btn-danger" hidden>Delete reply…</button>
+            </div>
+            <p id="reply-status" role="status"></p>
+          </section>
         </section>
         <section id="ai-panel" aria-labelledby="ai-heading" hidden>
           <h3 id="ai-heading">Suggest tasks from text</h3>
@@ -737,6 +778,16 @@
             <button id="gmail-import" type="button" hidden>Import labelled emails</button>
             <button id="gmail-connect" type="button" hidden>Connect Gmail</button>
             <button id="gmail-disconnect" type="button" hidden>Disconnect Gmail</button>
+          </div>
+        </section>
+        <section id="gmaildraft-panel" aria-labelledby="gmaildraft-heading" hidden>
+          <h3 id="gmaildraft-heading">Gmail drafts</h3>
+          <p id="gmaildraft-disclosure"></p>
+          <p id="gmaildraft-state" role="status"></p>
+          <p id="gmaildraft-import-status" role="status"></p>
+          <div class="actions">
+            <button id="gmaildraft-connect" type="button" hidden>Connect Gmail drafts</button>
+            <button id="gmaildraft-disconnect" type="button" hidden>Disconnect Gmail drafts</button>
           </div>
         </section>
         <section id="calendar-panel" aria-labelledby="calendar-heading" hidden>

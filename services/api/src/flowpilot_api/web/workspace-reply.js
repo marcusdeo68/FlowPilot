@@ -1,0 +1,605 @@
+"use strict";
+
+// A reply to one imported Gmail email (0121a, 0121b): prepare it, write it or let the AI
+// write the first text, approve exactly what is shown, and save it as a draft in Gmail.
+// Nothing here sends email. Hidden unless the server reports Gmail drafts as available.
+//
+// Two rules keep it honest. Approve and Save send the version and hash of the reply on
+// screen, and are off while the text differs from it. After any answer that leaves the
+// outcome open, the reply is read again, and typed text is never replaced by that.
+function createWorkspaceReply({
+  expired, writeLimitProblem, writeAdmitted, forbidden, lock, reloadConnection,
+}) {
+  const find = name => document.querySelector("#reply-" + name);
+  const panel = find("panel");
+  const heading = find("heading");
+  const connectHint = find("connect-hint");
+  const fields = find("fields");
+  const account = find("account");
+  const to = find("to");
+  const toWarning = find("to-warning");
+  const subject = find("subject");
+  const stateText = find("state");
+  const form = find("form");
+  const body = find("body");
+  const count = find("count");
+  const saveText = find("save-text");
+  const other = find("other");
+  const otherText = find("other-text");
+  const useSaved = find("use-saved");
+  const prepare = find("prepare");
+  const approve = find("approve");
+  const save = find("save");
+  const check = find("check");
+  const reloadReply = find("reload");
+  const remove = find("delete");
+  const status = find("status");
+  const aiPart = find("ai");
+  const aiDisclosure = find("ai-disclosure");
+  const aiOn = find("ai-on");
+  const aiOff = find("ai-off");
+  const aiWrite = find("ai-write");
+
+  const EDITABLE = ["editing", "approved", "failed"];
+  let generation = 0;
+  let drafts; // The Gmail drafts connection, or undefined while the feature is off.
+  let selected; // { base, csrf, canWrite, path, key } of the open email.
+  let loaded = false;
+  let view; // The reply as the server last reported it; undefined when there is none.
+  let displayed = ""; // The saved text that `view` stands for.
+  let changedElsewhere = false;
+  let reapprove = false;
+  let busy = false;
+  let locked = false;
+  let waiting; // Timer until Gmail may be checked.
+  let confirming;
+  let aiSettings;
+  // Unsaved text of emails that were closed, until it is saved or the person signs out.
+  const kept = new Map();
+  // Requests whose answer was lost. Trying again with the same ID cannot act twice.
+  const unconfirmed = new Map();
+
+  const editable = () => EDITABLE.includes(view?.state);
+  const dirty = () => loaded && body.value !== displayed;
+  const unsaved = () => dirty() || kept.size > 0;
+  const saveKey = () => `save ${selected.key} ${view.version} ${view.payload_sha256}`;
+
+  function stateMessage() {
+    if (!loaded) return "";
+    if (!view) return "";
+    if (dirty() && editable()) {
+      return view.state === "approved"
+        ? "You changed the text. Save it, then approve it again."
+        : "Save the text before approving.";
+    }
+    switch (view.state) {
+      case "editing":
+        if (!view.body.trim()) return "Write your reply.";
+        return (view.body_origin === "ai" ? "The AI wrote this text. " : "")
+          + "Check the recipient, subject and text, then approve.";
+      case "approved": {
+        const until = new Date(view.approval_expires_at)
+          .toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        return reapprove ? "Approve this reply again before saving it."
+          : `Approved until ${until}. Nothing is in Gmail yet.`;
+      }
+      case "saving":
+        return "Still saving to Gmail.";
+      case "uncertain":
+        return "The draft may or may not be in Gmail. "
+          + (waiting ? `You can check in ${waitText(view.retry_after)}.` : "Check Gmail to find out.");
+      case "failed":
+        return "This attempt did not save a draft. Approve the reply again to retry. If it keeps "
+          + "failing, look in Gmail, then delete this reply and write it again.";
+      default:
+        return "Saved in your Gmail drafts. Nothing was sent."
+          + (view.threaded === false ? " Gmail may show the draft outside the conversation." : "");
+    }
+  }
+
+  function render() {
+    const shown = Boolean(drafts && selected?.canWrite);
+    panel.hidden = !shown;
+    if (!shown) return;
+    const active = drafts.connected && drafts.status === "active";
+    const off = busy || locked || Boolean(confirming);
+    const state = view?.state;
+    const changed = dirty();
+    const empty = !body.value;
+    connectHint.hidden = !loaded || active || state === "saved";
+    connectHint.textContent = drafts.connected
+      ? "Gmail drafts access expired. Connect again below to continue."
+      : "Connect Gmail drafts below first.";
+    fields.hidden = !view;
+    account.textContent = view?.account_email ?? "";
+    to.textContent = view?.to ?? "";
+    subject.textContent = view?.subject ?? "";
+    toWarning.hidden = !view?.reply_to_differs;
+    stateText.textContent = stateMessage();
+    // Text without a reply is text whose reply was deleted elsewhere: still show it.
+    form.hidden = !loaded || (!view && !changed);
+    body.readOnly = off || Boolean(view && !editable());
+    count.textContent = `${body.value.length.toLocaleString("en-US")} of 5,000 characters`;
+    other.hidden = !(view && changed && (changedElsewhere || !editable()));
+    otherText.textContent = other.hidden ? "" : view.body;
+    saveText.hidden = !editable();
+    saveText.disabled = off || !changed;
+    prepare.hidden = !loaded || Boolean(view);
+    prepare.disabled = off || !active;
+    approve.hidden = !(state === "editing" || state === "failed" || (state === "approved" && reapprove));
+    approve.textContent = state === "editing" ? "Approve reply" : "Approve again";
+    approve.disabled = off || changed || !view?.body.trim();
+    save.hidden = state !== "approved" || reapprove;
+    save.disabled = off || changed;
+    check.hidden = state !== "uncertain";
+    check.disabled = off || Boolean(waiting);
+    reloadReply.hidden = loaded ? state !== "saving" : !status.dataset.failed;
+    remove.hidden = !view || state === "saving";
+    remove.disabled = off || (state === "uncertain" && Boolean(waiting));
+    remove.textContent = state === "saved" ? "Delete FlowPilot's copy…" : "Delete reply…";
+    useSaved.disabled = reloadReply.disabled = off;
+
+    const fillable = state === "editing" && !view.body && empty;
+    const consented = Boolean(aiSettings?.consented);
+    aiPart.hidden = !loaded || !aiSettings?.available || !(fillable || consented);
+    aiDisclosure.textContent = aiSettings?.disclosure ?? "";
+    aiDisclosure.hidden = aiOn.hidden = aiWrite.hidden = !fillable;
+    if (consented) aiOn.hidden = true;
+    else aiWrite.hidden = true;
+    aiOff.hidden = !consented;
+    aiOn.disabled = aiOff.disabled = aiWrite.disabled = off;
+  }
+
+  function say(message, failed = false) {
+    if (failed) status.dataset.failed = "true";
+    else delete status.dataset.failed;
+    status.textContent = message;
+    render();
+  }
+
+  function setBusy(value) {
+    busy = value;
+    lock(value); // Also renders, through the inbox's own controls.
+    render();
+  }
+
+  function stopWaiting() {
+    clearTimeout(waiting);
+    waiting = undefined;
+  }
+
+  // Show the reply the server reported. Typed text stays when it was not saved.
+  function setView(next) {
+    const typed = body.value;
+    const unsavedText = typed !== displayed;
+    const saved = next?.body ?? "";
+    changedElsewhere = Boolean(next && saved && unsavedText && typed !== saved
+      && (changedElsewhere || saved !== displayed));
+    if (!unsavedText) body.value = saved;
+    displayed = saved;
+    view = next;
+    loaded = true;
+    reapprove = false;
+    stopWaiting();
+    if (!view) return;
+    if (view.state === "uncertain" && view.retry_after > 0) {
+      waiting = setTimeout(() => {
+        waiting = undefined;
+        say("You can check Gmail now.");
+      }, view.retry_after * 1000);
+    }
+    // This save is decided. Approving again keeps the version, so its ID must not be
+    // used again: the server would answer with the old outcome and save nothing.
+    if (view.state !== "approved" && view.state !== "saving") unconfirmed.delete(saveKey());
+  }
+
+  // One request. Undefined means the page moved on, or the session or access ended.
+  async function call(path, method = "GET", payload) {
+    const owner = generation;
+    const headers = { "X-CSRF-Token": selected.csrf };
+    if (payload) headers["Content-Type"] = "application/json";
+    let response;
+    let data;
+    let limited;
+    try {
+      response = await fetch("/api/v2/" + path, {
+        method,
+        credentials: "same-origin",
+        cache: "no-store",
+        headers,
+        body: payload && JSON.stringify(payload),
+      });
+      limited = await writeLimitProblem(response);
+      if (response.status !== 204) data = await response.json().catch(() => undefined);
+    } catch {
+      return owner === generation ? { lost: true } : undefined;
+    }
+    if (owner !== generation) return undefined;
+    // FlowPilot answers with JSON and never with 504, so anything else is a proxy's.
+    if (response.status === 504 || (response.status >= 500 && data === undefined)
+      || (response.ok && response.status !== 204 && data === undefined)) return { lost: true };
+    if (expired(response.status)) return undefined;
+    if (response.status === 403) {
+      forbidden();
+      return undefined;
+    }
+    if (response.ok && method !== "GET") writeAdmitted();
+    return {
+      ok: response.ok,
+      status: response.status,
+      data,
+      limited,
+      detail: typeof data?.detail === "string" ? data.detail : undefined,
+      retry: response.headers.has("Retry-After") ? Number(response.headers.get("Retry-After")) : undefined,
+    };
+  }
+
+  // Read the reply again. False when that failed too, undefined when the page moved on.
+  async function refresh() {
+    const answer = await call(selected.path);
+    if (!answer) return undefined;
+    if (answer.ok) setView(answer.data);
+    else if (answer.status === 404) setView(undefined);
+    else return false;
+    return true;
+  }
+
+  async function loadAi() {
+    const answer = await call("ai/reply-settings");
+    if (!answer) return false;
+    aiSettings = answer.ok ? answer.data : undefined;
+    render();
+    return true;
+  }
+
+  async function load() {
+    const owner = ++generation;
+    loaded = false;
+    say("Loading the reply…");
+    void loadAi();
+    const read = await refresh();
+    if (read === undefined || owner !== generation) return;
+    if (!read) {
+      say("Could not load the reply. Check again in a moment.", true);
+      return;
+    }
+    const stored = kept.get(selected.key);
+    kept.delete(selected.key);
+    if (stored && stored.text !== displayed) {
+      body.value = stored.text;
+      changedElsewhere = Boolean(view?.body && view.body !== stored.saved);
+      say("Your unsaved text was restored.");
+    } else say("");
+  }
+
+  // Put the keyboard on the next useful control, unless the person moved elsewhere.
+  function focusNext() {
+    const active = document.activeElement;
+    const usable = active && active !== document.body && !active.disabled
+      && active.getClientRects().length > 0;
+    if (usable) return;
+    const next = [useSaved, check, save, approve, body, prepare, reloadReply]
+      .find(item => !item.disabled && !item.readOnly && item.getClientRects().length > 0);
+    (next ?? heading).focus();
+  }
+
+  // What each action achieved, from the reply as it is now; undefined if it did not.
+  function achieved(action, before) {
+    const state = view?.state;
+    switch (action) {
+      case "prepare":
+        return view && (dirty() ? "Reply ready. Your text is kept; save it to continue."
+          : "Reply ready. Write the text, then save it.");
+      case "text":
+        return view && !dirty() ? "Saved your text. Check everything, then approve it." : undefined;
+      case "approve":
+        return state === "approved" && view.payload_sha256 === before.payload_sha256
+          ? "Approved. Nothing is in Gmail yet. Choose Save as Gmail draft." : undefined;
+      case "save":
+      case "check":
+        if (state === "saved") return "Saved as a draft in Gmail. Nothing was sent.";
+        if (state === "failed") {
+          return action === "check" ? "The draft is not in Gmail. Approve the reply again to retry."
+            : "Could not save the draft in Gmail.";
+        }
+        if (state === "saving") return "Still saving this draft. Check again in a moment.";
+        return action === "save" && state === "uncertain"
+          ? "Could not confirm whether Gmail saved the draft." : undefined;
+      case "delete":
+        return view ? undefined : "Deleted the reply from FlowPilot."
+          + (["saved", "uncertain"].includes(before.state) ? " A draft in Gmail stays there." : "");
+      case "ai":
+        return view?.body && !dirty() ? "The AI wrote this text. Check every word before you approve it." : undefined;
+    }
+    return undefined;
+  }
+
+  const UNCONFIRMED = {
+    prepare: "Could not confirm the reply was prepared. Choose Prepare reply again.",
+    text: "Could not confirm that your text was saved. It is still here; save it again.",
+    approve: "Could not confirm the approval. Approve the reply again.",
+    save: "Could not confirm the save. Choose Save as Gmail draft again to check. "
+      + "It will not make a second draft.",
+    check: "Could not finish checking Gmail. Check Gmail again.",
+    delete: "Could not confirm the deletion. Try again.",
+    ai: "Could not confirm the request. Choose Write with AI again to check it without sending the email twice.",
+  };
+
+  function later(seconds) {
+    if (!(seconds > 0)) return "later";
+    return seconds >= 86400 * 2 ? "next month" : `in ${waitText(seconds)}`;
+  }
+
+  function problem(action, answer) {
+    if (answer.lost) return UNCONFIRMED[action];
+    if (answer.status === 404) {
+      return "This reply or email is no longer available."
+        + (dirty() ? " Your text is still here, but it is not saved." : "");
+    }
+    if (answer.status === 409) {
+      if (action === "ai" && answer.detail === "This request was already sent") {
+        return "That request finished without adding text. You can ask again.";
+      }
+      if (action === "ai" && answer.detail?.startsWith("The AI found nothing")) {
+        return "The AI found nothing to reply to. Write the reply yourself.";
+      }
+      if (answer.detail === "This reply changed. Reload it and review it again.") {
+        return dirty() ? "This reply changed elsewhere. Your text is kept; compare it with the saved text."
+          : "This reply changed elsewhere. The latest version is shown; review it again.";
+      }
+      const text = answer.detail ?? "The reply changed. Check it and try again.";
+      return text + (/[.!?]$/.test(text) ? "" : ".")
+        + (answer.retry > 10 ? ` Try again ${later(answer.retry)}.` : "");
+    }
+    if (answer.status === 422) {
+      if (action === "prepare") return "This email has no single address to reply to. Reply from Gmail.";
+      if (action === "ai") return "Could not ask the AI. Check your device's date, then try again.";
+      return "Could not save this text. Use up to 5,000 characters and remove unusual symbols.";
+    }
+    if (answer.status === 429) {
+      return answer.limited ?? (action === "ai" ? "You reached the daily limit for AI requests."
+        : "Not done yet: too many requests.") + ` Try again ${later(answer.retry)}.`;
+    }
+    if (action === "ai") {
+      if (answer.status === 502) return "The AI's answer could not be used, so nothing was changed. Try again.";
+      return answer.retry === undefined
+        ? "Could not reach the AI. Try again in a moment."
+        : `This month's AI budget is used up. Try again ${later(answer.retry)}. Nothing was sent.`;
+    }
+    if (answer.status >= 500 && action !== "save") return "Gmail drafts are temporarily unavailable. Try again in a minute.";
+    return UNCONFIRMED[action];
+  }
+
+  async function run(action, path, method, payload, sending) {
+    const before = view;
+    setBusy(true);
+    say(sending);
+    const answer = await call(path, method, payload?.());
+    if (!answer) return;
+    let message;
+    if (answer.ok) {
+      if (action === "delete") {
+        body.value = displayed;
+        setView(undefined);
+      } else setView(answer.data);
+      message = achieved(action, before);
+    } else if (answer.status !== 422 && answer.status !== 429) {
+      if (action === "ai" && answer.status === 409 && !(await loadAi())) return;
+      const read = await refresh();
+      if (read === undefined) return;
+      // A lost or failed answer may still have worked. A refusal did not, except that
+      // the reply it points to is now on screen.
+      const settled = answer.lost || answer.status >= 500
+        || (action === "ai" && answer.detail === "This request was already sent");
+      if (settled && read) message = achieved(action, before);
+      if (action === "save" && answer.status === 409 && answer.retry === undefined
+        && view?.state === "approved") reapprove = true;
+    }
+    message ??= answer.ok
+      ? (action === "save" ? "Not saved yet. Choose Save as Gmail draft again." : "")
+      : problem(action, answer);
+    if (view?.state === "failed" && action === "save") reloadConnection();
+    const hadFocus = panel.contains(document.activeElement) || document.activeElement === document.body;
+    setBusy(false);
+    say(message);
+    // The person should read the AI's text before anything else.
+    if (action === "ai" && answer.ok) body.focus();
+    else if (hadFocus) focusNext();
+    return answer;
+  }
+
+  const ready = () => loaded && !busy && !locked && !confirming;
+  const exact = () => ({ version: view.version, payload_sha256: view.payload_sha256 });
+
+  prepare.addEventListener("click", () => {
+    if (ready() && !view) void run("prepare", selected.path, "POST", undefined, "Preparing the reply…");
+  });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!ready() || !editable() || !dirty()) return;
+    const payload = { version: view.version, body: body.value };
+    void run("text", selected.path, "PUT", () => payload, "Saving your text…");
+  });
+  approve.addEventListener("click", () => {
+    if (!ready() || !editable() || dirty()) return;
+    const payload = exact();
+    void run("approve", selected.path + "/approve", "POST", () => payload, "Approving…");
+  });
+  save.addEventListener("click", async () => {
+    if (!ready() || view?.state !== "approved" || dirty()) return;
+    const key = saveKey();
+    const payload = { ...exact(), request_id: unconfirmed.get(key) ?? crypto.randomUUID() };
+    unconfirmed.set(key, payload.request_id);
+    const answer = await run("save", selected.path + "/save", "POST", () => payload, "Saving the draft in Gmail…");
+    if (answer?.ok || (answer?.status === 409 && answer.retry === undefined)) unconfirmed.delete(key);
+  });
+  check.addEventListener("click", () => {
+    if (ready() && view?.state === "uncertain" && !waiting) {
+      void run("check", selected.path + "/verify", "POST", undefined, "Checking Gmail…");
+    }
+  });
+  reloadReply.addEventListener("click", async () => {
+    if (busy || locked || !selected) return;
+    if (!loaded) {
+      await load();
+      focusNext();
+      return;
+    }
+    setBusy(true);
+    say("Checking the reply…");
+    const read = await refresh();
+    if (read === undefined) return;
+    setBusy(false);
+    say(read ? achieved("save", view) ?? "" : "Could not check the reply. Check again in a moment.");
+    focusNext();
+  });
+  useSaved.addEventListener("click", () => {
+    if (!ready() || !view) return;
+    body.value = displayed;
+    changedElsewhere = false;
+    say("The saved text is shown.");
+    focusNext();
+  });
+
+  function closeConfirm(restoreFocus) {
+    if (!confirming) return;
+    confirming.remove();
+    confirming = undefined;
+    render();
+    if (restoreFocus) remove.focus();
+  }
+
+  remove.addEventListener("click", () => {
+    if (!ready() || !view || remove.disabled) return;
+    const group = document.createElement("div");
+    group.className = "actions";
+    group.setAttribute("role", "group");
+    const prompt = document.createElement("p");
+    prompt.id = "reply-delete-prompt";
+    prompt.textContent = {
+      saved: "Delete FlowPilot's copy of this reply? The draft stays in Gmail.",
+      uncertain: "A draft may already be in Gmail, and it would stay there. Choose Check Gmail first "
+        + "if you want to be sure. Delete this reply from FlowPilot?",
+    }[view.state] ?? "Delete this reply and its text? This cannot be undone.";
+    group.setAttribute("aria-labelledby", prompt.id);
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.textContent = "Delete reply";
+    confirm.className = "btn-danger-solid";
+    confirm.addEventListener("click", () => {
+      closeConfirm(false);
+      if (ready() && view) void run("delete", selected.path, "DELETE", undefined, "Deleting the reply…");
+    });
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.textContent = "Keep reply";
+    keep.className = "btn-secondary";
+    keep.addEventListener("click", () => closeConfirm(true));
+    group.addEventListener("keydown", event => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      closeConfirm(true);
+    });
+    group.append(prompt, confirm, keep);
+    remove.closest(".actions").after(group);
+    confirming = group;
+    render();
+    keep.focus();
+  });
+
+  async function changeConsent(on) {
+    if (!ready() || !aiSettings) return;
+    setBusy(true);
+    say(on ? "Turning on AI replies…" : "Turning off AI replies…");
+    const answer = on
+      ? await call("ai/reply-consent", "PUT", { disclosure_version: aiSettings.disclosure_version })
+      : await call("ai/reply-consent/withdraw", "POST");
+    if (!answer || !(await loadAi())) return;
+    setBusy(false);
+    if (answer.ok) {
+      say(on ? "AI replies are on. Nothing is sent until you choose Write with AI." : "AI replies are off.");
+    } else if (answer.status === 409) say("The notice changed. Read it again before turning AI replies on.");
+    else say(answer.limited ?? "Could not change the AI setting. Try again.");
+    const next = [aiWrite, aiOn].find(item => !item.disabled && item.getClientRects().length > 0);
+    if (next) next.focus();
+    else focusNext();
+  }
+  aiOn.addEventListener("click", () => void changeConsent(true));
+  aiOff.addEventListener("click", () => void changeConsent(false));
+  aiWrite.addEventListener("click", async () => {
+    if (!ready() || !aiSettings?.consented || view?.state !== "editing" || view.body || body.value) return;
+    const key = `ai ${selected.key} ${view.version}`;
+    const retried = unconfirmed.has(key);
+    const now = new Date();
+    const pad = value => String(value).padStart(2, "0");
+    const payload = {
+      version: view.version,
+      request_id: unconfirmed.get(key) ?? crypto.randomUUID(),
+      local_date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    };
+    unconfirmed.set(key, payload.request_id);
+    const answer = await run("ai", selected.path + "/ai-draft", "POST", () => payload,
+      "Sending this email to Anthropic for a reply…");
+    if (!answer || answer.lost || (answer.status === 409 && answer.retry !== undefined)) return;
+    // A refused retry says nothing about the first try, which may still be running.
+    if (!retried || answer.ok || answer.status === 409) unconfirmed.delete(key);
+  });
+  body.addEventListener("input", render);
+  window.addEventListener("beforeunload", event => {
+    if (unsaved()) event.preventDefault();
+  });
+
+  function close() {
+    generation += 1;
+    if (selected && loaded) {
+      if (dirty()) kept.set(selected.key, { text: body.value, saved: displayed });
+      else kept.delete(selected.key);
+    }
+    confirming?.remove();
+    stopWaiting();
+    const wasBusy = busy;
+    selected = view = confirming = aiSettings = undefined;
+    loaded = changedElsewhere = reapprove = busy = false;
+    displayed = body.value = "";
+    say("");
+    if (wasBusy) lock(false);
+  }
+
+  return {
+    open(active, sourceId) {
+      close();
+      const path = `${active.base}/sources/${encodeURIComponent(sourceId)}/reply`;
+      selected = { csrf: active.csrf, canWrite: active.canWrite, path, key: path };
+      if (drafts && selected.canWrite) void load();
+      else render();
+    },
+    close,
+    // The Gmail drafts connection was read, changed or ended; undefined means it is off.
+    connection(current) {
+      const first = !drafts && current;
+      drafts = current;
+      if (first && selected?.canWrite && !loaded) void load();
+      else render();
+    },
+    sync(value) {
+      locked = value && !busy;
+      render();
+    },
+    dirty,
+    unsaved,
+    // The email is gone for good, so its unsaved reply has nowhere to go.
+    discard() {
+      body.value = displayed;
+    },
+    deleteWarning() {
+      if (!view || panel.hidden) return "";
+      return ["saving", "uncertain"].includes(view.state)
+        ? " Its reply is deleted too. A draft may already be in Gmail; to be sure, choose Check Gmail before deleting."
+        : " Its reply is deleted too. A draft already saved in Gmail stays there.";
+    },
+    forget() {
+      kept.clear();
+      unconfirmed.clear();
+    },
+  };
+}

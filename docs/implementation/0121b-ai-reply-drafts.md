@@ -8,8 +8,8 @@ only then can it be saved to Gmail. Nothing is ever sent.
 Off unless `FLOWPILOT_AI_REPLIES=1`, which needs AI suggestions (`FLOWPILOT_AI_SUGGESTIONS=1`)
 and Gmail drafts (`FLOWPILOT_GMAIL_DRAFTS=1`). In hosted mode the server also refuses to start
 with it on unless the owner approved the notice shown (`NOTICE_APPROVED` in
-`ai_reply_draft.py`; version 2 was approved on 2026-12-19). There is no page yet: the
-routes are ready for one.
+`ai_reply_draft.py`; version 2 was approved on 2026-12-19). The page came later, in
+[0127](0127-reply-page.md).
 
 ## What changed
 
@@ -104,7 +104,7 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
   approving.
 - Two requests for the same reply with different request IDs can both reach the model; the
   second answer is dropped, but both are billed.
-- There is no page yet.
+- The page came later, in [0127](0127-reply-page.md).
 
 ## Follow-up after review (0121c)
 
@@ -172,4 +172,4 @@ answer is refused with 502, the reply stays empty at version 1, and the usage ro
 
 ## Next
 
-A page for the reply (UI work), then a paid live check, which needs the owner's approval.
+The page is [0127](0127-reply-page.md). Next is a paid live check, which needs the owner's approval.
