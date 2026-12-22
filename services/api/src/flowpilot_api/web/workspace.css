@@ -315,12 +315,13 @@ button, #sign-in {
 #work-panel:has(:is(#task-editor, #event-editor, #share-preview):not([hidden])) .status-actions button:first-child,
 #workspace:has(#show-calendar[aria-pressed=true]) #new-task,
 #inbox-panel:has(:is(#source-form, #proposal-actions):not([hidden])) #add-source,
-#notes-panel:has(#note-editor:not([hidden])) #new-note {
+#notes-panel:has(#note-editor:not([hidden])) #new-note,
+#feedback-panel:not([hidden]) ~ section .btn-primary {
   color: var(--fp-text); background: var(--fp-surface);
   border-color: var(--fp-text); box-shadow: 0 3px 0 var(--fp-edge);
 }
-#workspace:has(#show-calendar[aria-pressed=true]) #work-panel:not(:has(:is(#task-editor, #event-editor, #share-preview):not([hidden]))) #new-event,
-#work-panel:not(:has(:is(#task-editor, #event-editor, #share-preview):not([hidden]))) #new-task[hidden] ~ #new-event {
+#workspace:has(#show-calendar[aria-pressed=true]) #feedback-panel[hidden] ~ #work-panel:not(:has(:is(#task-editor, #event-editor, #share-preview):not([hidden]))) #new-event,
+#feedback-panel[hidden] ~ #work-panel:not(:has(:is(#task-editor, #event-editor, #share-preview):not([hidden]))) #new-task[hidden] ~ #new-event {
   color: var(--fp-key-text); background: var(--fp-accent);
   border-color: var(--fp-accent); box-shadow: 0 3px 0 var(--fp-key-edge);
 }
@@ -338,6 +339,8 @@ button, #sign-in {
 .btn-toggle[aria-pressed=true] { color: var(--fp-button-text); background: var(--fp-button-bg); }
 .btn-icon { display: grid; place-items: center; width: var(--control); padding: 0; border: 0; background: none; box-shadow: none; }
 :disabled { cursor: not-allowed; opacity: .58; }
+/* These also say where you are and how urgent a row is, so an open editor does not fade them. */
+:is(#workspace-views [aria-pressed=true], .row-action):disabled { opacity: 1; }
 :focus-visible { outline: 3px solid var(--fp-focus); outline-offset: 2px; }
 :focus { scroll-margin: 12px; }
 :where(button, a, select, summary, input, textarea) {
@@ -347,7 +350,7 @@ button, #sign-in {
   button:enabled:hover, summary:hover, .btn-icon:enabled:hover { background: var(--fp-surface-alt); }
   :is(.btn-primary, .status-actions button:first-child):enabled:hover, #sign-in:hover,
   .btn-danger-solid:enabled:hover { background: var(--fp-key-edge); color: var(--fp-key-text); }
-  .btn-quiet:enabled:hover { background: none; text-decoration-thickness: 2px; }
+  .btn-quiet:enabled:hover, :is(.more-actions, #project-tools) > summary:hover { background: none; text-decoration-thickness: 2px; }
   .btn-toggle[aria-pressed=true]:enabled:hover { background: var(--fp-button-bg); }
   :is(input, select, textarea):enabled:hover { border-color: var(--fp-text); }
 }
@@ -355,6 +358,7 @@ button:enabled:active, #sign-in:active { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .actions > :not(button) { min-width: 0; }
 .actions > input { flex: 1 1 12rem; }
@@ -383,7 +387,7 @@ form .actions { margin-top: var(--ds-space-3); }
 /* A sheet: anything you read or fill in, laid on the board. */
 .filter-popover, #task-editor, #event-editor, #share-preview, #project-tools[open], #source-form, #note-editor,
 #source-detail, #ai-panel, #gmail-panel, #calendar-panel, #slack-panel, #grant-access, #access-profile,
-#feedback-form, #data-actions, #ai-quality, #due-date-filter, #schedule-deadline-filter, #notes-items li,
+#feedback-form, #data-actions, #ai-quality, #notes-items li,
 .preferences, #invitations-panel, .workspace-utilities > #create-workspace, #help,
 #workspace:has(#workspace-views[hidden]) .app-sidebar > section {
   color: var(--fp-text); background: var(--fp-surface); padding: var(--sheet);
@@ -444,7 +448,7 @@ main a { display: inline-flex; align-items: center; min-height: var(--control); 
 #workspace-select { flex: 1; width: 100%; font-weight: 620; }
 #workspace-views, .workspace-utilities { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 #workspace-views button, #project-links button, #new-workspace, #find-work, .workspace-utilities > details > summary {
-  gap: 12px; width: 100%; padding: 0 12px; font-weight: 500; text-align: start;
+  justify-content: flex-start; gap: 12px; width: 100%; padding: 0 12px; font-weight: 500; text-align: start;
   color: inherit; border: 0; background: none; box-shadow: none;
 }
 #project-links { padding-top: 10px; }
@@ -549,10 +553,11 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
     margin-bottom: 10px; padding-inline: 10px 48px; background: var(--fp-header-bg); box-shadow: 0 -14px 0 var(--fp-header-bg); }
   .app-sidebar:has(#workspace-views:not([hidden])) #workspace-menu-panel { flex: 1; display: flex; flex-direction: column; gap: 4px; }
   .app-sidebar:has(#workspace-views:not([hidden])) .workspace-utilities {
-    margin-top: auto; padding-top: 12px; grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: auto; padding-top: 12px; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); font-size: var(--small);
   }
   .workspace-utilities > :not(details:not([open])) { grid-column: 1 / -1; }
-  #workspace-views [aria-pressed=true] { width: calc(100% + 12px); border-start-end-radius: 0; border-end-end-radius: 0; }
+  .workspace-utilities > details > summary { gap: 4px; padding-inline-end: 6px; }
+  #workspace-views [aria-pressed=true] { width: calc(100% + 12px); max-width: none; border-start-end-radius: 0; border-end-end-radius: 0; }
   #workspace-menu-panel > .account { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
   #workspace-menu-panel > .account #signed-in-account { order: -1; grid-column: 1 / -1; padding-block: 8px 2px; }
   /* A closed rail leaves only a pending invitation notice, as a strip above the page. */
@@ -575,9 +580,10 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 }
 #work-items > li:last-child { margin-bottom: 0; }
 .group-label { grid-column: 1 / -1; padding: 8px 10px 6px; font-size: 1rem; font-weight: 700; }
+.group-label::first-letter { text-transform: uppercase; }
 #work-items > li:first-child .group-label { padding-top: 2px; }
-.work-entry, #work-items .row-action, .row-symbol { grid-row: 2; box-shadow: 0 2px 0 var(--fp-edge); }
-.work-entry { min-width: 0; background: var(--fp-surface); border-radius: 0 3px 3px 0; transition: background-color var(--ds-ease); }
+.work-entry, #work-items .row-action, .row-symbol { grid-area: 2 / 1; box-shadow: 0 2px 0 var(--fp-edge); }
+.work-entry { grid-column: 2; min-width: 0; background: var(--fp-surface); border-radius: 0 3px 3px 0; transition: background-color var(--ds-ease); }
 #work-items .row-action, .row-symbol, .strip-holder {
   position: relative; display: grid; grid-template: 54px / 100%; align-content: start; place-items: center;
   width: var(--holder); min-width: 0; min-height: 54px; padding: 0;
@@ -595,17 +601,17 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 #work-items [data-due="late"] .row-action { background: var(--fp-late); }
 #work-items [data-status="completed"] .row-symbol { background: var(--fp-done); }
 
-:is(.row-action, .row-symbol)::before, :is(.row-action, .row-symbol)::after { grid-area: 1 / 1; }
+:is(.row-action, .row-symbol)::before, :is(.row-action, .row-symbol)::after { grid-area: 1 / 1; box-sizing: border-box; }
 .row-action::before, .row-symbol::before {
   content: ""; width: 18px; height: 18px; border: 2.25px solid; border-radius: 50%;
 }
 [data-kind="event"] .row-symbol::before { width: 18px; height: 16px; border-radius: 1px; border-top-width: 5px; }
 [data-status="active"] .row-action::before { border-inline-start-width: 9px; }
 :is([data-status="blocked"], [data-status="canceled"]) :is(.row-action, .row-symbol)::after {
-  content: ""; width: 8px; border-top: 2.25px solid;
+  content: ""; width: 9px; border-top: 2.25px solid;
 }
 .row-action:hover::after, [data-status="completed"] .row-symbol::after {
-  content: ""; width: 8px; height: 4px;
+  content: ""; width: 11px; height: 7px;
   border-inline-start: 2.25px solid; border-bottom: 2.25px solid; transform: translateY(-1px) rotate(-45deg);
 }
 #work-items .row-action:enabled:hover { color: var(--fp-surface); background: var(--fp-text); }
@@ -617,7 +623,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 
 .work-entry > summary {
   position: relative; display: grid; align-items: stretch; min-height: 54px; padding: 0; list-style: none; border-radius: 0 3px 3px 0;
-  grid-template-columns: minmax(0, 1fr) 5.75rem 5rem minmax(6rem, 17%) 8.5rem;
+  grid-template-columns: minmax(0, 1fr) 5.75rem 5rem minmax(6rem, 17%) 10.25rem;
 }
 .work-entry > summary:focus-visible { z-index: 1; outline-offset: -3px; }
 .work-entry > summary::-webkit-details-marker { display: none; }
@@ -674,21 +680,22 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .entry-inspector { padding: 14px 16px 18px; border-top: var(--line); }
 .entry-inspector .entry-kind { color: var(--fp-muted); font-weight: 620; }
 [data-kind="event"] .entry-inspector .entry-kind { color: var(--fp-tone-info-text); }
-.entry-inspector > p { line-height: 1.55; }
-.entry-details { margin-top: 14px; padding: 10px 12px 12px; border: var(--line); border-radius: 3px; }
-.entry-details > span:has(time) { margin-top: 4px; font-stretch: 92%; }
-.entry-details .chips { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
-.entry-details .chips + .chips { margin-top: 6px; }
-.entry-details .chip { margin: 0; }
-.entry-details .chip:not([class*="chip-"]) { background: none; padding-inline: 0; }
-.entry-details .chip[data-label] { flex-basis: 100%; text-transform: none; }
-.entry-details .chip[data-label]::before { content: attr(data-label) "  "; font-weight: 450; margin-inline-end: 8px; }
-.entry-inspector > .task-actions { margin-top: 0; }
+.entry-inspector > p { margin-top: 14px; line-height: 1.55; }
+/* The recorded facts, one to a box, like the fields of the strip itself. */
+.entry-details { position: relative; margin-top: 16px; border: var(--line); border-radius: 3px; overflow: hidden; }
+.entry-details > .entry-kind, .entry-details > span:has(time), .entry-details .chip { margin: 0; padding: 8px 12px 9px; font-size: .9375rem; }
+.entry-details > .entry-kind { background: var(--fp-surface-alt); }
+.entry-details > span:has(time) { border-top: var(--line); font-stretch: 90%; }
+.entry-details .chips { display: grid; }
+.entry-details .chip { border-top: var(--line); border-radius: 0; }
+.entry-details .chip:not([class*="chip-"]) { color: var(--fp-text); background: none; }
+.entry-details .chip[data-label]::before { content: attr(data-label); display: inline-block; width: 6rem; font-weight: 450; }
+.entry-details .chips .visually-hidden { position: absolute; }
+.entry-inspector > .task-actions:not(.delete-confirm) { margin-top: 0; }
 .more-actions { margin-top: 10px; }
 .more-actions > summary { width: fit-content; padding-inline: 2px; text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
-.more-actions[open] { display: flex; gap: 12px 10px; flex-wrap: wrap; }
-.more-actions[open] > summary { flex-basis: 100%; }
 .more-actions .actions { display: contents; }
+.more-actions button { margin: 6px 8px 8px 0; }
 .delete-confirm { margin-top: 16px; padding-top: 12px; border-top: var(--line); }
 .inspector-title { display: none; }
 .inspector-title::before { content: attr(data-title); }
@@ -732,7 +739,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .strips .strip-title {
   position: static; flex: 1 1 14rem; padding: 0; text-align: start; border: 0; background: none; box-shadow: none; overflow-wrap: anywhere;
 }
-.strips > li:has(> .strip-title) { min-height: 58px; }
+.strips > li > .strip-holder:has(+ .strip-title) { grid-template-rows: 60px; }
 .strips .strip-title::before { content: ""; position: absolute; inset: 0; border-radius: 3px; }
 .strips .strip-title:focus-visible { outline: none; }
 .strips .strip-title:focus-visible::before { outline: 3px solid var(--fp-focus); outline-offset: -3px; }
@@ -757,7 +764,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   color: var(--fp-text); background: var(--fp-surface); border: 1px solid var(--fp-text); border-radius: var(--ds-radius-md); }
 #work-tools > summary::-webkit-details-marker { display: none; }
 #work-tools[open] > summary { color: var(--fp-button-text); background: var(--fp-button-bg); }
-.work-controls-end:has(#work-tools[open]), #work-tools[open] { display: contents; }
+.work-controls-end:has(#work-tools[open]), #work-tools[open], #work-tools::details-content { display: contents; }
 .work-controls-end:has(#work-tools[open]) #work-view { margin-inline-start: auto; }
 .filter-popover { width: 100%; order: 1; }
 .filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 12px; align-items: end; }
@@ -770,6 +777,9 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 #work-search { max-width: 40rem; }
 #due-date-filter, #schedule-deadline-filter, #task-editor, #event-editor, #share-preview { margin-bottom: 16px; }
 #due-date-filter label, #schedule-deadline-filter label { margin-top: 0; }
+:is(#due-date-filter, #schedule-deadline-filter) .actions { margin-top: 0; }
+:is(#due-date-filter, #schedule-deadline-filter) input { flex: 0 1 12rem; }
+#task-editor, #event-editor, #share-preview, #source-form { max-width: 52rem; }
 #task-editor h3, #event-editor h3, #source-form h3, #note-editor h3, #share-preview h3 { font-size: 1.375rem; line-height: 1.2; }
 #task-editor textarea, #event-editor textarea { width: 100%; }
 #task-editor .actions, #event-editor .actions { margin-top: 18px; }
@@ -783,7 +793,9 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .task-options-grid select, .task-options-grid input { width: 100%; }
 #share-fields dd { margin: 2px 0 10px; }
 #share-fields dd, #share-evidence li { white-space: pre-wrap; overflow-wrap: anywhere; }
-#more-work, #retry-work, #more-notes, #more-sources { margin-top: 12px; }
+#more-work, #retry-work, #more-notes, #more-sources, .strips:not(:empty) + .actions { margin-top: 14px; }
+#schedule-deadlines-heading, #schedule-events-heading { margin: 0 0 10px; }
+#schedule-events-heading { margin-top: 24px; }
 #project-tools { margin-top: 14px; }
 #project-tools > summary { width: fit-content; padding-inline: 10px; font-weight: 560; text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 #project-tools .actions { max-width: 32rem; }
@@ -802,9 +814,17 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   font-weight: 560; background: var(--fp-bg); box-shadow: none;
 }
 #month-grid button:has(small) { background: var(--fp-surface); box-shadow: 0 2px 0 var(--fp-edge); }
-#month-grid button[aria-current] { font-weight: 750; text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+#month-grid button[aria-current] { font-weight: 750; box-shadow: inset 0 0 0 2px var(--fp-text); }
 #month-grid button[aria-pressed=true] { color: var(--fp-button-text); background: var(--fp-button-bg); }
+#month-grid button[aria-pressed=true][aria-current] { box-shadow: inset 0 0 0 2px var(--fp-button-bg), inset 0 0 0 4px var(--fp-button-text); }
 #month-grid button:focus-visible { z-index: 1; }
+#month-grid .start-0 { grid-column-start: 1; }
+#month-grid .start-1 { grid-column-start: 2; }
+#month-grid .start-2 { grid-column-start: 3; }
+#month-grid .start-3 { grid-column-start: 4; }
+#month-grid .start-4 { grid-column-start: 5; }
+#month-grid .start-5 { grid-column-start: 6; }
+#month-grid .start-6 { grid-column-start: 7; }
 #month-grid small {
   min-width: 22px; padding: 1px 5px 2px; color: var(--fp-button-text); background: var(--fp-button-bg);
   font-size: .8125rem; font-weight: 650; line-height: 1.35; border-radius: var(--ds-radius-sm);
@@ -898,13 +918,15 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 #ai-quality :is(th, td) { padding: 9px 12px 9px 0; border-bottom: var(--line); text-align: start;
   vertical-align: top; overflow-wrap: break-word; }
 #ai-quality th { font-weight: 560; }
+#ai-quality h4 { margin-bottom: 8px; }
 #ai-quality dd { margin: 0 0 12px; }
 
 /* Reminders arrive as their own bay at the top of the board. */
 .app-content > #reminder-popup { margin-block: 20px 0; padding: 10px 12px 14px; }
 #reminder-popup h2 { margin: 2px 4px 10px; font-size: 1.1875rem; }
 #reminder-popup .strips { padding: 0; background: none; box-shadow: none; }
-#reminder-popup legend { margin: 12px 4px 6px; }
+#reminder-group-actions { margin-top: 14px; }
+#reminder-popup legend { padding: 0 4px 6px; }
 
 @media (min-width: 48rem) {
   .task-options-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.25fr) 5rem; }
@@ -912,8 +934,8 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   #access-profile dd { margin: 0; }
 }
 @media (min-width: 68rem) {
-  #schedule-week-days > li { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0 20px; }
-  #schedule-week-days h4 { padding-top: 14px; }
+  #schedule-week-days > li { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); gap: 0 16px; }
+  #schedule-week-days h4 { padding-top: 14px; font-size: 1rem; }
   #schedule-week-days .week-note { grid-column: 2; }
   #source-preview { display: grid; grid-template-columns: 8rem minmax(0, 1fr); }
   #source-preview dt { padding: 11px 14px; border-inline-end: var(--line); }
@@ -922,7 +944,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   #month-grid button { align-content: center; }
   #month-grid .month-preview {
     display: block; flex-basis: 100%; font-weight: 500; font-size: .8125rem; font-stretch: 88%; overflow: hidden;
-    white-space: nowrap; text-overflow: ellipsis; text-align: start; text-decoration-line: none;
+    white-space: nowrap; text-overflow: ellipsis; text-align: start;
   }
 }
 /* Wide task edits use the inspector's place. Narrow editors stay in document flow. */

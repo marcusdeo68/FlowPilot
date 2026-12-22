@@ -2087,7 +2087,9 @@ async function loadScheduleDeadlines(append = false) {
       facts.append("Due ", due);
       if (item.repeat) facts.append(" · Repeats " + repeatPhrase(item.repeat));
       if (item.checklist_total) facts.append(" · " + checklist.progress(item));
-      row.append(stripHolder("work"), title, facts);
+      const day = localDate();
+      const tone = task.due_date < day ? "late" : task.due_date === day ? "due" : "";
+      row.append(stripHolder("work", tone), title, facts);
       scheduleDeadlineItems.append(row);
     }
     nextDeadlineCursor = page.next_after
