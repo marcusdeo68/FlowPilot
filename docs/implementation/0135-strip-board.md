@@ -12,6 +12,7 @@ recessed bays on a green board. Nothing about the data, the API or permissions c
 | Yellow | Task due today | "Today" |
 | Blue | Event | Calendar icon |
 | Orange | Suggestion waiting for a decision | "Pending review" |
+| Green | Completed task | "Completed" and a tick |
 | Gray-green | Everything else | |
 
 - **The mark** is three strips with the middle one slid out. It replaces the paper plane,
@@ -24,7 +25,7 @@ recessed bays on a green board. Nothing about the data, the API or permissions c
   left out visually and stay in the text that screen readers get.
 - **Sliding out.** On Today, late tasks among the first three rows and the first three
   waiting suggestions stick out of their bay. At most three do, so it still means something.
-  On phones they stick out by less than the page margin, so the page never scrolls sideways.
+  On phones the bays are narrower to make room, so the page never scrolls sideways.
 - **Details** are boxed fields, like the fields of a strip.
 
 ## Buttons
@@ -106,11 +107,12 @@ Contrast limits, target sizes, overflow, focus and axe checks are the same or st
 
 New: `test_strip_board_browser.py` checks which strips slide out at 1440 and 390 px without
 sideways scrolling, the holder colors, that screen readers still get status and priority,
-and that each view and open form has exactly one filled button.
+and that six views, four open forms and Feedback have exactly one filled button.
 
 ## Validation
 
-- The contrast tests read every color pair in all four palettes, light and dark.
+- The contrast tests check the pairs listed in `test_dark_mode.py` in all four palettes, light
+  and dark.
 - Pull request #149 ran the whole browser suite in CI, which is the record of totals. Its
   first run found a real fault: buttons that change role faded their fill while the text
   changed at once, so it was briefly unreadable. Fills now change at once.
