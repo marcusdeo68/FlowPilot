@@ -261,8 +261,22 @@ const events = createWorkspaceEvents({
 const reminders = createWorkspaceReminders({ request, expired, localDate, ownId: () => ownId });
 const place = createWorkspacePlace();
 // A reopen that could not run yet (no profile or workspace list) waits for the next
-// successful load, unless the person picks a workspace first (#117 audit F2).
+// successful load, unless the person chooses where to be first (#117 audit F2, FP-078).
 let placePending = false;
+// Every control that is such a choice. The due date filter, the Schedule layout and Today's
+// shortcuts are not listed: they appear only after one of these.
+const PLACE_CHOICES = {
+  change: "#workspace-select, #work-view, #task-status-filter select",
+  click: "#workspace-views button, #manage-access, #show-data, #project-destinations button,"
+    + " #work-quick button, #reset-scope, #clear-work-search",
+  submit: "#quick-search-form, #work-search",
+};
+for (const [type, controls] of Object.entries(PLACE_CHOICES)) {
+  // Capture, so the choice counts before the control's own handler loads anything.
+  workspace.addEventListener(type, event => {
+    if (event.target.closest(controls)) placePending = false;
+  }, true);
+}
 const PLACE_VIEWS = ["today", "work", "inbox", "notes"];
 
 const week = createWorkspaceWeek({
@@ -741,7 +755,7 @@ function syncWorkControls() {
   notesPanel.inert = accessPanel.inert = dataPanel.inert = workspaceSelectionBusy || invitationSaving;
   inboxPanel.inert = workPanel.inert = invitationSaving;
   const checklistPending = checklist.pending();
-  invitationsPanel.inert = workspaceSelectionBusy || accessSaving || notesBusy || editorOpen
+  invitationsPanel.inert = workspaceSelectionBusy || accessSaving || dataSaving || notesBusy || editorOpen
     || inboxSaving || taskUpdate === "pending" || checklistPending;
   goToInvitations.disabled = invitationsPanel.inert;
   workView.disabled = editorOpen || projectSaving || taskUpdate === "pending" || checklistPending
@@ -2437,7 +2451,6 @@ cancelTask.addEventListener("click", () => {
   if (opener?.isConnected) visibleWorkControl(opener).focus();
 });
 select.addEventListener("change", () => {
-  placePending = false;
   createStatus.textContent = "";
   resetWorkFilters();
   loadSelectedWorkspaceView();

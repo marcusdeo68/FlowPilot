@@ -3,8 +3,10 @@
 Today shows the five earliest visible scheduled events that overlap the next
 168 hours. An event that started an hour ago and ends an hour from now appears,
 along with future meetings inside the window. A canceled or ended event drops
-out. Each start and end is shown in the event's saved time zone. If the browser
-cannot format that zone, it displays both times in UTC.
+out. Times are shown in the viewer's own time zone, with the time in the event's
+saved zone on a second line when it differs. If the browser cannot format that
+zone, the second line uses UTC. (Until [0138](0138-event-times.md), Today showed
+only the event's zone, which disagreed with the other views.)
 
 Today reads `GET /api/v2/workspaces/{workspace_id}/work-events?limit=5`. After checking
 read scope and active stored membership, PostgreSQL filters by workspace,

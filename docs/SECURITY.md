@@ -631,15 +631,16 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
 - **API support.** The [Messages API](https://platform.claude.com/docs/en/api/messages)
   with client [tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview)
   and a forced `tool_choice`, through the official Python SDK `anthropic`
-  2.15.x (pinned to one minor version and hash-locked). No server tools,
+  2.20.x (pinned to one minor version and hash-locked). No server tools,
   Files API, batches, or caching.
 - **New dependencies (licences from the installed package metadata).**
   `anthropic` 2.15.0 (Apache-2.0), `docstring-parser` 0.18.0 (MIT), `jiter`
   0.19.0 (MIT; a compiled Rust extension), and `sniffio` 1.3.1 (MIT OR
   Apache-2.0). `anyio`, `httpx2`, `opentelemetry-api`, and `pydantic` were
-  already locked. `anthropic` 2.15.0 was published on 2026-11-30, the day
-  before this review, so it has little field history: check its changelog
-  before enabling and take patch releases within 2.15 through `uv lock`.
+  already locked. The SDK moved to 2.20.0 (published 2026-12-10) in
+  [0134](implementation/0134-dependency-updates.md), with no new dependency.
+  Check its changelog before enabling, and review each later minor version
+  the same way.
 - **Minimum scope.** One API key in a dedicated Console workspace with a
   monthly spend limit; never an Admin key. It is stored only in the Railway
   variable `FLOWPILOT_ANTHROPIC_API_KEY`. Rotate it in the Console if exposed.
