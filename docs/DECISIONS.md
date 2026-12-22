@@ -1,6 +1,6 @@
 # Architecture decisions
 
-## 0068 - People choose the name others see, and FlowPilot keeps no name history
+## 0069 - People choose the name others see, and FlowPilot keeps no name history
 
 **Decision:** A person may type one optional name for their account. Only people who are
 active members of the same workspace right now can read it, through one endpoint. It is never

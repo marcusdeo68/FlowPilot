@@ -467,6 +467,10 @@ REAL_NAMES = [
     "ジョン・スミス",
     "佐々木",
     "辻\U000e0100",  # a registered kanji variant
+    "神\ufe00田",  # the same idea, with the older standard selectors
+    "ᠨ\u180bᠠᠷᠠ",  # Mongolian letter forms are chosen with selectors
+    "ᠰᠠᠷᠠᠨ\u180b\u180eᠠ",
+    "က\ufe00ဝ\ufe00",  # dotted letters of Khamti and Aiton
     "阿里·买买提",
     "ኃይለ፡ሥላሴ",
     "ᠰᠠᠷᠠᠨ\u180eᠠ",
@@ -493,6 +497,8 @@ def test_real_names_are_accepted_as_written(name):
         ("\u200fעמר\u200e", "עמר"),  # direction marks some keyboards add
         ("ئاڵه\u200c", "ئاڵه"),  # a joiner at the end of a word does nothing
         ("\u200c Ana \u200d Lee", "Ana Lee"),
+        ("علی\u200c\u200cرضا", "علی\u200cرضا"),  # the joiner key pressed twice
+        ("علی" + "\u200c\u200d" * 45 + "رضا", "علی\u200cرضا"),
     ],
 )
 def test_invisible_edges_and_extra_spaces_are_removed(typed, saved):
@@ -536,6 +542,20 @@ REFUSED = {
     "square brackets": "Ana [you]",
     "emoji": "Ana \U0001f600",
     "heart": "Ana \u2764",
+    "squared katakana emoji": "\U0001f201",
+    "circled ideograph emoji": "Ana \U0001f250",
+    "squared letter": "\U0001f130na",
+    "trademark": "Ana\u2122",
+    "keycap": "Ana 1\ufe0f\u20e3",
+    "keycap without a selector": "Ana 1\u20e3",
+    "grapheme joiner": "A\u034fna",
+    "Khmer invisible vowel": "ស\u17b4រី",
+    "Mongolian selector on a Latin letter": "A\u180bna",
+    "Mongolian separator in a Latin name": "A\u180ena",
+    "kanji selector on a Latin letter": "A\U000e0100na",
+    "kanji selector on a space": "Ana \U000e0100Lee",
+    "two kanji selectors": "辻\U000e0100\U000e0101",
+    "emoji selector on a kanji": "辻\ufe0f",
     "ID code": "3f2a91c4",
     "ID code after a name": "Ana \u2022 ID 3F2A91C4",
     "whole ID": "3f2a91c4-0000-4000-8000-000000000000",
@@ -552,6 +572,56 @@ def test_unsafe_names_are_refused_without_repeating_them(name):
     with pytest.raises(ValueError) as refused:
         clean_display_name(name)
     assert name.strip() == "" or name not in str(refused.value)
+
+
+# Unicode 15's Default_Ignorable_Code_Point: characters normally drawn as nothing.
+IGNORABLE = (
+    (0xAD, 0xAD),
+    (0x34F, 0x34F),
+    (0x61C, 0x61C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+
+
+def kept(name):
+    try:
+        return clean_display_name(name)
+    except ValueError:
+        return None
+
+
+def test_the_only_invisible_characters_kept_are_ones_names_are_spelled_with():
+    # Every invisible character, placed where each script would allow it.
+    found = {
+        (host, ord(ch))
+        for first, last in IGNORABLE
+        for ch in map(chr, range(first, last + 1))
+        for host in ("Aa", "علي", "辻田", "ᠨᠠ", "ကဝ")
+        if ch in (kept(host[0] + ch + host[1:]) or "")
+    }
+    selectors = {("辻田", cp) for cp in (*range(0xFE00, 0xFE03), *range(0xE0100, 0xE01F0))}
+    selectors |= {("ᠨᠠ", cp) for cp in range(0x180B, 0x1810)} | {("ကဝ", 0xFE00)}
+    joiners = {(host, cp) for host in ("Aa", "علي", "辻田", "ᠨᠠ", "ကဝ") for cp in (0x200C, 0x200D)}
+    assert found == selectors | joiners
+
+
+def test_no_symbol_or_emoji_is_kept():
+    symbols = [ch for ch in map(chr, range(0x110000)) if unicodedata.category(ch) == "So"]
+    assert len(symbols) > 6000
+    assert not [hex(ord(ch)) for ch in symbols if kept("Ana " + ch) is not None]
 
 
 def test_length_is_counted_after_cleaning():

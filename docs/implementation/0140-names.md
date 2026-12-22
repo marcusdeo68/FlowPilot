@@ -38,7 +38,7 @@ that requires `m.active`. That query is the only place that returns other people
   chose to write, and they can clear it. No sign-in scope changes.
 - **One endpoint for names.** Members, history, invitation and work responses are unchanged,
   so there is one rule to check instead of one in each response.
-- **No name history** ([decision 0068](../DECISIONS.md)). Old names would outlive the choice to
+- **No name history** ([decision 0069](../DECISIONS.md)). Old names would outlive the choice to
   remove them. History rows keep recording user IDs.
 - **Names prove nothing.** They are not unique and not checked. The page must show an ID code
   beside each name, and the server still acts only on full IDs.
@@ -49,10 +49,24 @@ that requires `m.active`. That query is the only place that returns other people
 ### What a name may be
 
 Refusing someone's real name is worse than allowing an odd one, so the rule refuses only what
-could mislead: control and invisible characters, direction overrides, blank-looking letters,
-`@`, `:`, brackets, markup and emoji, more than eight accents on one letter, and a run of
-eight or more hex characters with a digit, which looks like an ID code. A name needs at least
-one letter or digit and at most 100 characters.
+could mislead: control characters, direction overrides, blank-looking letters, `@`, `:`,
+brackets, markup, symbols and emoji, more than eight accents on one letter, and a run of eight
+or more hex characters with a digit, which looks like an ID code. A name needs at least one
+letter or digit and at most 100 characters. A few emoji-like punctuation marks, such as `‼`,
+count as punctuation and are allowed.
+
+**Invisible characters** are refused, except these, which real names are spelled with:
+
+| Kept | Where | Why |
+| --- | --- | --- |
+| Zero-width joiner and non-joiner | Inside a word; a run is reduced to one | Persian, Kurdish, Sinhala |
+| Kanji variant selectors (U+FE00 to FE02, U+E0100 to E01EF) | One, right after a kanji | They pick the registered form of a name such as `辻󠄀` |
+| Mongolian selectors and vowel separator (U+180B to 180F) | Right after a Mongolian letter | They pick the letter's form |
+| U+FE00 | One, right after a Myanmar or Phags-pa letter | Dotted letters of Khamti and Aiton |
+
+Direction marks, and joiners at the ends of a word, are dropped. So two names can still differ
+only in something nobody can see, just as two people can have the same name. That is why the
+ID code is always shown.
 
 The first draft of the rule was tried on 33 names from many languages. It refused 17 and
 changed the spelling of 3, so it was loosened:
@@ -61,7 +75,7 @@ changed the spelling of 3, so it was loosened:
 | --- | --- | --- |
 | Store the NFKC form | Takes the Thai and Lao vowel AM apart (`น้ำ`) | Store NFC; use NFKC only to look for hidden `@` and ID codes |
 | Punctuation `. ' ’ - ,` only | Refused Tibetan, Amharic, Hebrew, Japanese, Hindi initials, `a/l`, `s/o`, `N!ani` and typed Hawaiian okinas | Any script's punctuation except brackets; in ASCII ``. , ' " ` - / !`` |
-| Joiners only between letters | Refused Kurdish and Mongolian spellings | Allowed inside a word, dropped at its ends |
+| Joiners only between letters | Refused Kurdish and Mongolian spellings | One allowed inside a word, dropped at its ends |
 | Refuse direction marks | Some right-to-left keyboards add them | Dropped. Overrides are still refused |
 | Four accents in a row | Burmese `လျှော့` has five | Eight |
 | 50 characters | Full Sri Lankan and South Indian names are longer | 100 |
@@ -123,7 +137,8 @@ comes next, so it must be approved and sent before that page is deployed.
 
 ## Validation
 
-The 136 tests in `tests/test_display_names.py` pass, 19 of them against PostgreSQL. One reads
+The 158 tests in `tests/test_display_names.py` pass, 19 of them against PostgreSQL. Two try
+every invisible character and every symbol in Unicode against the rule. One reads
 every GET route in the API schema that it can address as an owner, a member and an observer,
 and fails if another person's name appears outside `/people`.
 
@@ -132,8 +147,8 @@ The tests were checked by breaking the code. Each change made these tests fail, 
 | Change | Failing tests |
 | --- | --- |
 | Drop `m.active` from the names query | 2 (removed, left) |
-| Do not check the reader's membership | 5 |
-| Do not filter by workspace | 3 |
+| Do not check the reader's membership | 6 |
+| Do not filter by workspace | 4 |
 | Add the unmerged `0036_title_trgm` | the single-head test |
 
 The PostgreSQL suites for membership, invitations, sessions, export, deletion, retention,
@@ -151,5 +166,5 @@ were left to CI, because no page changed.
 
 The page (PR B), after the redesign: a form under **Invitations**, names with ID codes in
 **Workspace access**, and Help. It should put each name in its own element with
-`dir="auto"`, so a right-to-left name cannot reorder the ID code, and keep tall accents
-from covering the next row.
+`dir="auto"`, and the real ID code in another, labelled and isolated from the name, so a
+right-to-left name cannot reorder it. Tall accents must not cover the next row.

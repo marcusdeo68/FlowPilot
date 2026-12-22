@@ -381,11 +381,13 @@ A person may type a name for their account. Only active members of the same work
 read it. People who left, were removed or only have an invitation cannot, and members no
 longer see the names of people who are gone. Names are not in work, history, invitation or membership
 responses, other people's exports, error texts, logs or AI requests, and changes are not
-recorded ([decision 0068](DECISIONS.md)).
+recorded ([decision 0069](DECISIONS.md)).
 
 A name is not proof of identity: it is not checked, and two people may use the same one or
-letters that look alike. Pages must show an ID code beside it, render it as plain text, and
-send full user IDs to the server. See [0140](implementation/0140-names.md).
+letters that look alike, or differ only in an invisible character. A page must show the real
+ID code beside it, in its own labelled element that is isolated from the name's text
+direction, so nothing typed as a name can pass for the ID or move it. It must render the name
+as plain text and send full user IDs to the server. See [0140](implementation/0140-names.md).
 
 ## Reminder privacy
 
