@@ -176,6 +176,56 @@ def test_work_title_search_is_literal_authorized_and_paginated(workspace_client)
     }
 
 
+def test_search_patterns_are_literal_on_both_page_routes(workspace_client):
+    client, ws, _, _, sign = workspace_client
+    base = f"/api/v2/workspaces/{ws}"
+    write = {"Authorization": "Bearer " + sign("member")}
+    read = {"Authorization": "Bearer " + sign("observer", overrides={"scope": "flowpilot:read"})}
+    titles = [
+        "Café 50% complete",
+        "Café 50X complete",
+        "Budget_draft",
+        "BudgetXdraft",
+        r"Path\notes",
+        "Pathnotes",
+        "Ship!!%_東京",
+        "Ship!%_東京",
+        "Ship!XY東京",
+    ]
+    ids = {}
+    for title in titles:
+        response = client.post(
+            base + "/work",
+            headers=write,
+            json={"item": {"kind": "task", "title": title}, "visibility": "workspace"},
+        )
+        assert response.status_code == 201
+        ids[title] = response.json()["id"]
+
+    # Only ASCII case varies, so expectations also hold under the PostgreSQL C locale.
+    for query in (
+        "%",
+        "_",
+        "!",
+        "!!",
+        "!!%_東京",
+        "Ship!",
+        "Ship!!%_東京",
+        "Budget_",
+        "PATH\\",
+        "Café 50%",
+        "東京",
+        "!!!",
+    ):
+        expected = sorted(key for title, key in ids.items() if query.lower() in title.lower())
+        for route, options in (("/search", {}), ("/sorted/search", {"sort": "priority"})):
+            result = client.post(
+                base + "/work-page" + route, headers=read, json={"q": query, **options}
+            )
+            assert result.status_code == 200
+            assert sorted(item["id"] for item in result.json()["items"]) == expected, (route, query)
+
+
 def test_task_status_filter_composes_with_search_and_keeps_cursor_position(workspace_client):
     client, ws, _, _, sign = workspace_client
     base = f"/api/v2/workspaces/{ws}"

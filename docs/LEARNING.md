@@ -938,3 +938,10 @@ Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` w
 `--samples 4` twice, a minute apart, and compare the first sample of each run. Explain
 why the 0080 stopwatch reported 2.4 and 2.9 s for a "warm" check whose requests take 0.2 s, and why the
 median, not the mean, is used for the later samples.
+
+## Picking an index by how many rows match
+
+Run [the title benchmark](implementation/0036b-title-search-performance.md).
+Why does PostgreSQL choose a different plan for `review`, `OrChId` and `qx`? Put the old
+`strpos` filter back for `qx` only, keep both indexes, and compare the blocks read. Then
+explain why the database p95 cannot be used as the whole site's response time.
