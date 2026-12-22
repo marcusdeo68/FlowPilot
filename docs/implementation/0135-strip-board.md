@@ -42,7 +42,7 @@ There are four kinds. A view has one filled button: the next thing most people d
 | --- | --- |
 | Today, Work items | New task |
 | Work items, card's **More actions** open | Start task or Complete task |
-| Calendar, and the Events filter | New event |
+| Calendar as month or list, and the Events filter | New event |
 | Task or event editor, sharing review | Create, Save, or Confirm sharing |
 | Private inbox | Add source; Save source or Accept and create task when open |
 | Notes | New note; Save note when the editor is open |
@@ -51,7 +51,7 @@ There are four kinds. A view has one filled button: the next thing most people d
 | Feedback | Send feedback |
 | Quick search | Find items |
 | First visit, signed out | Create workspace, Sign in |
-| Settings, Invitations, Help | None |
+| Calendar as week, Settings, Invitations, Help | None |
 
 When something opens in a view, its button is filled and the view's own button turns plain.
 The **New workspace** form in the rail is the exception: its Create button is filled
