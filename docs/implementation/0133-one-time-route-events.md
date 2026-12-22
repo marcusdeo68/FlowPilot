@@ -66,8 +66,9 @@ once and then observes the request the page sends by itself must keep the route 
   with observed requests found no other that waits for such a request.
   `test_workspace_browser_opens_exact_review_from_today` checks that a request is *not* sent
   after a one-time 403, so a lost event there could hide a fault.
-- FP-092 (accepting while a workspace deletion is pending) was found on the way and is open.
+- FP-092 (accepting while a workspace deletion is pending) was found on the way. It is fixed
+  in [0141](0141-invitations-during-deletion.md).
 
 ## Next increment
 
-Fix FP-092.
+[0141](0141-invitations-during-deletion.md), which fixes FP-092.
