@@ -33,6 +33,7 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
 
   function revealInvitations() {
     document.querySelector("#workspace-menu").setAttribute("aria-expanded", "true");
+    setRail(true); // In workspace.js. A closed rail would keep the panel hidden.
     invitationTools.open = true;
     heading.focus();
   }
