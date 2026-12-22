@@ -110,6 +110,10 @@ def workspace_ui(
     def data_script():
         return FileResponse(ASSETS / "workspace-data.js", media_type="text/javascript")
 
+    @router.get(WORKSPACE_URL + "-quality.js", include_in_schema=False)
+    def quality_script():
+        return FileResponse(ASSETS / "workspace-quality.js", media_type="text/javascript")
+
     @router.get(WORKSPACE_URL + "-sharing.js", include_in_schema=False)
     def sharing_script():
         return FileResponse(ASSETS / "workspace-sharing.js", media_type="text/javascript")

@@ -933,6 +933,11 @@ the reply again just before sending, and use that version. Which test in
 `tests/test_reply_browser.py` fails, and what did the person approve? Then remove the line
 in `setView` that drops a decided save's request ID. Which test fails, and why does the
 server answer 200 to the next save but create nothing?
+## Late answers
+
+Read [0128](implementation/0128-ai-quality-view.md). In `workspace-quality.js`, remove the
+`version !== generation` checks from `load()` and predict which tests in
+`tests/test_ai_quality_browser.py` fail. Then explain why a null rate must not be shown as 0%.
 
 ## Cold start versus warm
 

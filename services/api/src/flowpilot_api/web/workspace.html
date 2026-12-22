@@ -16,6 +16,7 @@
   <script src="/api/v2/workspace-access.js" defer></script>
   <script src="/api/v2/workspace-invitations.js" defer></script>
   <script src="/api/v2/workspace-sharing.js" defer></script>
+  <script src="/api/v2/workspace-quality.js" defer></script>
   <script src="/api/v2/workspace-data.js" defer></script>
   <script src="/api/v2/workspace-checklist.js" defer></script>
   <script src="/api/v2/workspace-feedback.js" defer></script>
@@ -304,6 +305,19 @@
           </section>
         </div>
         <p id="data-feedback" role="status"></p>
+        <section id="ai-quality" aria-labelledby="ai-quality-heading" hidden>
+          <h3 id="ai-quality-heading" tabindex="-1">AI quality</h3>
+          <p id="ai-quality-limits">These are counts of your own AI use across all your workspaces. They cannot show tasks the AI missed, or whether skipping one was right. Suggestions and replies in workspaces you have left are not counted. Spend is an estimate: unfinished and some failed requests count at the amount set aside for them.</p>
+          <label for="ai-quality-days">Period</label>
+          <select id="ai-quality-days" autocomplete="off">
+            <option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option>
+          </select>
+          <p id="ai-quality-status" role="status"></p>
+          <button id="retry-ai-quality" type="button" hidden>Retry AI quality</button>
+          <div id="ai-quality-report"></div>
+        </section>
       </section>
       <section id="access-panel" aria-labelledby="access-heading" hidden>
         <h2 id="access-heading">Workspace access</h2>
