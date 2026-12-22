@@ -9,7 +9,7 @@ opening the task form after a reload. No product code changed. This explains FP-
 
 On 2026-12-22 the `browser-engine-smoke` job failed twice with "Page crashed" in Firefox, both
 times filling **Task title**. That was 2 of 22 runs with the redesign
-([0125](0125-workspace-shell.md)) and none of 183 without it, so the redesign looked guilty. It was
+([0125](0125-workspace-shell.md)) and none of more than 180 successful runs without it, so the redesign looked guilty. It was
 not. Its branch had also changed the test helper `wait_for_workspace_list`, so the two always
 moved together.
 
@@ -60,7 +60,7 @@ Linux, GitHub Actions, Playwright 1.65.2 (Firefox 159). Crashes per browser star
 
 FlowPilot's page never reads this property, so it cannot cause this crash by itself. It would take
 browser extensions that read it on the page. From Mozilla's source, 162.0.2 and ESR 153.9 still
-have the bug and 163 has the fix. A person's own Firefox with extensions was not tested.
+have the bug; 163, not yet released on 2026-12-22, has the fix. A person's own Firefox with extensions was not tested.
 
 ## Limitations
 

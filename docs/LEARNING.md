@@ -941,6 +941,6 @@ median, not the mean, is used for the later samples.
 
 ## Change one thing at a time
 
-Read [0132](implementation/0132-firefox-crash-in-ci.md). Every crashing run had both the new
+Read [0132](implementation/0132-firefox-crash-in-ci.md). Both CI crashes had both the new
 page and the new test wait. In the table, find the two rows that separate them, and say what
 each one proves: that the page is not needed for the crash, or that it is not enough.
