@@ -1,10 +1,23 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-14 UTC. This file records implementation evidence, known issues, and
+Updated: 2026-12-22 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
+
+- [0036b](implementation/0036b-title-search-performance.md) optimizes literal
+  PostgreSQL title search on the local working tree over 394bf15. Migration
+  0036 adds lowercase trigram and workspace page-order indexes. On 100,000
+  synthetic tasks a selective first-page query went from 104.409 to 0.763 ms
+  p95, with 13.1 MiB extra storage and slower bulk inserts. All three benchmark
+  sizes returned the same ordered IDs. The 54 work-page, sorting and migration
+  checks passed during development. Independent final checks passed migration
+  rollback and both search tests. Both Chromium title workflows and both
+  project-filtered sort checks passed after moving pytest's temporary
+  files into the workspace. The next step is to confirm extension
+  availability, write-lock timing and end-to-end latency on staging. No hosted
+  migration or exact-revision CI run yet.
 
 - 0126 adds the [live-test runbook](LIVE_TEST_RUNBOOK.md): how to test Gmail, Calendar, Slack,
   reply drafts and the AI features against the real providers, the owner's steps, and how to

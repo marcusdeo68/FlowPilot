@@ -4,6 +4,7 @@ Only a verified authentication adapter may construct Principal for an API.
 No request is permitted to assert its own issuer/subject or role.
 """
 
+import re
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
@@ -279,7 +280,13 @@ def _page_filters(
         sql += " AND kind = 'task' AND COALESCE(task_priority, 'normal') = :priority"
         params["priority"] = priority
     title_query = q.strip()
-    if title_query:
+    # A pattern without a run of three word characters can scan the whole GIN index.
+    if re.search(r"[^\W_]{3}", title_query):
+        # Keep LIKE literal. A fixed escape also makes backslashes ordinary characters.
+        pattern = title_query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        sql += " AND lower(title) LIKE lower(:title_query) ESCAPE '!'"
+        params["title_query"] = f"%{pattern}%"
+    elif title_query:
         sql += " AND strpos(lower(title), lower(:title_query)) > 0"
         params["title_query"] = title_query
     return sql, params, unfinished
