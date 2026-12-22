@@ -938,3 +938,9 @@ Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` w
 `--samples 4` twice, a minute apart, and compare the first sample of each run. Explain
 why the 0080 stopwatch reported 2.4 and 2.9 s for a "warm" check whose requests take 0.2 s, and why the
 median, not the mean, is used for the later samples.
+
+## Change one thing at a time
+
+Read [0132](implementation/0132-firefox-crash-in-ci.md). Both CI crashes had both the new
+page and the new test wait. In the table, find the two rows that separate them, and say what
+each one proves: that the page is not needed for the crash, or that it is not enough.
