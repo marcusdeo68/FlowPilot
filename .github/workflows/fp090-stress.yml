@@ -15,14 +15,14 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - {name: new-fresh-1, ref: a316e5057, mode: fresh}
-          - {name: new-fresh-2, ref: a316e5057, mode: fresh}
-          - {name: new-fresh-3, ref: a316e5057, mode: fresh}
-          - {name: new-loop, ref: a316e5057, mode: loop}
-          - {name: old-fresh-1, ref: 6b7aca8, mode: fresh}
-          - {name: old-fresh-2, ref: 6b7aca8, mode: fresh}
-          - {name: old-fresh-3, ref: 6b7aca8, mode: fresh}
-          - {name: old-loop, ref: 6b7aca8, mode: loop}
+          - {name: steps, script: bisect, group: steps, tries: '6', part: 0/1, debug: 'pw:browser'}
+          - {name: css-control, script: bisect, group: control, tries: '20', part: 0/1}
+          - {name: css-only-a, script: bisect, group: only, tries: '6', part: 0/2}
+          - {name: css-only-b, script: bisect, group: only, tries: '6', part: 1/2}
+          - {name: css-drop-a, script: bisect, group: drop, tries: '6', part: 0/2}
+          - {name: css-drop-b, script: bisect, group: drop, tries: '6', part: 1/2}
+          - {name: pw166-steps, script: bisect, group: steps, tries: '6', part: 0/1, playwright: 1.66.0}
+          - {name: pw166-loop, script: stress, group: none, tries: '1', part: 0/1, playwright: 1.66.0}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -42,7 +42,11 @@ jobs:
       FLOWPILOT_ALT_BROWSER_SMOKE: '1'
       FLOWPILOT_TEST_DATABASE_URL: postgresql+psycopg://flowpilot:synthetic-ci-only@127.0.0.1:5432/flowpilot_test
       STRESS_LOG: /tmp/stress.log
-      STRESS_MODE: ${{ matrix.mode }}
+      STRESS_MODE: loop
+      BISECT_GROUP: ${{ matrix.group }}
+      BISECT_TRIES: ${{ matrix.tries }}
+      BISECT_PART: ${{ matrix.part }}
+      DEBUG: ${{ matrix.debug }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,9 +59,10 @@ jobs:
       - run: python -m pip install uv==0.13.7
       - name: Prepare the page under test
         run: |
-          git -C tools worktree add --detach ../app ${{ matrix.ref }}
-          cp tools/tests/fp090/stress_fp090.py app/tests/
+          git -C tools worktree add --detach ../app ${{ matrix.ref || 'a316e5057' }}
+          cp tools/tests/fp090/*.py app/tests/
           cd app && uv sync --locked --extra dev --extra browser
+          if [ -n "${{ matrix.playwright }}" ]; then uv pip install playwright==${{ matrix.playwright }}; fi
           uv run --no-sync playwright install --with-deps firefox
           sudo apt-get install -y -qq gdb > /dev/null
       - name: Keep core dumps
@@ -69,8 +74,8 @@ jobs:
         working-directory: app
         run: |
           ulimit -c unlimited
-          export STRESS_UNTIL=$(( $(date +%s) + 600 ))
-          uv run --no-sync pytest -q -p no:cacheprovider --tb=line -r f tests/stress_fp090.py > /tmp/pytest.out 2>&1 || true
+          export STRESS_UNTIL=$(( $(date +%s) + 660 ))
+          uv run --no-sync pytest -q -s -p no:cacheprovider --tb=line -r f tests/${{ matrix.script }}_fp090.py > /tmp/pytest.out 2>&1 || true
           tail -c 3000 /tmp/pytest.out
       - if: always()
         run: bash tools/tests/fp090/report.sh
