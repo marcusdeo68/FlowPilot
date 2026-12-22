@@ -57,8 +57,9 @@ to see its unfinished work. **Clear filters** returns to the default list.
 
 Use **Group loaded items** in the filters to group by status, priority or
 project. Load more to include the next page. The circle beside a task
-starts it, resumes it or completes it, according to its current status.
-Choose the title to inspect the item. On a wide screen the editor opens
+completes it in one press. A blocked task shows a dashed circle, which
+resumes it first. To mark a task as active, choose the title and then
+**Start task** under **More actions**. On a wide screen the editor opens
 beside your list. Escape closes the details and returns to the row.
 
 FlowPilot reopens where you left off in this browser: the same workspace,
@@ -67,8 +68,9 @@ view and Work items choices. **Sign out** forgets it.
 To repeat a task, give it a due date and choose **Repeat**. Completing it
 creates the next one, due one step later, with its checklist unchecked.
 
-Completed something by mistake? Choose **Undo completion**, or filter Work
-items by Completed and choose **Reopen task**.
+Completed something by mistake? Choose **Undo completion** beside the message,
+or filter Work items by Completed and choose **Reopen task**. Either way the
+task is open again, even if it was active before.
 
 On a phone, open **Menu** to switch views or access **Invitations** and
 **Settings**. In Work items, **Due soon** shows unfinished tasks due from

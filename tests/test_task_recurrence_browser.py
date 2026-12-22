@@ -99,7 +99,9 @@ def test_repeating_task_completes_into_next_occurrence(login_browser):
         row.get_by_role("button", name="Complete task", exact=True).click()
     assert done.value.status == 200
     expect(
-        page.get_by_text("Task completed. The next one is due 2026-02-28.", exact=True)
+        page.get_by_text(
+            "Completed: Pay synthetic rent. The next one is due 2026-02-28.", exact=True
+        )
     ).to_be_visible()
     nxt = page.locator("#work-items > li").filter(has_text="Due 2026-02-28")
     expect(nxt).to_contain_text("Repeats monthly")

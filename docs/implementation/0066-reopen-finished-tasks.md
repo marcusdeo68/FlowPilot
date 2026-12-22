@@ -16,8 +16,8 @@ A completed or canceled task can now be reopened. It always returns to
 - The cancel confirmation now reads "Cancel this task? You can reopen it later
   from Work items."
 
-Completing straight from **open** is not part of this change: a task is still
-started before it is completed.
+Completing straight from **open** was not part of this change. It came later, in
+[0142](0142-one-click-complete.md).
 
 ## Example
 
@@ -123,7 +123,8 @@ history of today's task gains `status_changed` (completed to open) and
 
 ## Limitations
 
-- **Completing from open** still needs **Start task** first.
+- **Completing from open** needed **Start task** first until
+  [0142](0142-one-click-complete.md).
 - **A detached series ends with its next occurrence.** If that occurrence is
   canceled, the series ends. To restart it, reopen the canceled occurrence: it
   keeps its rule.

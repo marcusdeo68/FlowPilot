@@ -61,7 +61,7 @@ def test_workflow_and_state_constraints(setup):
     item = service.create_work(principal(), workspace, Task(title="Synthetic work"))
     assert item.data.status == "open"
     with pytest.raises(InvalidTransition):
-        service.transition(principal(), workspace, item.id, target="completed", expected_version=1)
+        service.transition(principal(), workspace, item.id, target="blocked", expected_version=1)
     active = service.transition(
         principal(), workspace, item.id, target="active", expected_version=1
     )

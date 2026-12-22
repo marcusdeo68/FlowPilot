@@ -640,7 +640,7 @@ body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) main > p:not(:
   transform: translateY(-1px) rotate(-45deg); width: 7px; height: 3px;
 }
 #work-items .row-action:hover::after { color: var(--primary-ink); }
-:is([data-status="open"], [data-status="blocked"]) .row-action:hover::after {
+[data-status="blocked"] .row-action:hover::after {
   width: 0; height: 0; transform: translateX(1px); border: 4px solid;
   border-block-color: var(--fp-accent); border-right: none; border-left-width: 6px;
 }

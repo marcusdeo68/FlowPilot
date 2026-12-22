@@ -102,7 +102,7 @@ def test_task_card_groups_facts_and_shows_due_date_once(login_browser):
     expect(detail).to_be_hidden()
     expect(high.locator(".more-actions > summary")).to_be_hidden()
     expect(high.get_by_role("button")).to_have_count(1)
-    expect(high.get_by_role("button", name="Start: Prepare budget")).to_be_visible()
+    expect(high.get_by_role("button", name="Complete task: Prepare budget")).to_be_visible()
     private = high.locator(".item-facts").get_by_text("Private", exact=True)
     expect(private).to_be_hidden()
     toggle.focus()
@@ -421,9 +421,11 @@ def test_quick_actions_and_single_keyboard_inspector(login_browser):
     maps.get_by_role("button", name="Edit task", exact=True).press("Escape")
     expect(summary).to_be_focused()
     expect(maps.locator(".entry-inspector")).to_be_hidden()
-    samples.get_by_role("button", name="Start: Pack the samples", exact=True).press("Enter")
+    # Start stays in the details; the circle completes in one press (0142).
+    lb.open_more_actions(samples)
+    samples.get_by_role("button", name="Start task", exact=True).press("Enter")
     expect(samples.locator(".row-status")).to_have_text("active")
-    samples.get_by_role("button", name="Complete: Pack the samples", exact=True).click()
+    samples.get_by_role("button", name="Complete task: Pack the samples", exact=True).click()
     expect(rows).to_have_count(1)
     expect(maps).to_be_visible()
 

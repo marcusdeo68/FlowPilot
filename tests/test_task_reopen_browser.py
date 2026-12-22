@@ -80,7 +80,7 @@ def test_undo_completion_in_today(login_browser):
     done = click_status(page, plants, "Complete task")
     assert done.json()["data"]["status"] == "completed"
     expect(plants).to_have_count(0)
-    expect(page.get_by_text("Task status updated.", exact=True)).to_be_visible()
+    expect(page.get_by_text("Completed: Water plants", exact=True)).to_be_visible()
     expect(undo).to_be_visible()
     expect(undo).to_be_enabled()
     expect(undo).to_be_focused()
@@ -116,7 +116,9 @@ def test_undo_detaches_a_continued_repeating_task(login_browser):
     click_status(page, first, "Start task")
     click_status(page, first, "Complete task")
     expect(
-        page.get_by_text("Task completed. The next one is due 2026-02-28.", exact=True)
+        page.get_by_text(
+            "Completed: Pay synthetic rent. The next one is due 2026-02-28.", exact=True
+        )
     ).to_be_visible()
     undo = page.get_by_role("button", name="Undo completion", exact=True)
     expect(undo).to_be_focused()

@@ -919,6 +919,15 @@ Read [0123b](implementation/0123b-skipped-suggestion-counts.md). Insert an `ai_u
 with `outcome='proposed'` and `proposed=0`, and name the CHECK that refuses it. Then change
 `_CANDIDATES` in `ai_quality.py` to treat NULL counts as zero and work out what happens to
 the duplicate rate in the weeks after this release.
+
+## One press, one change
+
+Read [0142](implementation/0142-one-click-complete.md). In a scratch copy of `workspace.js`,
+make the click listener that reads `quickPress` return at once, then run
+`tests/test_one_click_complete_browser.py`. Which tests fail, and which task was completed by
+mistake? Explain why disabling the buttons during the request is not enough, and why the guard
+compares the place of the press instead of ignoring every click for half a second.
+
 ## One task list at two widths
 
 Read [0125](implementation/0125-workspace-shell.md). Open a project on a

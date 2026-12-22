@@ -1,5 +1,20 @@
 # Architecture decisions
 
+## 0068 - An open task can be completed directly; a blocked one is resumed first
+
+**Decision:** The task moves gain open to completed (0142), with the same roles, version
+check, history and repeat rules as completing an active task. Blocked to completed stays
+refused. The circle in the lists completes open and active tasks and resumes blocked ones.
+The owner approved this on 2026-12-22.
+
+**Why:** For most small tasks "started" carries no information, and the circle means "done"
+in other task lists. Blocked does carry information: something is in the way. Resuming first
+keeps that meaning, and the history shows when the task was unblocked.
+
+**Trade-off:** One press now finishes a task, so a slip costs more. Undo sits beside the
+message, and a second press in the same place is ignored while the rows move. Undo returns
+the task to open, not to active (0032).
+
 ## 0067 - Store how many AI candidates were skipped, as counts on the usage row
 
 **Decision:** A settled note or email AI request records four counts on its `ai_usage`

@@ -183,6 +183,8 @@ let taskUpdate;
 let deleteConfirm;
 // The last completion, so "Undo completion" can reopen it: { workspace, id, version, hadRepeat }.
 let undoState;
+// The last press on a row's circle or on Undo (0142).
+let quickPress;
 let workspaceView = "work";
 // Schedule's layout (0067): "list" or "week". Kept for this tab only; reset on sign-out.
 let scheduleLayout = "list";
@@ -836,7 +838,49 @@ function openTaskEditor(task, opener = newTask) {
   taskTitle.focus();
 }
 
-async function changeTaskStatus(item, target, row) {
+// One press changes one task (0142). A press on a row's circle or on Undo moves the rows,
+// so a second press of the same kind in the same place would reach another task or take
+// the first change back. It is ignored while the change and its reload run, for a moment
+// after the page shows the result, and as part of a double click. A press anywhere else
+// always counts.
+const SAME_PRESS_MS = 500;
+const SAME_PRESS_PX = 24;
+
+function startQuickPress(event) {
+  // Keyboards and most assistive technology send a click without a count or a position.
+  quickPress = {
+    keyboard: !event.detail, x: event.clientX, y: event.clientY, settled: performance.now(),
+  };
+}
+
+// The rows moved, or focus did: from now a new press is aimed at what the page shows.
+function settleQuickPress() {
+  if (quickPress) quickPress.settled = performance.now();
+}
+
+document.addEventListener("click", event => {
+  if (!quickPress) return;
+  const keyboard = !event.detail;
+  const same = keyboard === quickPress.keyboard && (keyboard
+    || Math.hypot(event.clientX - quickPress.x, event.clientY - quickPress.y) <= SAME_PRESS_PX);
+  // Undo holds the keyboard focus while the list reloads, so the keyboard need not wait.
+  if (same && (taskUpdate === "pending" || (workFocusPending && !keyboard) || event.detail > 1
+    || event.timeStamp - quickPress.settled < SAME_PRESS_MS)) {
+    event.preventDefault();
+    event.stopPropagation();
+  } else {
+    quickPress = undefined;
+  }
+}, true);
+
+// Holding Enter down is one press too: focus moves to Undo while the key still repeats.
+document.addEventListener("keydown", event => {
+  if (event.repeat && event.key === "Enter"
+    && event.target.closest?.(".row-action, #undo-task-status")) event.preventDefault();
+}, true);
+
+// quick: pressed on the row's circle, so the details stay shut and focus stays on the row.
+async function changeTaskStatus(item, target, row, quick = false) {
   if (!canWriteWork() || taskUpdate || checklist.blocked() || !taskEditor.hidden || !row.isConnected) {
     return;
   }
@@ -858,9 +902,12 @@ async function changeTaskStatus(item, target, row) {
     });
     if (!row.isConnected) return;
     const completed = target === "completed";
-    let message = "Task status updated.";
+    let message = completed ? "Completed: " + item.data.title.trim() : "Task status updated.";
+    const addSentence = text => {
+      message += (/[.!?\u2026]$/.test(message) ? " " : ". ") + text;
+    };
     if (updated.next_occurrence) {
-      message = "Task completed. The next one is due " + updated.next_occurrence.data.due_date + ".";
+      addSentence("The next one is due " + updated.next_occurrence.data.due_date + ".");
     } else if (target === "open") {
       message = reopenedMessage(Boolean(item.repeat), updated);
     }
@@ -871,23 +918,24 @@ async function changeTaskStatus(item, target, row) {
     // repeating task's next occurrence stays on screen, so only then add the hint.
     if (leaves && filter === DEFAULT_TASK_STATUS && !updated.next_occurrence) {
       const status = updated.data.status;
-      message += " To see it, choose Any status or " + status[0].toUpperCase() + status.slice(1)
-        + " in Task status.";
+      addSentence("To see it, choose Any status or " + status[0].toUpperCase() + status.slice(1)
+        + " in Task status.");
     }
     if (updated.next_occurrence || isDueView() || leaves) {
-      void loadWork(false, message, "", "", () => focusWorkResult(item.id));
+      void loadWork(false, message, "", "", () => focusWorkResult(item.id, quick));
     } else {
       row.replaceWith(renderItem(updated, undefined, row.dataset.order));
       groupWorkRows();
       taskUpdate = undefined;
       syncWorkControls();
       taskFeedback.textContent = message;
-      if (!completed) focusWorkResult(item.id);
+      if (!completed) focusWorkResult(item.id, quick);
     }
     // Show Undo after any reload: loadWork clears the list (and Undo) before its first await.
     if (completed) {
       showUndo({
         workspace: workspaceId, id: item.id, version: updated.version, hadRepeat: Boolean(item.repeat),
+        quick,
       });
     }
   } catch (status) {
@@ -920,10 +968,11 @@ function hideUndo() {
 }
 
 function showUndo(state) {
+  settleQuickPress();
   undoState = state;
   undoTaskStatus.hidden = false;
   syncWorkControls();
-  // The clicked "Complete task" button left with its row; keep keyboard focus nearby.
+  // The pressed circle or "Complete task" button left with its row; keep keyboard focus nearby.
   if (focusLost()) undoTaskStatus.focus();
 }
 
@@ -950,7 +999,7 @@ async function reopenTask() {
     // Clearing the list, switching workspace or view, or signing out drops undoState.
     if (undoState !== state) return;
     void loadWork(false, reopenedMessage(state.hadRepeat, updated), "", "",
-      () => focusWorkResult(state.id));
+      () => focusWorkResult(state.id, state.quick));
   } catch (status) {
     if (undoState !== state || expired(status)) return;
     if (status === 403 || status === 404) {
@@ -1174,15 +1223,19 @@ function renderItem(item, today, order = 0) {
   facts.append(kind, detail, secondary);
   if (item.data.kind === "event") renderEventTimes(facts, item.data);
   entry.append(summary, facts);
-  const advance = item.data.status === "active" ? "completed" : "active";
+  // The circle completes an open or active task (0142). A blocked one is resumed first.
+  const advance = item.data.status === "blocked" ? "active" : "completed";
   if (item.data.kind === "task" && canWriteWork() && taskTransitions[item.data.status]?.includes(advance)) {
     const quick = document.createElement("button");
     quick.className = "row-action";
     quick.type = "button";
-    const verb = advance === "completed" ? "Complete" : item.data.status === "blocked" ? "Resume" : "Start";
+    const verb = advance === "completed" ? "Complete task" : "Resume task";
     quick.setAttribute("aria-label", verb + ": " + item.data.title);
     quick.title = verb;
-    quick.addEventListener("click", () => void changeTaskStatus(item, advance, row));
+    quick.addEventListener("click", event => {
+      startQuickPress(event);
+      void changeTaskStatus(item, advance, row, true);
+    });
     row.append(quick);
   } else {
     const mark = document.createElement("span");
@@ -1222,6 +1275,7 @@ function renderItem(item, today, order = 0) {
     const statusActions = document.createElement("div");
     statusActions.className = "actions task-actions status-actions";
     const roles = { canceled: "btn-danger", blocked: "btn-secondary" };
+    if (item.data.status === "open") roles.completed = "btn-secondary";
     const labels = {
       active: item.data.status === "blocked" ? "Resume task" : "Start task",
       blocked: "Block task",
@@ -1907,17 +1961,20 @@ function focusLost() {
 // A successful refresh may have replaced the row or excluded it from the view.
 // A change started while it loaded (Undo pressed during the reload) disabled its own
 // button; leave focus there, because that change places focus when it settles.
-function focusWorkResult(id) {
+// After a press on the circle, the details stay shut and focus goes to that circle (0142).
+function focusWorkResult(id, quick = false) {
+  settleQuickPress();
   if (!focusLost() || taskUpdate === "pending") return;
   const row = id ? Array.from(items.children).find(child => child.dataset.workId === id) : undefined;
   const entry = row?.querySelector(".work-entry");
   const menu = entry?.querySelector(".more-actions");
-  if (entry && menu) {
+  if (entry && menu && !quick) {
     entry.open = menu.open = true;
     (entry.querySelector(".entry-inspector > .task-actions button:not(:disabled)")
       ?? menu.querySelector("button:not(:disabled)") ?? menu.querySelector("summary")).focus();
   } else {
-    (entry?.querySelector("summary") ?? workHeading).focus();
+    const circle = quick ? row?.querySelector(".row-action") : undefined;
+    (circle ?? entry?.querySelector("summary") ?? workHeading).focus();
   }
 }
 
@@ -1935,6 +1992,7 @@ function focusAfterDenied() {
 // A conflict or an unconfirmed change keeps the row but disables its buttons
 // until the list reloads; Retry work list is the step the message names (0096).
 function focusRetryWork() {
+  settleQuickPress();
   if (focusLost()) retryWork.focus();
 }
 
@@ -2868,7 +2926,10 @@ retryWork.addEventListener("click", () => {
     void loadWork(false, "", "", "", focusWorkResult);
   }
 });
-undoTaskStatus.addEventListener("click", () => void reopenTask());
+undoTaskStatus.addEventListener("click", event => {
+  startQuickPress(event);
+  void reopenTask();
+});
 refreshWorkspaces.addEventListener("click", () => loadWorkspaces());
 retrySession.addEventListener("click", start);
 signOut.addEventListener("click", endSession);

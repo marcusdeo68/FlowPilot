@@ -190,7 +190,9 @@ class InvalidEventSchedule(ValueError):
 WorkItem = Annotated[Commitment | Task | Event, Field(discriminator="kind")]
 
 TASK_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "open": ("active", "canceled"),
+    # Open tasks can be completed without starting them (0142). A blocked task is
+    # resumed first, so "blocked" keeps meaning that something is in the way.
+    "open": ("active", "completed", "canceled"),
     "active": ("completed", "blocked", "canceled"),
     "blocked": ("active", "canceled"),
     # Finished tasks can be reopened (0066). A reopened task is always open.

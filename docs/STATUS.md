@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0142](implementation/0142-one-click-complete.md) lets the circle complete an open or active
+  task in one press, with "Completed: (title)" and Undo beside it (decision 0068). The server
+  now allows open to completed; a blocked task is still resumed first. A second press in the
+  same place is ignored while rows move. No migration. Based on 0131. Not yet audited.
 - [0131](implementation/0131-split-browser-ci.md) runs the browser suite in three CI jobs at
   once, because #143's 476 tests no longer fit in one 20-minute job. No test changed.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at
@@ -800,8 +804,8 @@ verification for each revision. Update this file when an item's state changes.
   after a failed list reload, so the user reopens from the Completed filter;
   browser tests do not cover Undo on sign-out or workspace switch (the code
   clears it there); a member's reopen can clear a creator's rule (documented
-  in SECURITY). Known limits: completing still
-  needs **Start task** first, and Undo covers only the latest completion on the
+  in SECURITY). Known limits: completing
+  needed **Start task** first (until 0142), and Undo covers only the latest completion on the
   page.
 
 - [0065](implementation/0065-pilot-feedback.md) adds in-app pilot feedback. A
