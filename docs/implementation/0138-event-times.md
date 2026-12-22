@@ -5,7 +5,7 @@
 The same event showed different times in different places (FP-091). Today and an event's
 details used the event's own time zone. The Date column, Calendar, Week and reminders used
 the viewer's. A meeting imported from London read 10:00 AM on Today and 11:00 AM elsewhere
-for someone in Paris, who could have turned up an hour late.
+for someone in Paris, who could have turned up an hour early.
 
 Every view now shows **the viewer's own time**.
 
@@ -47,7 +47,8 @@ details. The sharing review uses only its first part, `eventLine`.
   and at its end. The second line gives the start. If a clock change means that only the end
   differs, it says "ends 3:30 AM in Phoenix".
 - **The viewer's zone is named only on days when their clocks change,** because a time can
-  then occur twice. That is simpler than working out which times repeat, and never wrong.
+  then occur twice. That is simpler than working out which times repeat, and right on any
+  single change day. An event that spans two clock changes months apart does not name the zone.
 - **The locale decides the clock and the date order.** A shared ending, such as "AM", is
   written once. Korean puts it first, so it stays on both times.
 - **Not `Intl.DateTimeFormat.formatRange`.** It would be shorter, but on the night clocks go
@@ -81,7 +82,8 @@ zones, four locales and a page left open past midnight. All fail on the previous
 - Calendar and Week keep their own wording ("9:21 AM – 9:51 AM"), and with the Date column
   and reminders they do not show the second line. Open the event to see it.
 - An all-day event imported from Google is stored as midnight to midnight, so it reads "Wed,
-  Dec 23, 12:00 AM to Thu, Dec 24, 12:00 AM".
+  Dec 23, 12:00 AM to Thu, Dec 24, 12:00 AM". In another zone its first line can start on a
+  different date (FP-096).
 - The Date column and the lists themselves still refresh only on the next load, so "Today"
   there can be out of date after midnight.
 - The second line does not give the end separately when both ends differ. If one zone's

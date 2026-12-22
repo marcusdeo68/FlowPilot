@@ -944,6 +944,7 @@ median, not the mean, is used for the later samples.
 Read [0132](implementation/0132-firefox-crash-in-ci.md). Both CI crashes had both the new
 page and the new test wait. In the table, find the two rows that separate them, and say what
 each one proves: that the page is not needed for the crash, or that it is not enough.
+
 ## Compare clocks, not zone names
 
 Read [0138](implementation/0138-event-times.md). In a browser console, format
