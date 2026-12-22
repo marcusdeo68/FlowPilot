@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0137](implementation/0137-opener-policy.md) sends `Cross-Origin-Opener-Policy: same-origin` with
+  FlowPilot's other security headers, so a site that opens FlowPilot in a new window can no longer move that
+  window later. It also adds the Chromium link and embedding test that 0108 left open. Not yet
+  checked against the real providers or on the live site.
 - [0128](implementation/0128-ai-quality-view.md) shows a person's own AI quality report at
   the end of **Your data**, for the last 7, 30 or 90 days. Missing numbers read "Unknown" or
   "Not enough data", never zero. No API, migration or permission change. Built on 0125.

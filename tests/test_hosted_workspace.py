@@ -307,3 +307,42 @@ def test_shell_opens_from_a_link_on_another_site(pg, token_tools, site):
             ).status_code
             == 400
         )
+
+
+@pytest.mark.postgres
+def test_pages_redirects_and_errors_drop_the_window_that_opened_them(pg, token_tools):
+    """The shared middleware sends the opener policy, so no page can be forgotten (0137)."""
+    _, verifier, _ = token_tools
+    login = LoginConfig(
+        "synthetic-client", "https://identity.example/authorize", "https://identity.example/token"
+    )
+    app = create_workspace_app(
+        engine=pg[0],
+        verifier=verifier,
+        hosted=True,
+        browser_origin=ORIGIN,
+        login_config=login,
+        login_exchange=lambda *_: "unused",
+    )
+    with TestClient(app, base_url=ORIGIN) as client:
+        answers = [
+            client.post(LOGIN_PATH, headers={"Origin": ORIGIN}, follow_redirects=False),
+            client.get("https://evil.example/api/v2/workspace"),
+        ] + [
+            client.get(path, follow_redirects=False)
+            for path in (
+                "/",
+                "/api/v2/workspace",
+                "/api/v2/help",
+                LOGIN_PATH,
+                LOGIN_PATH + "/callback",
+                LOGIN_PATH + "/signed-out",
+                "/api/v2/me",
+                "/missing",
+            )
+        ]
+    assert [answer.status_code for answer in answers] == [
+        303, 400, 307, 200, 200, 200, 400, 200, 401, 404,
+    ]  # fmt: skip
+    for answer in answers:
+        assert answer.headers.get_list("cross-origin-opener-policy") == ["same-origin"], answer.url

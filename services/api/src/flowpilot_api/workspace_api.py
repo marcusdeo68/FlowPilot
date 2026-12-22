@@ -505,6 +505,8 @@ def create_workspace_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers["X-Frame-Options"] = "DENY"
+        # A site that opens FlowPilot in a new window cannot keep a handle to it (0137).
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         return response
 
     @app.get("/healthz")
