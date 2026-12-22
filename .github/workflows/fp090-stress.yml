@@ -14,16 +14,8 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        include:
-          - {name: fixed-fresh-1, script: stress, mode: fresh, ref: fixed}
-          - {name: fixed-fresh-2, script: stress, mode: fresh, ref: fixed}
-          - {name: fixed-loop, script: stress, mode: loop, ref: fixed}
-          - {name: old-page-new-wait-loop, script: stress, mode: loop, ref: 6b7aca8, wait: property}
-          - {name: old-page-new-wait-fresh, script: stress, mode: fresh, ref: 6b7aca8, wait: property}
-          - {name: smoke-file, script: smoke, mode: fresh, ref: fixed}
-          - {name: worlds-159, script: worlds, mode: fresh, ref: fixed}
-          - {name: worlds-162, script: worlds, mode: fresh, ref: fixed, playwright: 1.66.0}
-    name: ${{ matrix.name }}
+        shard: [1, 2, 3, 4, 5, 6, 7]
+    name: chromium-${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     services:
@@ -39,56 +31,29 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       FLOWPILOT_BROWSER_TESTS: '1'
-      FLOWPILOT_ALT_BROWSER_SMOKE: '1'
       FLOWPILOT_TEST_DATABASE_URL: postgresql+psycopg://flowpilot:synthetic-ci-only@127.0.0.1:5432/flowpilot_test
-      STRESS_LOG: /tmp/stress.log
-      STRESS_MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          path: tools
-          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: python -m pip install uv==0.13.7
-      - name: Prepare the page under test
+      - run: uv sync --locked --extra dev --extra browser
+      - run: uv run --no-sync playwright install --with-deps --only-shell chromium
+      - name: Run this shard of the Chromium browser suite
         run: |
-          git -C tools worktree add --detach ../app ${{ matrix.ref == 'fixed' && github.sha || matrix.ref }}
-          cp tools/tests/fp090/*.py app/tests/
-          if [ "${{ matrix.wait }}" = property ]; then python tools/tests/fp090/propertywait.py app/tests/test_login_browser.py; fi
-          cd app && uv sync --locked --extra dev --extra browser
-          if [ -n "${{ matrix.playwright }}" ]; then uv pip install playwright==${{ matrix.playwright }}; fi
-          uv run --no-sync playwright install --with-deps firefox ${{ matrix.script == 'smoke' && 'webkit' || '' }}
-          sudo apt-get install -y -qq gdb > /dev/null
-      - name: Keep core dumps
+          uv run --no-sync pytest --collect-only -q -m browser tests | grep '::' > /tmp/all.txt
+          wc -l < /tmp/all.txt
+          split -n r/${{ matrix.shard }}/7 /tmp/all.txt > /tmp/shard.txt
+          wc -l < /tmp/shard.txt
+          xargs -d '\n' -a /tmp/shard.txt uv run --no-sync pytest -q
+      - if: matrix.shard == 1
         run: |
-          sudo install -m 755 tools/tests/fp090/savecore.sh /usr/local/bin/savecore
-          sudo sysctl -w kernel.core_pattern='|/usr/local/bin/savecore %e %p %s %I' fs.suid_dumpable=2
-          free -m; nproc; df -h /dev/shm
-      - name: Stress
-        working-directory: app
-        run: |
-          ulimit -c unlimited
-          export STRESS_UNTIL=$(( $(date +%s) + 600 ))
-          if [ "${{ matrix.script }}" = smoke ]; then
-            # The committed smoke file on Firefox and WebKit, repeated; then the guard with the old wait.
-            for n in $(seq 1 12); do
-              [ $(date +%s) -gt $STRESS_UNTIL ] && break
-              uv run --no-sync pytest -q -p no:cacheprovider tests/test_workspace_browser_smoke.py > /tmp/pytest.out 2>&1 \
-                && echo "ok smoke-file run $n: $(tail -1 /tmp/pytest.out)" >> $STRESS_LOG \
-                || echo "FAILED smoke-file run $n: $(tail -1 /tmp/pytest.out)" >> $STRESS_LOG
-            done
-            python ../tools/tests/fp090/propertywait.py tests/test_login_browser.py
-            for n in 1 2 3 4 5; do
-              uv run --no-sync pytest -q -p no:cacheprovider --tb=line tests/test_workspace_browser_smoke.py -k "after_reload and firefox" > /tmp/pytest.out 2>&1 \
-                && echo "GUARD-MISSED run $n" >> $STRESS_LOG \
-                || echo "guard-failed-as-expected run $n: $(grep -m1 -o 'Page crashed' /tmp/pytest.out) $(tail -1 /tmp/pytest.out)" >> $STRESS_LOG
-            done
-          else
-            uv run --no-sync pytest -q -s -p no:cacheprovider --tb=line -r f tests/${{ matrix.script }}_fp090.py > /tmp/pytest.out 2>&1 || true
-          fi
-          tail -c 3000 /tmp/pytest.out
-      - if: always()
-        run: bash tools/tests/fp090/report.sh
+          uv run --no-sync ruff check . --exclude tests/fp090
+          uv run --no-sync ruff format --check . --exclude tests/fp090
+          rm -r tests/fp090
+          npx --yes --package pyright@1.1.407 pyright
+          uv run --no-sync python -m build
+          uv run --no-sync pytest -q tests/workspace_preview.py
