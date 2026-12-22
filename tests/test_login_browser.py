@@ -3512,6 +3512,7 @@ def test_workspace_browser_ignores_late_transition_after_workspace_switch(login_
 
 
 def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(login_browser):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
     from playwright.sync_api import expect
 
     page, context, origin, provider, sign, _ = login_browser
@@ -3585,13 +3586,25 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
         recipient.route(
             origin + "/api/v2/workspaces?limit=100", lambda route: route.fulfill(json=[]), times=1
         )
-        with recipient.expect_response(origin + f"/api/v2/workspaces/{workspace_id}") as selected:
-            # Report a failed decision directly instead of as a 30 s timeout (FP-065).
+        seen = []
+        recipient.on("request", lambda r: seen.append(f"{r.method} {r.url.removeprefix(origin)}"))
+        recipient.on("response", lambda r: seen.append(f"{r.status} {r.url.removeprefix(origin)}"))
+        recipient.on("requestfailed", lambda r: seen.append(f"failed {r.url} {r.failure}"))
+        recipient.on("pageerror", lambda error: seen.append(f"page error {error}"))
+        try:
             with recipient.expect_response(
-                lambda r: r.url.endswith("/decision") and r.request.method == "POST"
-            ) as decision:
-                incoming.get_by_role("button", name="Accept invitation", exact=True).click()
-            assert decision.value.status == 200, (decision.value.status, decision.value.text())
+                origin + f"/api/v2/workspaces/{workspace_id}"
+            ) as selected:
+                # Report a failed decision directly instead of as a 30 s timeout (FP-065).
+                with recipient.expect_response(
+                    lambda r: r.url.endswith("/decision") and r.request.method == "POST"
+                ) as decision:
+                    incoming.get_by_role("button", name="Accept invitation", exact=True).click()
+                assert decision.value.status == 200, (decision.value.status, decision.value.text())
+        except PlaywrightTimeoutError as error:
+            # FP-065 has no known cause yet, so show what the page did.
+            messages = recipient.locator("[role=status]").all_text_contents()
+            raise AssertionError(f"{seen} {[m for m in messages if m]}") from error
         assert selected.value.status == 200
         expect(recipient.get_by_text("Invitation accepted.", exact=True)).to_be_visible()
         expect(selection).to_have_value(workspace_id)
