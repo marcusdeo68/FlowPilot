@@ -218,6 +218,7 @@ tell a switched account from a renamed one.
 after seven days and people must reconnect. `gmail.readonly` exposes the whole
 mailbox to Google's grant even though FlowPilot only imports labelled email
 (0113), and a public launch would need Google's restricted-scope verification.
+
 ## 0052 - The workspace page uses a plain-CSS design system with custom properties
 
 FlowPilot's look comes from one stylesheet of `--fp-` color tokens (light and
@@ -236,6 +237,10 @@ single evergreen header. The shell continues to use the same token approach.
 The [jade revision](implementation/0110b-jade-workspace.md) uses native
 disclosures to reveal filters and secondary actions while keeping the
 current selection readable in the closed summary.
+[0125](implementation/0125-workspace-shell.md) amends two points: Inter Latin is now
+bundled and served from the same origin (`font-src 'self'`, no third-party request), and
+`border-color` may animate as well. Text stays on surfaces tested for contrast in every
+palette; the selection color holds only button text.
 
 ## 0051 - In-app Help is a static copy of the friend guide, kept in step by a test
 

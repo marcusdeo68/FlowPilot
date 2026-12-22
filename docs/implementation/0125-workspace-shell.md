@@ -44,6 +44,9 @@ actionable agenda. Private inbox puts the source list ahead of connection
 controls. Notes uses the shared page header. Reminder preferences expand
 within the rail so they cannot cover the reminder actions.
 
+Collapsing the rail hides it, except for a pending invitation notice, which stays as a
+strip above the page. **Go to invitations** opens the rail again.
+
 ## Verification and limits
 
 See [the checkpoint](../STATUS.md) for results and remaining checks.

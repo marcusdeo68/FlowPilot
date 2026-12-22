@@ -143,7 +143,7 @@ def build(request, monkeypatch, pg, *, drafts_on=True, ai_on=False):
 
     class Drafts(GmailDraftConnectionService):
         @classmethod
-        def from_environment(cls, engine, origin):
+        def from_environment(cls, engine, origin, *, hosted):
             return cls(engine, DSETTINGS, origin=origin, client=drafts)
 
     class Ai(AiSuggestionService):

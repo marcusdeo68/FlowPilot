@@ -110,7 +110,7 @@ login routes. See [0015](implementation/0015-login-transactions.md).
 Increment 0012 adds token-bounded opaque browser sessions. Increment 0031 extends
 the allowed origin to one explicit HTTPS hostname in hosted mode. Credentials
 are hashed at rest. Active-session writes and logout require exact Origin and
-CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. The only exception is a top-level document navigation to the static workspace page, which holds no data and receives no Strict cookie, so a link from webmail or chat opens FlowPilot ([0108](implementation/0108-links-from-other-sites.md)). The Help page at `/api/v2/help` follows the same rule; it is a static file with no script, form or data, under `default-src 'none'; style-src 'self'` ([0107a](implementation/0107a-help-and-welcome.md)). Cookies use
+CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. The only exception is a top-level document navigation to the static workspace page, which holds no data and receives no Strict cookie, so a link from webmail or chat opens FlowPilot ([0108](implementation/0108-links-from-other-sites.md)). The Help page at `/api/v2/help` follows the same rule; it is a static file with no script, form or data, under `default-src 'none'; style-src 'self'; font-src 'self'` ([0107a](implementation/0107a-help-and-welcome.md)). Cookies use
 Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention and provider revocation remain deployment gaps.
@@ -425,6 +425,10 @@ view and Work items option values, never titles. It is read as untrusted, used
 only for a workspace the server just listed (so it causes no request), and
 removed by Sign out and Reset session. It grants no access.
 
+The chosen color palette is kept in `localStorage` as `flowpilot.appearance.palette`
+([0110g](implementation/0110g-workspace-palettes.md)). It holds one of four fixed names,
+is ignored if it is anything else, and stays after sign-out because it names no person.
+
 ## Provider-specific review notes
 
 - Gmail read scopes for message bodies are restricted. Google states that storing or transmitting restricted-scope data on servers requires a security assessment; verify current OAuth verification and policy obligations before a live integration ([scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes), [Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)).
@@ -579,6 +583,10 @@ same consent return, sealed tokens, expiry and disconnect. What differs:
   separate Google Cloud project. Google lists the scope as restricted
   ([scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)), so outside
   testing mode (listed test users) it needs Google's restricted-scope verification.
+- **Startup guards ([0129](implementation/0129-drafts-startup-guards.md)).** FlowPilot refuses
+  to start when drafts share a Google project with Gmail or an enabled Calendar. Hosted mode
+  also refuses drafts until the owner approves the connection notice, which a test pins by
+  hash (not approved yet).
 - **What it could do.** The scope also allows sending and changing email. FlowPilot's
   client has no such call. Every draft follows a human approval of its exact recipient,
   subject, body and thread, bound to a version and a hash, and expiring after 15 minutes.

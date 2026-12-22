@@ -56,8 +56,8 @@ text, deletion, AI consent and limits, and phones in light and dark with axe.
 ## Limitations
 
 - Never used with real Gmail or a real model.
-- The owner has not approved the Gmail drafts connection notice, so the feature must stay
-  off in the pilot.
+- The owner has not approved the Gmail drafts connection notice, so hosted mode
+  refuses to start with the feature on ([0129](0129-drafts-startup-guards.md)).
 - A failed save does not say why; the server keeps the reason but does not return it.
 - Unsaved text is kept in this tab only and is lost on a reload the person confirms.
 - **Turn off AI replies** is offered in the Reply section, so it needs an imported email.

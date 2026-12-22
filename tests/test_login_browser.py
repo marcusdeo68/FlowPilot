@@ -983,7 +983,7 @@ def test_workspace_browser_ignores_late_inbox_details_after_switch(
         held[0].fulfill(response=response)
     else:
         held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.sourceHandled === true")
+    page.wait_for_function("() => window.sourceHandled === true")
     expect(page.get_by_text(secret, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name=name, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
@@ -2572,7 +2572,9 @@ def test_today_clears_all_lists_on_denied_task_write(login_browser, action):
     expect(page.locator("#today-events-status")).to_be_empty()
     page.get_by_role("button", name="Work items", exact=True).click()
     expect(page.get_by_text("Due task", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Edit task", exact=True)).to_have_count(0)
+    # The actions sit in a closed disclosure, so look for hidden buttons too.
+    edit = page.get_by_role("button", name="Edit task", exact=True, include_hidden=True)
+    expect(edit).to_have_count(0)
 
 
 @pytest.mark.parametrize("action", ["Start task", "Edit task", "Create project"])
@@ -3261,6 +3263,39 @@ def test_workspace_browser_filters_task_status_with_title_search(login_browser):
     expect(row).to_be_visible()
 
 
+@pytest.mark.parametrize(
+    ("status", "message", "target"),
+    [
+        (503, "Could not confirm project creation.", "#refresh-workspaces"),
+        (409, "A project with that name already exists.", "#project-name"),
+    ],
+)
+def test_an_immediate_project_failure_moves_focus(login_browser, status, message, target):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    open_workspace(page, origin, provider)
+    create_workspace_in_browser(page, origin, "Immediate failure")
+    open_work_tools(page)
+    expect(page.get_by_label("Project filter", exact=True)).to_be_enabled()
+    # Answer before the next frame, while the disabled button still holds focus.
+    page.evaluate(
+        """status => {
+            const send = window.fetch;
+            window.fetch = (url, options) =>
+                String(url).endsWith("/projects") && options?.method === "POST"
+                    ? Promise.resolve(new Response("{}", { status }))
+                    : send(url, options);
+        }""",
+        status,
+    )
+    page.locator("#project-tools summary").click()
+    page.get_by_label("New project name").fill("Conference")
+    page.get_by_role("button", name="Create project", exact=True).press("Enter")
+    expect(page.get_by_text(message, exact=False)).to_be_visible()
+    expect(page.locator(target)).to_be_focused()
+
+
 def test_workspace_browser_creates_project_and_assigns_task(login_browser):
     from playwright.sync_api import expect
 
@@ -3470,7 +3505,7 @@ def test_workspace_browser_ignores_late_transition_after_workspace_switch(login_
     expect(empty).to_be_visible()
     assert len(held) == 1
     held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.transitionHandled === true")
+    page.wait_for_function("() => window.transitionHandled === true")
     expect(selector).to_have_value(second)
     expect(empty).to_be_visible()
     expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
@@ -4046,7 +4081,7 @@ def test_workspace_browser_ignores_late_work_from_previous_selection(login_brows
         held[0].fulfill(response=stale)
     else:
         held[0].fulfill(status=401, json={"detail": "Unauthorized"})
-    page.wait_for_function("window.delayedWorkHandled === true")
+    page.wait_for_function("() => window.delayedWorkHandled === true")
     expect(selector).to_have_value(second)
     expect(current_item).to_be_visible()
     expect(page.get_by_text(first_title, exact=True)).to_have_count(0)

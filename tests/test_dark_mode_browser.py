@@ -16,7 +16,6 @@ DARK = {
     "surface": "rgb(23, 27, 25)",
     "sidebar": "rgb(17, 21, 19)",
     "wash": "none",
-    "cloud": False,
     "text": "rgb(230, 235, 233)",
     "header": "rgb(17, 21, 19)",
     "note": "rgb(33, 39, 35)",
@@ -27,7 +26,6 @@ LIGHT = {
     "surface": "rgb(255, 255, 255)",
     "sidebar": "rgb(247, 248, 247)",
     "wash": "none",
-    "cloud": False,
     "text": "rgb(32, 40, 36)",
     "header": "rgb(247, 248, 247)",
     "note": "rgb(247, 248, 247)",
@@ -49,7 +47,6 @@ def colors(page):
                 surface: css("#notes-panel", "backgroundColor"),
                 sidebar: css(".app-sidebar > section", "backgroundColor"),
                 wash: css(".app-sidebar > section", "backgroundImage"),
-                cloud: Boolean(document.querySelector(".sky")),
                 note: css("#notes-items li", "backgroundColor"),
                 popup: css("#reminder-popup", "backgroundColor"),
             };

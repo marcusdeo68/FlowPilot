@@ -537,11 +537,18 @@ body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) main > p:not(:
   body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) > header { display: none; }
   #workspace:has(#workspace-views:not([hidden])) { min-height: 100dvh; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
   #workspace.rail-closed:has(#workspace-views:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-  #workspace.rail-closed:has(#workspace-views:not([hidden])) .app-sidebar { display: none; }
+  #workspace.rail-closed:has(#workspace-views:not([hidden])) .app-sidebar:not(:has(#invitation-notice:not([hidden]))),
+  #workspace.rail-closed:has(#workspace-views:not([hidden])) #workspace-menu-panel { display: none; }
   .app-sidebar:has(#workspace-views:not([hidden])) { position: sticky; top: 0; align-self: start; }
   .app-sidebar:has(#workspace-views:not([hidden])) > section {
     height: 100dvh; overflow-y: auto; border-inline-end: var(--line); padding: 16px 12px;
     display: flex; flex-direction: column; scrollbar-width: thin;
+  }
+  /* A closed rail leaves only a pending invitation notice, as a strip above the page. */
+  #workspace.rail-closed:has(#workspace-views:not([hidden])):has(#invitation-notice:not([hidden])) { grid-template-rows: auto 1fr; }
+  #workspace.rail-closed .app-sidebar:has(#workspace-views:not([hidden])) { position: static; align-self: auto; }
+  #workspace.rail-closed .app-sidebar:has(#workspace-views:not([hidden])) > section {
+    height: auto; border-inline-end: none; border-bottom: var(--line); padding: 0 var(--gutter);
   }
   .app-sidebar .brand { margin: 0 8px 12px; }
   .app-sidebar:has(#workspace-views:not([hidden])) #workspace-menu-panel { flex: 1; display: flex; flex-direction: column; gap: 4px; }
@@ -583,7 +590,9 @@ body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) main > p:not(:
 }
 #work-items:has(> li) { border-bottom: var(--line); }
 #work-items > li:hover { background: var(--hover); }
-#work-items > li:has(.work-entry[open]) { background: var(--selected); }
+/* Muted, accent and tone text is unreadable on --selected in some dark palettes, so an
+   area that holds it uses --hover instead. Only button text goes on --selected. */
+#work-items > li:has(.work-entry[open]) { background: var(--hover); }
 .group-label {
   grid-column: 1 / -1; background: var(--fp-bg); font-size: var(--small);
   font-weight: 620; padding: 16px 8px 8px; border-bottom: var(--line);
@@ -814,7 +823,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title,#choose-headi
 #work-tools > summary { display: grid; place-items: center; width: 44px; height: 44px;
   padding: 0; list-style: none; color: var(--fp-muted); border-radius: var(--ds-radius-md); }
 #work-tools > summary::-webkit-details-marker { display: none; }
-#work-tools[open] > summary { color: var(--fp-accent); background: var(--selected); }
+#work-tools[open] > summary { color: var(--fp-button-text); background: var(--selected); }
 .work-controls-end:has(#work-tools[open]), #work-tools[open] { display: contents; }
 .work-controls-end:has(#work-tools[open]) #work-view { margin-inline-start: auto; }
 .filter-popover, #task-editor, #event-editor, #share-form, #project-tools[open], #source-form {
@@ -887,7 +896,8 @@ details:not([open]) > :not(summary) { display: none !important; }
     .list-columns span:not(:first-child) { display: none; }
   }
 }
-#toggle-reminders[aria-pressed=true], #toggle-reminder-notifications[aria-pressed=true] {
+/* The button type outranks the menu panel hover rule, so "on" still shows while hovered. */
+button#toggle-reminders[aria-pressed=true], button#toggle-reminder-notifications[aria-pressed=true] {
   background: var(--selected); color: var(--fp-button-text);
 }
 @media (min-width: 40.01rem) {
@@ -915,7 +925,8 @@ details:not([open]) > :not(summary) { display: none !important; }
 #notes-panel > .actions { margin-bottom: 16px; }
 #notes-items .actions { margin-top: 12px; }
 #source-items:not(:empty) { margin-block: 12px; }
-#source-items li:has([aria-current]), #source-items li button[aria-current] { background: var(--selected); color: var(--fp-button-text); }
+#source-items li:has([aria-current]), #source-items li button[aria-current] { background: var(--hover); color: var(--fp-text); }
+#source-items li:has([aria-current]) { box-shadow: inset 3px 0 var(--fp-accent); }
 .entry-details .chip:not([class*="chip-"]) { background: none; padding-inline: 0; }
 .entry-details .chips { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .entry-details .chip[data-label] { flex-basis: 100%; }

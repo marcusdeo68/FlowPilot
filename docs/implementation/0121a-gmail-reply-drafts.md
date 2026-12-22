@@ -43,7 +43,8 @@ POST …/reply/save {version, payload_sha256, request_id}
   refused. The person can only change the body, and Gmail shows everything again before
   sending.
 - **A separate Google project and grant.** Google revokes per project. Sharing one with
-  reading would mean removing either removes both (decision 0057).
+  reading would mean removing either removes both (decision 0057). Startup refuses a
+  shared project since [0129](0129-drafts-startup-guards.md).
 - **`gmail.compose` is the narrowest scope that can make a draft.** Google calls it
   restricted, and it would also allow sending. FlowPilot's code has no call that sends,
   and the client tests check every request it makes.
@@ -116,6 +117,8 @@ deletion).
   FlowPilot; the person checks Gmail and deletes the reply here.
 - `FLOWPILOT_GMAIL_DRAFTS=1` without `FLOWPILOT_GMAIL=1` stops start-up with an error
   rather than staying off, so a half configuration is noticed.
+- The owner has not approved the connection notice. Hosted mode refuses to start with the
+  feature on until they do ([0129](0129-drafts-startup-guards.md)).
 - The reply body is limited to 5,000 characters so the request fits the 64 KB cap
   (0069).
 - In Google's testing mode, both Gmail connections expire after 7 days.
