@@ -42,7 +42,8 @@ TEXT = "Here is the plan."
 class Reply:
     """The page with both connections, one imported email and its reply controls."""
 
-    def __init__(self, parts, drafts, model, pg):
+    def __init__(self, parts, drafts, model, pg, *, still):
+        self.still = still  # The test itself decides when the mouse moves.
         self.page, self.context, self.origin, self.provider = parts[:4]
         self.google, self.drafts, self.model, self.engine = parts[-1], drafts, model, pg[0]
         self.page.set_default_timeout(10_000)  # Fail fast: nothing here waits on a network.
@@ -57,7 +58,18 @@ class Reply:
             ),
         )
 
+    def look_away(self):
+        """Move the mouse off the last button, as a hand does on its way to the next one.
+
+        Playwright scrolls a button into view without the wheel and then puts the mouse on
+        it, so two clicks in a row can land on the same point of the screen. The page
+        ignores the second one if it scrolled itself in between, as it should.
+        """
+        self.page.mouse.move(0, 0)
+
     def button(self, name):
+        if not self.still:
+            self.look_away()
         return self.page.get_by_role("button", name=name, exact=True)
 
     def part(self, name):
@@ -97,6 +109,7 @@ class Reply:
     def prepare(self):
         from playwright.sync_api import expect
 
+        self.look_away()
         self.button("Prepare reply").click()
         expect(self.part("status")).to_contain_text("Reply ready.")
 
@@ -104,12 +117,14 @@ class Reply:
         from playwright.sync_api import expect
 
         self.part("body").fill(body)
+        self.look_away()
         self.button("Save text").click()
         expect(self.part("status")).to_contain_text("Saved your text.")
 
     def approve(self):
         from playwright.sync_api import expect
 
+        self.look_away()
         self.button("Approve reply").click()
         expect(self.part("state")).to_contain_text("Approved until")
 
@@ -120,6 +135,7 @@ class Reply:
         self.approve()
 
     def save(self):
+        self.look_away()
         self.button("Save as Gmail draft").click()
 
     def quiet(self):
@@ -149,7 +165,7 @@ SHORT_PAUSE = """
 
 @pytest.fixture
 def real_pause():
-    """Ask for the page's own pause, see ``build``."""
+    """Ask for the page's own pause and a mouse that stays where it is, see ``build``."""
 
 
 def build(request, monkeypatch, pg, *, drafts_on=True, ai_on=False):
@@ -172,7 +188,8 @@ def build(request, monkeypatch, pg, *, drafts_on=True, ai_on=False):
         monkeypatch.setattr(workspace_api, "AiSuggestionService", Ai)
         monkeypatch.setenv("FLOWPILOT_AI_REPLIES", "1")
     parts = request.getfixturevalue("gmail_browser")
-    if "real_pause" not in request.fixturenames:
+    real = "real_pause" in request.fixturenames
+    if not real:
         parts[0].add_init_script(SHORT_PAUSE)
     parts[-1].messages = {
         "a1": message(
@@ -183,7 +200,7 @@ def build(request, monkeypatch, pg, *, drafts_on=True, ai_on=False):
         )
         | {"id": "a1", "threadId": "t1"}
     }
-    return Reply(parts, drafts, model, pg)
+    return Reply(parts, drafts, model, pg, still=real)
 
 
 @pytest.fixture
