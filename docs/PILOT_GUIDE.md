@@ -106,6 +106,10 @@ time zone. Choose a title to open it. **New event** starts on the selected
 day. Check the times before saving. Use **Today** to return to the current
 date. A plus sign after a count means that day may have more items.
 
+Event times are always in your own time zone. If an event was set up in
+another time zone, **Today** and the event's details also show the time
+there, such as "10:00 AM in London". You edit an event in its own time zone.
+
 If connections are enabled, open **Private inbox** to connect Gmail,
 Google Calendar or Slack. Import emails labelled FlowPilot, the next
 14 days of calendar events or Slack messages you marked with the inbox
