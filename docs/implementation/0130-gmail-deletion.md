@@ -14,18 +14,21 @@ notice promises it (FP-089). The owner chose this behaviour on 2026-12-21.
 
 1. One transaction deletes the connection, pending starts and events. No import can add
    an email after that.
-2. The 90-day cleanup's own code runs for this person with an age of zero days. It deletes
+2. Google is asked to revoke the access at once, because the only copy of the grant is now
+   in memory. A later failure or interruption cannot skip this step.
+3. The 90-day cleanup's own code runs for this person with an age of zero days. It deletes
    one email at a time, under the same checks and locks as **Delete permanently**.
-3. One transaction deletes the import records whose email is gone, and counts the rest.
-4. Google is asked to revoke the access, also when step 2 or 3 failed.
+4. One transaction deletes the import records whose email is gone, and counts the rest.
 
 ## Why it is built this way
 
-- **An email that stays keeps its record.** It stays when a task uses it, when its reply
-  may already be in Gmail (FP-084), or when the person is no longer an active owner or
-  member of the workspace. Once that changes, the normal cleanup removes it.
+- **An email that stays keeps its record.** It stays when a task uses it, when a reply is
+  still being saved or its result is uncertain (FP-084; a confirmed draft does not count),
+  or when the person is no longer an active owner or member of the workspace. Once that
+  changes, the normal cleanup removes it.
 - **The cleanup is reused**, so there is one rule for what counts as unused.
-- **It can be run again.** If the database fails halfway, a second run finishes the work.
+- **It can be run again.** If the database fails during step 3 or 4, the command
+  says that emails may remain and exits with 1; a second run finishes the work.
 
 ## Example
 
@@ -35,9 +38,10 @@ is later deleted, the cleanup removes the email once it is 90 days old.
 
 ## Validation
 
-`tests/test_gmail_import.py`: unused emails and records go and another person's record
-stays; a kept email is cleaned up later; a person who may not write keeps theirs until
-they may; a second run is harmless; the access is still revoked if the cleanup fails.
+`tests/test_gmail_import.py`: unused emails and records go, and another person's emails,
+records and connection stay; a kept email is cleaned up later; a person who may not write
+keeps theirs until they may; a second run is harmless; the access is revoked before any
+email is deleted; a partial deletion says so.
 
 ## Limitations
 

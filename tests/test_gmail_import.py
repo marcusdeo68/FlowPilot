@@ -9,7 +9,7 @@ import pytest
 import test_gmail_connections as gc
 from alembic import command
 from fastapi.testclient import TestClient
-from flowpilot_api import delete_gmail_data, gmail_connections, gmail_import, purge_expired
+from flowpilot_api import delete_gmail_data, gmail_import, purge_expired
 from flowpilot_api.gmail_connections import GmailConnectionService, delete_for_subject
 from flowpilot_api.gmail_import import (
     IMPORT_LIMIT,
@@ -562,8 +562,8 @@ def delete_data(env, monkeypatch, capsys):
     monkeypatch.setenv("FLOWPILOT_OIDC_AUDIENCE", "flowpilot-api")
     monkeypatch.setenv("FLOWPILOT_OIDC_JWKS_URL", env.issuer + "/jwks")
 
-    def delete():
-        assert delete_gmail_data.main(["--subject", "member"]) == 0
+    def delete(code=0):
+        assert delete_gmail_data.main(["--subject", "member"]) == code
         return capsys.readouterr().out
 
     return delete
@@ -572,18 +572,28 @@ def delete_data(env, monkeypatch, capsys):
 def test_operator_deletion_removes_unused_emails_and_their_records(env, connected, delete_data):
     client, headers = connected
     run(env, client, headers)
-    with env.engine.begin() as c:  # Someone else's import record is not touched.
-        c.execute(
-            text("INSERT INTO gmail_imported_messages (user_id, message_id) VALUES (:u, 'other')"),
-            {"u": env.users["owner"]},
+    # Someone else's emails, records and connection are not touched.
+    owner, owner_headers = gc.browser(env, "owner")
+    gc.connect(owner, owner_headers)
+    assert run(env, owner, owner_headers).json() == result(3)
+    of_owner = "SELECT * FROM {} WHERE {}='" + str(env.users["owner"]) + "' ORDER BY 1, 2"
+    before = [
+        rows(env, of_owner.format(*table))
+        for table in (
+            ("source_items", "owner_id"),
+            ("gmail_imported_messages", "user_id"),
+            ("provider_connections", "user_id"),
         )
+    ]
+    assert [len(found) for found in before] == [3, 3, 1]
     out = delete_data()
     assert "and 3 imported-email record(s)." in out
     assert "Deleted 3 imported email(s) that no task uses and kept 0." in out
-    assert rows(env, "SELECT * FROM source_items") == []
-    assert [r["message_id"] for r in rows(env, "SELECT * FROM gmail_imported_messages")] == [
-        "other"
-    ]
+    # Everything that is left is the owner's, unchanged.
+    assert [
+        rows(env, f"SELECT * FROM {table} ORDER BY 1, 2")
+        for table in ("source_items", "gmail_imported_messages", "provider_connections")
+    ] == before
     assert "Deleted 0 imported email(s) that no task uses and kept 0." in delete_data()
 
 
@@ -624,21 +634,48 @@ def test_operator_deletion_keeps_what_the_person_may_not_delete_now(env, connect
     assert purge_imported_sources(env.engine) == 3
 
 
-def test_a_failed_cleanup_still_revokes_the_access(env, connected, monkeypatch):
+@pytest.mark.parametrize("problem", ["database", "interrupted"])
+def test_the_access_is_revoked_before_the_emails_are_deleted(env, connected, monkeypatch, problem):
     client, headers = connected
     run(env, client, headers)
-    revoked = []
+
+    def fail(*args, **kwargs):
+        assert len(env.fake.revoked) == 1
+        if problem == "interrupted":
+            raise KeyboardInterrupt
+        raise OperationalError("SELECT 1", {}, Exception("down"))
+
+    def delete():
+        return delete_for_subject(
+            env.engine, env.issuer, "member", keys=gc.SETTINGS.keys, client=env.fake
+        )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gmail_import, "purge_imported_sources", fail)
+        if problem == "interrupted":
+            with pytest.raises(KeyboardInterrupt):
+                delete()
+        else:
+            partial = delete()
+            assert partial.revoked and not partial.complete
+    again = delete()
+    assert again.complete and again.sources == 3
+
+
+def test_a_partial_deletion_says_so_and_can_be_finished(env, connected, monkeypatch, delete_data):
+    client, headers = connected
+    run(env, client, headers)
 
     def fail(*args, **kwargs):
         raise OperationalError("SELECT 1", {}, Exception("down"))
 
     with monkeypatch.context() as patch:
-        patch.setattr(gmail_connections, "revoke_deleted", lambda *a: revoked.append(a) or True)
         patch.setattr(gmail_import, "purge_imported_sources", fail)
-        with pytest.raises(OperationalError):
-            delete_for_subject(env.engine, env.issuer, "member")
-    assert len(revoked) == 1 and len(revoked[0][0].rows) == 1
-    assert delete_for_subject(env.engine, env.issuer, "member").sources == 3
+        out = delete_data(code=1)
+    assert "Deleted 1 Gmail connection(s)" in out
+    assert "some may remain. Run this command again." in out
+    assert "The person can remove FlowPilot in their Google Account." in out
+    assert "Deleted 3 imported email(s) that no task uses and kept 0." in delete_data()
 
 
 def test_erasing_the_sources_by_any_route_leaves_tombstones(env, connected):

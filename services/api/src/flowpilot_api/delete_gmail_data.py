@@ -22,6 +22,19 @@ def _delete(
     return delete_for_subject(engine, issuer, subject, keys=settings.keys, client=client)
 
 
+def _emails(deleted: DeletedGmailData) -> tuple[str, bool]:
+    if not deleted.complete:
+        return (
+            "The database failed while deleting imported emails, so some may remain. Run this"
+            " command again.",
+            False,
+        )
+    return (
+        f"Deleted {deleted.sources} imported email(s) that no task uses and kept {deleted.kept}.",
+        True,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     return run(
         argv,
@@ -31,9 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         load_settings=GmailSettings.from_environment,
         create_engine=lambda: create_database_engine(),
         delete=_delete,
-        detail=lambda deleted: (
-            f"Deleted {deleted.sources} imported email(s) that no task uses and kept {deleted.kept}."
-        ),
+        detail=_emails,
     )
 
 

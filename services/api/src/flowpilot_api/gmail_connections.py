@@ -96,6 +96,7 @@ class DeletedGmailData:
     revoked: bool
     sources: int = 0
     kept: int = 0
+    complete: bool = True
 
 
 def delete_for_subject(
@@ -111,18 +112,22 @@ def delete_for_subject(
 
     An email that has to stay (a task uses it, its reply may be in Gmail, or the person
     may not delete it now) keeps its record, which the 90-day cleanup needs (FP-089).
-    The connection goes first, so no import can add more. Running this again is safe.
-    Revoking at Google comes last, is best effort and needs the token keys and a client.
+    The connection goes first, so no import can add more. Revoking at Google follows at
+    once, because the grant's only copy is then in memory; it is best effort and needs the
+    token keys and a client. If the database fails during the emails, ``complete`` is
+    False, and running this again finishes the work.
     """
     from flowpilot_api.gmail_import import purge_imported_sources  # It imports this module.
 
-    sources = imported = kept = 0
     with engine.begin() as c:
         deleted = delete_connections(c, issuer, subject, GMAIL.name)
         user_id = c.execute(
             text("SELECT id FROM users WHERE issuer=:issuer AND subject=:subject"),
             {"issuer": issuer, "subject": subject},
         ).scalar_one_or_none()
+    revoked = revoke_deleted(deleted, GMAIL.name, keys, client)
+    sources = imported = kept = 0
+    complete = True
     if user_id is not None:
         try:
             sources = purge_imported_sources(engine, user_id=user_id, days=0)
@@ -137,15 +142,14 @@ def delete_for_subject(
                     {"user": user_id},
                 ).scalar_one()
         except SQLAlchemyError:
-            # The grant's only copy is in memory now, so revoke it before reporting.
-            revoke_deleted(deleted, GMAIL.name, keys, client)
-            raise
+            complete = False
     return DeletedGmailData(
         len(deleted.rows),
         deleted.pending,
         deleted.events,
         imported,
-        revoke_deleted(deleted, GMAIL.name, keys, client),
+        revoked,
         sources,
         kept,
+        complete,
     )

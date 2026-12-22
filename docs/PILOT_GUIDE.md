@@ -309,7 +309,7 @@ To delete a person's account data:
    Expect `Deleted N Gmail connection(s), M pending connection(s), K connection
    event(s) and I imported-email record(s).`, then `Deleted N imported email(s) that
    no task uses and kept M.` Step 1 deletes emails in workspaces only they belong to.
-   A kept email is one a task uses, one whose reply may be in Gmail, or one in a
+   A kept email is one a task uses, one whose reply is still saving or uncertain, or one in a
    workspace they can no longer write in.
 7. Do the same for Google Calendar:
    ```
