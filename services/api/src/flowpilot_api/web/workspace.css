@@ -566,7 +566,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   #workspace.rail-closed:has(#workspace-views:not([hidden])):has(#invitation-notice:not([hidden])) { grid-template-rows: auto 1fr; }
   #workspace.rail-closed .app-sidebar:has(#workspace-views:not([hidden])) { position: static; align-self: auto; }
   #workspace.rail-closed .app-sidebar:has(#workspace-views:not([hidden])) > section { height: auto; padding: 4px var(--gutter); }
-  #workspace.rail-closed #invitation-notice { margin: 0; padding: 4px 0 10px; background: none; }
+  #workspace.rail-closed .app-sidebar #invitation-notice { margin: 0; padding: 4px 0 10px; background: none; }
   /* Preferences share the viewport with reminder actions without covering them. */
   #workspace:has(#sidebar-settings[open]) { --rail: clamp(17rem, 30vw, 22rem); }
   #reminder-settings .actions { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -685,9 +685,11 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .entry-inspector > p { margin-top: 14px; line-height: 1.55; }
 /* The recorded facts, one to a box, like the fields of the strip itself. */
 .entry-details { position: relative; margin-top: 16px; border: var(--line); border-radius: 3px; overflow: hidden; }
-.entry-details > .entry-kind, .entry-details > span:has(time), .entry-details .chip { margin: 0; padding: 8px 12px 9px; font-size: .9375rem; }
+.entry-details > span:not(.chips), .entry-details .chip { margin: 0; padding: 8px 12px 9px; font-size: .9375rem; }
 .entry-details > .entry-kind { background: var(--fp-surface-alt); }
-.entry-details > span:has(time) { border-top: var(--line); font-stretch: 90%; }
+.entry-details > span:not(.entry-kind, .chips) { border-top: var(--line); font-stretch: 90%; }
+/* The same moment on another clock belongs to the line above it (0138). */
+.entry-details > .event-time + span { margin-top: -13px; border-top: 0; color: var(--fp-muted); }
 .entry-details .chips { display: grid; }
 .entry-details .chip { border-top: var(--line); border-radius: 0; }
 .entry-details .chip:not([class*="chip-"]) { color: var(--fp-text); background: none; }
@@ -758,6 +760,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .work-toolbar, .work-controls, #scope-bar { justify-content: space-between; }
 .work-toolbar { gap: 12px 20px; margin-bottom: 18px; }
 .work-create { flex-direction: row-reverse; }
+.work-create.actions > .btn-quiet:not([hidden]) { margin-inline: 0 10px; }
 .work-controls { margin-bottom: 14px; }
 .work-controls-end { margin-inline-start: auto; }
 #work-panel { container-type: inline-size; }
@@ -851,6 +854,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .today-support > section { margin-top: 28px; }
 .today-support h3 { margin: 0 0 8px 2px; }
 .today-support ul:not(:empty) { margin-bottom: 8px; }
+.today-support button:not([hidden]) + .btn-quiet { margin-inline-start: 16px; }
 #today-event-items li span { flex-basis: 100%; }
 
 #note-editor, #notes-items { max-width: 62rem; }
@@ -993,7 +997,11 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   .work-toolbar .actions, .work-controls, .work-controls-end, #work-quick { gap: 8px; }
   .work-toolbar button:not(.btn-quiet) { padding-inline: 14px; }
   .work-toolbar button .icon { display: none; }
+  .work-create { flex-direction: row; }
+  .work-create.actions > .btn-quiet:not([hidden]) { margin-inline: 10px 0; }
+  .work-controls { justify-content: flex-start; }
   #work-quick { flex-basis: 100%; }
+  #work-search .btn-quiet { margin-inline-start: 0; }
   .work-controls-end, .work-controls-end:has(#work-tools[open]) #work-view { margin-inline-start: 0; }
   #work-view { max-width: 8.5rem; }
   :is(input, select, textarea) { font-size: 1rem; }

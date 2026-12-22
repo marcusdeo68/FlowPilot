@@ -91,7 +91,7 @@ def test_each_view_has_one_filled_button(login_browser):
 
     for view, opener, name, closer in (
         ("Work items", "New task", "Create task", "Cancel"),
-        ("Work items", "New event", "Create event", "Cancel"),
+        ("Work items", "New event", "Create event", "Close event editor"),
         ("Private inbox", "Add source", "Save source", "Close source form"),
         ("Notes", "New note", "Save note", "Close note editor"),
     ):
