@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0129](implementation/0129-drafts-startup-guards.md) makes startup enforce two promises
+  about Gmail drafts: no two enabled Google features share a Google project (FP-087), and
+  hosted mode refuses drafts until the owner approves the connection notice (FP-088). The
+  notice is still not approved, and drafts stay off.
 - [0123b](implementation/0123b-skipped-suggestion-counts.md) stores, with each settled note
   or email AI request, how many candidates were proposed or skipped as duplicate,
   ungrounded or not a task (migration 0035, decision 0067), and the AI quality report shows
@@ -1185,6 +1189,8 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-088 | Fixed in [0129](implementation/0129-drafts-startup-guards.md). Hosted mode started with `FLOWPILOT_GMAIL_DRAFTS=1` although the owner has not approved the drafts connection notice. It now refuses until `NOTICE_APPROVED` is set in a reviewed change. | `test_hosted_mode_refuses_drafts_until_the_notice_is_approved` fails before the change and passes after. |
+| FP-087 | Fixed in [0129](implementation/0129-drafts-startup-guards.md). Startup did not check that Gmail drafts uses its own Google project, which decision 0064 relies on, so disconnecting drafts could also have ended Gmail or Calendar access. Every pair of enabled Google features is now compared. | The drafts cases of `test_two_features_in_one_project_stop_startup` fail before the change and pass after. |
 | FP-083 | Fixed for mailboxes with at most 30 drafts in [0122](implementation/0122-reply-draft-safety.md); with more, the reply stays uncertain and the person checks Gmail. Found by the #131 audit: Check Gmail looked only at drafts in the email's thread and recorded "failed" when none matched, so a draft Gmail filed elsewhere could be saved twice. Every listed draft can now be checked, the thread first, and only a search of Gmail's whole list in a single page reports absent. | `test_a_draft_gmail_filed_in_another_thread_is_still_found` |
 | FP-084 | Fixed in [0122](implementation/0122-reply-draft-safety.md). Found by the #131 audit: the 90-day Gmail cleanup cascaded to replies that were saving or uncertain. The cleanup now skips those emails, re-checking under the source lock. | `test_the_cleanup_keeps_an_email_while_its_reply_is_unresolved`, `test_the_cleanup_waits_for_a_save_that_is_running` |
 | FP-044 | Railway idle usage was unmeasured. A second reading at 2026-12-14 02:16 UTC (`railway usage --json`, same billing period start 2026-11-30T04:42:59Z as the 2026-12-03 baseline) shows the FlowPilot project at $0.2252 after 13.9 days: about $0.016 per day against $0.0185 at the baseline, nearly all memory, with egress at $0.0005. Railway estimates $0.24 for the period, so idle use with App Sleeping is small and steady. | Readings in `.tools/coordination/` (untracked): `FP-044-usage-baseline.json` and `FP-044-usage-reading-2026-12-13.json`. |
