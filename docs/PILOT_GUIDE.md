@@ -194,7 +194,8 @@ Anthropic. If it finds several tasks, choose each one under the email to review 
 
 If replies are enabled, an imported email also has a **Reply** section. Connect **Gmail
 drafts**, write your reply, approve it, then choose **Save as Gmail draft**. FlowPilot
-never sends email: you send the draft yourself from Gmail.
+never sends email: you send the draft yourself from Gmail. To stop using AI for
+replies, choose **Turn off AI replies** in **Private inbox**.
 
 ## Owner runbook
 

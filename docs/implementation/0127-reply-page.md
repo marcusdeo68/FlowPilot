@@ -34,6 +34,19 @@ only server change serves the new script.
   answer sends the same ID, so the server answers with what happened. Once a save is known
   to be saved, failed or uncertain its ID is dropped: approving the same text again keeps
   the version, and the old ID would return the old outcome without saving.
+- **One gesture takes one step.** Approving, saving, agreeing to the AI notice and sending
+  the email to the AI are separate decisions. After each step the keyboard moves to the
+  state text, never to the next button, and the buttons rest for one second (marked
+  `aria-disabled`, so a screen reader says so). Repeats of a held key are ignored wherever
+  the keyboard is by then. So is a second click at the same spot, in any section: the page
+  can scroll another button under a mouse that has not moved. Counting clicks is not
+  enough, because the browser starts a new count when the button under the mouse changes.
+  Approve also stays in place, disabled, when Save appears beside it.
+- **Turning AI replies off never needs a reply.** The setting belongs to the person, and the
+  server lets any signed-in person withdraw it. The switch has its own section in Private
+  inbox, for every role, whenever AI replies are available and the setting can be read.
+- **Hidden parts are emptied.** Signing out or switching workspace clears the account,
+  recipient, subject and text from the page, not only from view.
 - **A 200 is not "saved".** The page reads the reply's `state`.
 - **Check Gmail comes before Delete** for an uncertain reply, and both wait until Google can
   no longer be finishing the request.
@@ -51,7 +64,9 @@ too, **Save as Gmail draft** would stay, and choosing it again could not make a 
 `tests/test_reply_browser.py` runs Chromium against PostgreSQL with a fake Google and a fake
 model. It covers the whole path by keyboard, changes in another tab, expired approvals, lost
 and late answers, every failure while preparing and saving text, uncertain saves, unsaved
-text, deletion, AI consent and limits, and phones in light and dark with axe.
+text, deletion, AI consent and limits, and phones in light and dark with axe. Gestures use
+a real mouse with gaps of 100 to 800 ms, a native double-click, and Enter and Space held for
+two seconds, and count the requests that were sent.
 
 ## Limitations
 
@@ -60,7 +75,9 @@ text, deletion, AI consent and limits, and phones in light and dark with axe.
   refuses to start with the feature on ([0129](0129-drafts-startup-guards.md)).
 - A failed save does not say why; the server keeps the reason but does not return it.
 - Unsaved text is kept in this tab only and is lost on a reload the person confirms.
-- **Turn off AI replies** is offered in the Reply section, so it needs an imported email.
+- For about a second after each step the reply's buttons do nothing. A second click on the
+  now disabled Approve button also takes the keyboard focus off the state text.
+- Someone with no workspace open does not see **Turn off AI replies**.
 
 ## Next
 

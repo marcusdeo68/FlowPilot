@@ -11,7 +11,10 @@ verification for each revision. Update this file when an item's state changes.
   write), approve and save a Gmail draft. Nothing is sent. It is hidden while
   `FLOWPILOT_GMAIL_DRAFTS` is off, which it still is. No API or migration change. Open
   verification gaps: never run against real Gmail or a real model, and the owner has not
-  approved the connection notice.
+  approved the connection notice. The #143 audit found that one double-click or held key
+  could approve and save, or agree to the AI notice and send the email, that a connection
+  panel stuck after staying on the page, and that a signed-out page kept the recipient and
+  subject; all are fixed with tests.
 - [0130](implementation/0130-gmail-deletion.md) makes the operator's `delete_gmail_data`
   also delete imported emails that no task uses, as the owner decided on 2026-12-21, and
   keeps the import record of any email that has to stay (FP-089). No migration.
@@ -23,8 +26,8 @@ verification for each revision. Update this file when an item's state changes.
   reply drafts and the AI features against the real providers, the owner's steps, and how to
   switch off safely. No live check was run and every switch is unchanged. It found
   FP-087 (startup does not check that Gmail drafts uses its own Google project) and FP-088
-  (nor that the owner approved the drafts notice), both fixed in 0129. Reply checks wait
-  for the page.
+  (nor that the owner approved the drafts notice), both fixed in 0129. Reply checks use
+  the page from 0127.
 - [0124](implementation/0124-railway-measurement.md) adds `measure_railway`, which times
   public requests without process startup. On 2026-12-21 the first request after idle took
   9.3 s and later ones 0.2 s; App Sleeping is on in the Railway config. Usage was $0.42

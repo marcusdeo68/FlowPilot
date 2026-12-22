@@ -263,6 +263,7 @@ def test_prepare_write_approve_and_save_one_draft_with_the_keyboard(reply):
     reply.start()
     notice = reply.part("notice")
     expect(notice).to_contain_text("FlowPilot never sends email.")
+    expect(reply.button("Prepare reply")).to_be_enabled()
     reply.button("Prepare reply").focus()
     page.keyboard.press("Enter")
     expect(reply.part("body")).to_be_focused()
@@ -272,17 +273,26 @@ def test_prepare_write_approve_and_save_one_draft_with_the_keyboard(reply):
     expect(reply.button("Approve reply")).to_be_disabled()
     page.keyboard.type(HOSTILE)
     expect(reply.part("state")).to_have_text("Save the text before approving.")
+    expect(reply.button("Save text")).to_be_enabled()
     page.keyboard.press("Tab")
     expect(reply.button("Save text")).to_be_focused()
     page.keyboard.press("Enter")
+    # Each step ends on the state, not on the next button; Tab and Enter take the next one.
+    expect(reply.part("state")).to_be_focused()
+    expect(reply.button("Approve reply")).to_be_enabled()
+    page.keyboard.press("Tab")
     expect(reply.button("Approve reply")).to_be_focused()
     page.keyboard.press("Enter")
+    expect(reply.part("state")).to_contain_text("Approved until")
+    expect(reply.part("state")).to_be_focused()
+    expect(reply.button("Save as Gmail draft")).to_be_enabled()
+    page.keyboard.press("Tab")
     expect(reply.button("Save as Gmail draft")).to_be_focused()
     expect(reply.part("state")).to_contain_text("Nothing is in Gmail yet.")
     assert reply.drafts.creates == 0
     page.keyboard.press("Enter")
     expect(reply.part("status")).to_have_text("Saved as a draft in Gmail. Nothing was sent.")
-    expect(reply.part("heading")).to_be_focused()
+    expect(reply.part("state")).to_be_focused()
     expect(reply.part("state")).to_contain_text("Saved in your Gmail drafts.")
     expect(reply.part("body")).not_to_be_editable()
     expect(notice).to_be_visible()
@@ -354,7 +364,7 @@ def test_a_change_in_another_tab_never_replaces_typed_text(reply, keep_mine):
     else:
         reply.button("Use the saved text").click()
         expect(body).to_have_value("From another tab")
-        expect(reply.button("Approve reply")).to_be_focused()
+        expect(reply.part("state")).to_be_focused()
     expect(reply.part("other")).to_be_hidden()
     stored = reply.sql("SELECT body FROM reply_drafts").scalar_one()
     assert stored == ("Mine" if keep_mine else "From another tab")
@@ -616,7 +626,7 @@ def test_a_reply_that_cannot_be_read_can_be_checked_again(reply):
     expect(reply.button("Prepare reply")).to_be_hidden()
     reply.button("Check again").click()
     expect(reply.part("to")).to_have_text("ana@example.com")
-    expect(reply.part("body")).to_be_focused()
+    expect(reply.part("state")).to_be_focused()
 
 
 def test_unsaved_text_survives_moving_around(reply):
@@ -739,7 +749,7 @@ def test_delete_the_reply_then_the_email(reply):
     expect(reply.button("Save as Gmail draft")).to_be_disabled()
     reply.button("Delete reply").click()
     expect(reply.part("status")).to_have_text("Deleted the reply from FlowPilot.")
-    expect(reply.button("Prepare reply")).to_be_focused()
+    expect(reply.part("heading")).to_be_focused()
 
     reply.prepare()
     reply.write()
@@ -766,7 +776,7 @@ def turn_on(reply):
 
     expect(reply.part("ai-disclosure")).to_contain_text("Anthropic")
     reply.button("Turn on AI replies").click()
-    expect(reply.button("Write with AI")).to_be_focused()
+    expect(reply.part("state")).to_be_focused()
 
 
 def test_the_ai_writes_only_after_its_own_consent(ai_reply):
@@ -910,3 +920,334 @@ def test_the_reply_fits_phones_and_passes_axe(ai_reply, login_browser_context):
     ai_reply.save()
     expect(ai_reply.part("state")).to_contain_text("may or may not")
     mobile.check(page, "Uncertain", width)
+
+
+# One gesture, one step (audit of #143)
+
+
+def on_screen(page, locator):
+    """Where a mouse would click, once the page has stopped moving."""
+    locator.scroll_into_view_if_needed()
+    box = locator.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def gesture(page, button, kind):
+    """A double-click with a real mouse, or a key that is held for over two seconds."""
+    from playwright.sync_api import expect
+
+    expect(button).to_be_enabled()
+    if isinstance(kind, int):
+        at = on_screen(page, button)
+        page.mouse.click(*at)
+        page.wait_for_timeout(kind)
+        page.mouse.click(*at)
+        return
+    if kind == "double":  # The browser counts these two as one double-click.
+        page.mouse.dblclick(*on_screen(page, button))
+        return
+    button.focus()
+    for _ in range(70):  # Without a key up in between, each press after the first repeats.
+        page.keyboard.down(kind)
+        page.wait_for_timeout(30)
+    page.keyboard.up(kind)
+
+
+GESTURES = [100, 200, 300, 450, 800, "double", "Enter", "Space"]
+
+
+@pytest.mark.parametrize("kind", GESTURES)
+def test_one_gesture_never_approves_and_saves(reply, kind):
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.start()
+    reply.prepare()
+    reply.write()
+    gesture(page, reply.button("Approve reply"), kind)
+    expect(reply.part("state")).to_contain_text("Approved until")
+    page.wait_for_timeout(500)
+    assert [last for _, last, _ in reply.sent] == ["reply", "reply", "approve"]
+    assert reply.drafts.creates == 0
+    # A deliberate second step still works, and a keyboard user is told where they are.
+    save = reply.button("Save as Gmail draft")
+    expect(save).to_be_enabled()
+    if kind in ("Enter", "Space"):
+        expect(reply.part("state")).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(save).to_be_focused()
+        page.keyboard.press(kind)
+    else:
+        page.mouse.click(*on_screen(page, save))
+    expect(reply.part("status")).to_have_text("Saved as a draft in Gmail. Nothing was sent.")
+    assert len(reply.saves()) == 1 and reply.drafts.creates == 1
+
+
+@pytest.mark.parametrize("kind", GESTURES)
+def test_one_gesture_never_turns_on_ai_and_sends_the_email(ai_reply, kind):
+    from playwright.sync_api import expect
+
+    page = ai_reply.page
+    consents = []
+    page.on(
+        "request",
+        lambda r: consents.append((r.method, r.url)) if r.url.endswith("consent") else None,
+    )
+    ai_reply.start()
+    ai_reply.prepare()
+    gesture(page, ai_reply.button("Turn on AI replies"), kind)
+    expect(ai_reply.part("status")).to_contain_text("AI replies are on.")
+    page.wait_for_timeout(500)
+    assert ai_reply.model.requests == []
+    # The page scrolls to the state, which can bring another section's button to the mouse.
+    assert len(consents) == 1, consents
+    assert [last for _, last, _ in ai_reply.sent] == ["reply"]
+    expect(ai_reply.part("state")).to_be_focused()
+    write = ai_reply.button("Write with AI")
+    expect(write).to_be_enabled()
+    page.mouse.click(*on_screen(page, write))
+    expect(ai_reply.part("body")).to_have_value(TEXT)
+    assert len(ai_reply.model.requests) == 1
+
+
+def test_a_button_rests_when_it_appears(reply):
+    from playwright.sync_api import expect
+
+    reply.start()
+    reply.prepare()
+    reply.write()
+    expect(reply.button("Approve reply")).to_be_enabled()
+    # Press Save in the first frame that shows it, wherever the mouse or keyboard is.
+    announced = reply.page.evaluate(
+        """() => new Promise(done => {
+          const save = document.querySelector("#reply-save");
+          const look = () => {
+            if (save.hidden || save.disabled) return requestAnimationFrame(look);
+            const state = save.getAttribute("aria-disabled");
+            save.click();
+            done(state);
+          };
+          document.querySelector("#reply-approve").click();
+          look();
+        })"""
+    )
+    assert announced == "true"
+    save = reply.button("Save as Gmail draft")
+    expect(save).to_be_enabled()
+    assert reply.saves() == [] and reply.drafts.creates == 0
+    save.click()
+    expect(reply.part("status")).to_contain_text("Nothing was sent.")
+    assert len(reply.saves()) == 1
+
+
+@pytest.mark.parametrize("key", ["Enter", "Space"])
+def test_a_key_held_from_save_text_takes_one_step(reply, key):
+    from playwright.sync_api import expect
+
+    reply.start()
+    reply.prepare()
+    reply.part("body").fill(TEXT)
+    gesture(reply.page, reply.button("Save text"), key)
+    expect(reply.part("status")).to_contain_text("Saved your text.")
+    reply.page.wait_for_timeout(500)
+    assert [last for _, last, _ in reply.sent] == ["reply", "reply"]
+    assert reply.sql("SELECT state FROM reply_drafts").scalar_one() == "editing"
+
+
+@pytest.mark.parametrize("kind", [300, "Enter"])
+def test_one_gesture_never_retries_or_discards(reply, kind):
+    from playwright.sync_api import expect
+
+    reply.drafts.create_error = DraftRefused("refused")
+    reply.approved()
+    gesture(reply.page, reply.button("Save as Gmail draft"), kind)
+    expect(reply.part("status")).to_have_text("Could not save the draft in Gmail.")
+    reply.page.wait_for_timeout(500)
+    steps = [last for _, last, _ in reply.sent]
+    assert steps == ["reply", "reply", "approve", "save"]
+    expect(reply.page.locator("#reply-delete-prompt")).to_have_count(0)
+    gesture(reply.page, reply.part("delete"), kind)
+    expect(reply.page.locator("#reply-delete-prompt")).to_be_visible()
+    assert len(reply.sent) == 4
+    reply.button("Delete reply").click()
+    expect(reply.part("status")).to_have_text("Deleted the reply from FlowPilot.")
+
+
+# What stays on the page
+
+
+@pytest.mark.parametrize("again", [False, True], ids=["connect", "connect-again"])
+def test_staying_after_connect_keeps_the_connection_usable(reply, again):
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.start()
+    reply.prepare()
+    if again:
+        reply.sql(
+            "UPDATE provider_connections SET status='expired', key_id=NULL, token_nonce=NULL, token_ciphertext=NULL"
+            " WHERE provider='gmaildraft'"
+        )
+        page.reload()
+        lb.wait_for_workspace_list(page)
+        reply.inbox()
+        reply.open()
+    else:
+        reply.button("Disconnect Gmail drafts").click()
+        expect(page.locator("#gmaildraft-state")).to_contain_text("disconnected")
+    reply.part("body").fill("Not saved yet")
+    seen = []
+
+    def stay_once(dialog):
+        seen.append(dialog.type)
+        dialog.dismiss() if len(seen) == 1 else dialog.accept()
+
+    page.on("dialog", stay_once)
+    connect = page.locator("#gmaildraft-connect")
+    expect(connect).to_have_text("Connect again" if again else "Connect Gmail drafts")
+    connect.click()
+    expect(connect).to_be_enabled()
+    expect(page.locator("#gmaildraft-state")).not_to_contain_text("Opening")
+    expect(reply.part("body")).to_have_value("Not saved yet")
+    assert seen == ["beforeunload"]
+    connect.click()
+    page.get_by_role("link", name="Allow").wait_for()
+
+
+PERSONAL = ["account", "to", "subject", "other-text", "state", "body"]
+
+
+@pytest.mark.parametrize("way", ["signed-out", "switched"])
+def test_nothing_of_the_reply_stays_in_the_page(reply, way):
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.start()
+    reply.prepare()
+    reply.write()
+    reply.sql(CHANGED)
+    reply.part("body").fill("Mine")
+    reply.button("Save text").click()
+    expect(reply.part("other-text")).to_have_text("From another tab")
+    if way == "signed-out":
+        page.evaluate("signedOut('Synthetic end.')")
+    else:
+        lb.create_workspace_in_browser(page, reply.origin, "Another workspace")
+    expect(reply.part("panel")).to_be_hidden()
+    left = page.evaluate(
+        "names => names.map(n => document.querySelector('#reply-' + n))"
+        ".map(e => e.value ?? e.textContent)",
+        PERSONAL,
+    )
+    assert left == [""] * len(PERSONAL)
+
+
+@pytest.mark.parametrize("differs", [True, False])
+def test_a_different_reply_address_is_pointed_out(reply, differs):
+    from playwright.sync_api import expect
+
+    if differs:
+        reply.google.messages["a1"]["payload"]["headers"].append(
+            {"name": "Reply-To", "value": "other@elsewhere.example"}
+        )
+    reply.start()
+    reply.prepare()
+    warning = reply.page.locator("#reply-to-warning")
+    if differs:
+        expect(reply.part("to")).to_have_text("other@elsewhere.example")
+        expect(warning).to_be_visible()
+    else:
+        expect(warning).to_be_hidden()
+
+
+def test_signing_out_forgets_text_kept_from_closed_emails(reply):
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.start()
+    reply.prepare()
+    reply.part("body").fill("Kept in a closed email")
+    reply.button("Close source details").click()
+    assert page.evaluate("inbox.unsaved()") is True
+    page.evaluate("signedOut('Synthetic end.')")
+    expect(page.locator("#session-status")).to_contain_text("Unsaved reply text was cleared.")
+    assert page.evaluate("inbox.unsaved()") is False
+    dialogs = []
+    page.on("dialog", lambda dialog: (dialogs.append(dialog.type), dialog.accept()))
+    page.goto(reply.origin + "/api/v2/help")
+    assert dialogs == []
+
+
+def test_text_for_an_email_that_is_gone_does_not_linger(reply):
+    from playwright.sync_api import expect
+
+    page = reply.page
+    reply.start()
+    reply.prepare()
+    reply.part("body").fill("No home")
+    page.locator("#delete-source").click()
+    page.route("**/sources/*/delete", lambda route: route.fulfill(status=404, json={"detail": "x"}))
+    reply.button("Delete source").click()
+    expect(page.locator("#inbox-status")).to_contain_text("Unsaved reply text was cleared.")
+    assert page.evaluate("inbox.unsaved()") is False
+
+
+def test_the_email_delete_prompt_allows_for_an_unread_reply(reply):
+    from playwright.sync_api import expect
+
+    reply.start()
+    reply.prepare()
+    reply.page.route("**/reply", lambda route: route.abort(), times=1)
+    reply.reopen()
+    expect(reply.part("status")).to_contain_text("Could not load the reply.")
+    reply.page.locator("#delete-source").click()
+    prompt = reply.page.locator("#source-delete-prompt")
+    expect(prompt).to_contain_text("It may have a reply, which is deleted too.")
+    expect(prompt).to_contain_text("A draft already saved in Gmail stays there.")
+
+
+# The AI switch
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_lost_consent_answer_reports_the_setting(ai_reply, on):
+    from playwright.sync_api import expect
+
+    ai_reply.start()
+    ai_reply.prepare()
+    if on:
+        lose(ai_reply.page, "**/ai/reply-consent")
+        ai_reply.button("Turn on AI replies").click()
+        expect(ai_reply.part("status")).to_contain_text("AI replies are on.")
+        expect(ai_reply.button("Write with AI")).to_be_visible()
+    else:
+        turn_on(ai_reply)
+        lose(ai_reply.page, "**/ai/reply-consent/withdraw")
+        ai_reply.button("Turn off AI replies").click()
+        expect(ai_reply.part("status")).to_have_text("AI replies are off.")
+    stored = ai_reply.sql("SELECT count(*) FROM ai_reply_consents").scalar_one()
+    assert stored == int(on)
+
+
+@pytest.mark.parametrize("role", ["owner", "observer"])
+def test_ai_replies_can_be_turned_off_without_a_reply(ai_reply, role):
+    from playwright.sync_api import expect
+
+    page = ai_reply.page
+    ai_reply.start()
+    ai_reply.prepare()
+    turn_on(ai_reply)
+    if role == "observer":
+        ai_reply.sql("ALTER TABLE memberships DISABLE TRIGGER ALL")
+        ai_reply.sql("UPDATE memberships SET role='observer'")
+        ai_reply.sql("ALTER TABLE memberships ENABLE TRIGGER ALL")
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    ai_reply.inbox()
+    panel = page.locator("#ai-replies-panel")
+    expect(panel).to_contain_text("AI replies are on.")
+    ai_reply.button("Turn off AI replies").click()
+    expect(page.locator("#ai-replies-status")).to_have_text("AI replies are off.")
+    expect(page.locator("#ai-replies-state")).to_be_focused()
+    expect(ai_reply.button("Turn off AI replies")).to_be_hidden()
+    assert ai_reply.sql("SELECT count(*) FROM ai_reply_consents").scalar_one() == 0

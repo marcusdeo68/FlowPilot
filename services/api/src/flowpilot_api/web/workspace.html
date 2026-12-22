@@ -724,9 +724,8 @@
             <div id="reply-ai" hidden>
               <p id="reply-ai-disclosure"></p>
               <div class="actions">
-                <button id="reply-ai-write" type="button" aria-describedby="reply-ai-disclosure">Write with AI</button>
                 <button id="reply-ai-on" type="button" aria-describedby="reply-ai-disclosure">Turn on AI replies</button>
-                <button id="reply-ai-off" type="button">Turn off AI replies</button>
+                <button id="reply-ai-write" type="button" aria-describedby="reply-ai-disclosure">Write with AI</button>
               </div>
             </div>
             <form id="reply-form" aria-label="Reply text" hidden>
@@ -740,7 +739,7 @@
               <p id="reply-other-text" dir="auto"></p>
               <button id="reply-use-saved" type="button">Use the saved text</button>
             </div>
-            <p id="reply-state"></p>
+            <p id="reply-state" tabindex="-1"></p>
             <div class="actions">
               <button id="reply-prepare" type="button" hidden>Prepare reply</button>
               <button id="reply-approve" type="button" hidden>Approve reply</button>
@@ -789,6 +788,14 @@
             <button id="gmaildraft-connect" type="button" hidden>Connect Gmail drafts</button>
             <button id="gmaildraft-disconnect" type="button" hidden>Disconnect Gmail drafts</button>
           </div>
+        </section>
+        <section id="ai-replies-panel" aria-labelledby="ai-replies-heading" hidden>
+          <h3 id="ai-replies-heading">AI replies</h3>
+          <p id="ai-replies-state" tabindex="-1"></p>
+          <div class="actions">
+            <button id="reply-ai-off" type="button" hidden>Turn off AI replies</button>
+          </div>
+          <p id="ai-replies-status" role="status"></p>
         </section>
         <section id="calendar-panel" aria-labelledby="calendar-heading" hidden>
           <h3 id="calendar-heading">Google Calendar</h3>

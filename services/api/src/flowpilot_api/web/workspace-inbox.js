@@ -252,7 +252,7 @@ function createWorkspaceInbox({
       if (context !== active || opened !== selection) return;
       closeConfirm(false);
       setSaving(false);
-      reply.discard();
+      reply.discard(active, selection.source.entry.id);
       void loadInbox(false, "Source deleted.");
       focusAfter = refresh;
     } catch (status) {
@@ -262,7 +262,7 @@ function createWorkspaceInbox({
         showForbidden(active);
         refresh.focus();
       } else if (status === 404) {
-        forgetSource(selection.source);
+        forgetSource(selection.source, true);
         focusAfter = refresh;
       } else if (status === 429) {
         // Nothing changed; keep the confirmation open to try again.
@@ -303,6 +303,7 @@ function createWorkspaceInbox({
   function clear() {
     context = listRequest = nextCursor = undefined;
     ai.clear();
+    reply.clear();
     setSaving(false);
     sourceNeedsRefresh = false;
     sourceForm.reset();
@@ -320,10 +321,13 @@ function createWorkspaceInbox({
     listStatus.textContent = "Inbox access changed. Refresh the inbox to browse or refresh workspaces before writing.";
   }
 
-  function forgetSource(source) {
+  // `gone` means the source itself was not found, not only its suggestion.
+  function forgetSource(source, gone = false) {
+    const lost = gone && reply.discard(context, source.entry.id);
     source.button?.closest("li")?.remove();
     closeDetail();
-    listStatus.textContent = "This source or suggestion is unavailable. Refresh the inbox.";
+    listStatus.textContent = "This source or suggestion is unavailable. Refresh the inbox."
+      + (lost ? " Unsaved reply text was cleared." : "");
   }
 
   function renderSource(entry, selected) {
@@ -540,6 +544,7 @@ function createWorkspaceInbox({
     closeDetail();
     const selection = { source };
     opened = selection;
+    let found = false;
     source.button?.setAttribute("aria-current", "true");
     detail.hidden = false;
     detailHeading.focus();
@@ -548,6 +553,7 @@ function createWorkspaceInbox({
       const sourcePath = "/sources/" + encodeURIComponent(source.entry.id);
       const data = await request(active.base + sourcePath);
       if (context !== active || opened !== selection) return;
+      found = true;
       const review = source.entry.review;
       let proposal;
       if (data.reference.startsWith("gmail:")) {
@@ -568,7 +574,7 @@ function createWorkspaceInbox({
     } catch (status) {
       if (context !== active || opened !== selection || expired(status)) return;
       if (status === 403) showForbidden(active);
-      else if (status === 404) forgetSource(source);
+      else if (status === 404) forgetSource(source, !found);
       else {
         loading.textContent = "Could not load source details.";
         reloadSource.hidden = false;
@@ -743,6 +749,7 @@ function createWorkspaceInbox({
     show(workspaceId, csrf, canWrite, review) {
       context = { base: "workspaces/" + encodeURIComponent(workspaceId), csrf, canWrite };
       ai.show(context);
+      reply.show(context);
       const target = review && { entry: { id: review.source_id, review: { id: review.id } } };
       void loadInbox(false, "", target);
     },

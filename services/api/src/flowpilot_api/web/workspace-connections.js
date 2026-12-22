@@ -71,6 +71,17 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       }, detail => { problem = detail; });
       // Signed out or switched while waiting: do not leave for the provider.
       if (version !== generation) return;
+      // If the browser asks about unsaved text and the person stays, connecting is over.
+      // The timer waits behind that question; a person who leaves is gone before it ends.
+      window.addEventListener("beforeunload", event => {
+        if (!event.defaultPrevented) return;
+        setTimeout(() => {
+          if (version !== generation) return;
+          busy = false;
+          render();
+          if (document.activeElement === document.body) connect.focus();
+        }, 1000);
+      }, { once: true });
       window.location.assign(result.authorization_url);
     } catch (status) {
       if (version !== generation) return;
