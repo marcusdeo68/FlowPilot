@@ -87,10 +87,17 @@ chat page's handle says `closed` and the FlowPilot tab stays where it is.
 - `tests/test_hosted_workspace.py::test_pages_redirects_and_errors_drop_the_window_that_opened_them` checks the
   header on pages, redirects and errors in hosted mode. It fails on a316e50.
 - The existing sign-in, sign-out, connection, Help and notification browser tests cover the flows
-  above with synthetic providers.
+  above with synthetic providers in Chromium. The two WebKit sign-in tests in CI need Playwright
+  1.66 or later. With 1.65.2 they failed both times: Playwright's own driver stopped on the way
+  back from the provider ([Playwright 44254](https://github.com/microsoft/playwright/issues/44254)).
 
 ## Limitations
 
+- A related WebKit bug, [325840](https://bugs.webkit.org/show_bug.cgi?id=325840), was still open on
+  2026-12-22: a navigation to a page with this header can, rarely, never finish. The reports come
+  from busy Linux machines (about 1 in 340 to 1 in 1,000 loads). No report names Safari, but the
+  faulty code is shared with it. In FlowPilot it would look like a sign-in return that hangs, and
+  loading the page again should get past it.
 - Not checked against the real Auth0, Google or Slack, or on the live site.
 - No test clicks a real notification, because Playwright cannot. A separate check in Chromium
   showed that the service worker still finds the open FlowPilot tab, which is what the click uses.
