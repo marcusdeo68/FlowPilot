@@ -6,6 +6,10 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0137](implementation/0137-opener-policy.md) sends `Cross-Origin-Opener-Policy: same-origin` with
+  FlowPilot's other security headers, so a site that opens FlowPilot in a new window can no longer move that
+  window later. It also adds the Chromium link and embedding test that 0108 left open. Not yet
+  checked against the real providers or on the live site.
 - [0131](implementation/0131-split-browser-ci.md) runs the browser suite in three CI jobs at
   once, because #143's 476 tests no longer fit in one 20-minute job. No test changed.
 - [0132](implementation/0132-firefox-crash-in-ci.md) finds the cause of the

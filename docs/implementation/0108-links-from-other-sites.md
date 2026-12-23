@@ -71,15 +71,13 @@ FlowPilot loads, sees no usable session, and shows **Sign in**.
 
 ## Limitations
 
-- The regression test forges Fetch Metadata through the test client. The
-  #111 audit confirmed in real Chromium that a link click from another origin
-  sends `cross-site`/`navigate`/`document` and loads the shell, and that
-  frames, objects and images from that origin get 403. A Chromium regression
-  test for it is a follow-up.
-- The shell sends no `Cross-Origin-Opener-Policy`, so a window another site
-  opens to FlowPilot keeps its opener reference (the site cannot read the
-  page, but could navigate that window later). Adding
-  `Cross-Origin-Opener-Policy: same-origin` is a follow-up hardening step.
+- The regression test above forges Fetch Metadata through the test client.
+  Since [0137](0137-opener-policy.md), a Chromium test also checks that a real
+  link click from another origin loads the shell, and that frames, objects and
+  images from that origin get 403.
+- Until [0137](0137-opener-policy.md), a window another site opened to
+  FlowPilot kept its opener reference, so that site could navigate the window
+  later. `Cross-Origin-Opener-Policy: same-origin` now cuts it.
 - The sign-in page already accepted navigations from other sites; this only
   aligns the workspace page with it.
 - Fetch Metadata is sent by current Chromium, Firefox and Safari. A browser that

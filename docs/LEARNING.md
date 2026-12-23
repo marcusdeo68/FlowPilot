@@ -932,6 +932,13 @@ Read [0128](implementation/0128-ai-quality-view.md). In `workspace-quality.js`, 
 `version !== generation` checks from `load()` and predict which tests in
 `tests/test_ai_quality_browser.py` fail. Then explain why a null rate must not be shown as 0%.
 
+## Who still holds your window?
+
+Read [0137](implementation/0137-opener-policy.md). Remove the `Cross-Origin-Opener-Policy` line
+from `workspace_api.py` and run `tests/test_cross_site_links_browser.py`: which test fails, and
+what could the other site still do? Then explain why `rel="noopener"` on FlowPilot's own Help link
+cannot replace the header, and which future feature would force a weaker value.
+
 ## Cold start versus warm
 
 Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` with

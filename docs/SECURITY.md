@@ -110,7 +110,12 @@ login routes. See [0015](implementation/0015-login-transactions.md).
 Increment 0012 adds token-bounded opaque browser sessions. Increment 0031 extends
 the allowed origin to one explicit HTTPS hostname in hosted mode. Credentials
 are hashed at rest. Active-session writes and logout require exact Origin and
-CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. The only exception is a top-level document navigation to the static workspace page, which holds no data and receives no Strict cookie, so a link from webmail or chat opens FlowPilot ([0108](implementation/0108-links-from-other-sites.md)). The Help page at `/api/v2/help` follows the same rule; it is a static file with no script, form or data, under `default-src 'none'; style-src 'self'; font-src 'self'` ([0107a](implementation/0107a-help-and-welcome.md)). Cookies use
+CSRF. Safe reads reject supplied foreign Origin or Fetch Metadata. The only exception is a top-level document navigation to the static workspace page, which holds no data and receives no Strict cookie, so a link from webmail or chat opens FlowPilot ([0108](implementation/0108-links-from-other-sites.md)). The Help page at `/api/v2/help` follows the same rule; it is a static file with no script, form or data, under `default-src 'none'; style-src 'self'; font-src 'self'` ([0107a](implementation/0107a-help-and-welcome.md)).
+FlowPilot's pages send `Cross-Origin-Opener-Policy: same-origin`, so a site that opens FlowPilot
+in a new window keeps no handle to it and cannot later send that window to a fake page. No
+sign-in, connection, notification or Help flow needs an opener. Browsers honor the header on
+HTTPS and on loopback; on other plain-HTTP hosts they ignore it, and FlowPilot refuses those
+as its origin ([0137](implementation/0137-opener-policy.md)). Cookies use
 Secure for HTTPS, with an exception for loopback HTTP development. Session
 revocation blocks subsequent authentication. Admitted operations may finish.
 Session and audit retention and provider revocation remain deployment gaps.
