@@ -5,6 +5,11 @@
 Compare the HTML and missing content type cases in `tests/test_ai_anthropic.py`.
 Which one can still provide reliable token counts? Trace how [0145](implementation/0145-ai-bad-answer.md)
 decides what to charge when those counts are unknown.
+## Identifying a PostgreSQL constraint
+
+In [0146](implementation/0146-constraint-isolation.md), two tables have checks
+with the same name. Predict how many rows the query returns with and without
+the `conrelid` condition. Why would adding `LIMIT 1` make this test unreliable?
 
 ## Revealing controls on demand
 
