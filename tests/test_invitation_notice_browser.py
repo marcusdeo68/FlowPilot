@@ -232,6 +232,69 @@ def test_leaving_an_accepted_workspace_clears_the_accepted_message(login_browser
     expect(feedback).to_have_text("")
 
 
+@pytest.mark.parametrize("answer", ["confirmed", "unconfirmed"])
+@pytest.mark.parametrize("action", ["delete", "leave"])
+def test_invitations_wait_while_a_workspace_is_deleted_or_left(login_browser, pg, action, answer):
+    """Accepting meanwhile lost the answer and kept offering the gone workspace (FP-092)."""
+    from flowpilot_api.work_service import Principal
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    memberships, _, made = invite(pg, provider, ["Synthetic book club", "Synthetic choir"])
+    (club, joined), (choir, _) = made
+    memberships.decide_invitation(
+        Principal(provider, "new-browser-user"),
+        joined.id,
+        decision="accept",
+        expected_version=joined.version,
+    )
+    lb.open_workspace(page, origin, provider)
+    own = lb.create_workspace_in_browser(page, origin, "My synthetic workspace")
+    gone = own if action == "delete" else str(club)
+    selector = page.get_by_label("Workspace", exact=True)
+    selector.select_option(gone)
+    mobile.view(page, "Your data")
+    if action == "delete":
+        page.get_by_label("Type My synthetic workspace to confirm").fill("My synthetic workspace")
+        confirm = page.get_by_role("button", name="Delete workspace permanently", exact=True)
+    else:
+        page.get_by_role("button", name="Leave workspace…", exact=True).click()
+        confirm = page.get_by_role("button", name="Confirm leaving", exact=True)
+
+    held, decisions = [], []
+    url = origin + f"/api/v2/workspaces/{gone}/{action}"
+    page.route(url, lambda route: held.append(route))
+    page.on("request", lambda r: decisions.append(r.url) if r.url.endswith("/decision") else None)
+    with page.expect_request(url):
+        confirm.click()
+    lb.open_invitations(page)
+    accept = page.locator("#incoming-invitations").get_by_role("button", name="Accept invitation")
+    accept.scroll_into_view_if_needed()
+    expect(accept).to_be_in_viewport()
+    # A real click where the button is. Playwright's own click would wait for the panel.
+    box = accept.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.evaluate("() => true")
+    assert decisions == []
+
+    if answer == "confirmed":
+        held[0].continue_()
+        message = "The workspace was deleted." if action == "delete" else "You left the workspace."
+        expect(page.locator("#workspace-status")).to_contain_text(message)
+        expect(selector).to_be_focused()
+        expect(selector.locator(f'option[value="{gone}"]')).to_have_count(0)
+    else:
+        held[0].fulfill(status=503)
+        expect(page.locator("#data-feedback")).to_contain_text("Could not confirm")
+        expect(selector).to_have_value(gone)
+
+    # The invitation is still there, and works again.
+    lb.open_invitations(page)
+    accept.click()
+    expect(page.locator("#invitation-feedback")).to_have_text("Invitation accepted.")
+    expect(selector).to_have_value(str(choir))
+
+
 def test_desktop_invitation_popover_dismisses_for_keyboard_navigation(login_browser):
     from playwright.sync_api import expect
 
