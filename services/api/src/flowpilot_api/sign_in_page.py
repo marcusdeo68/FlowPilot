@@ -29,19 +29,16 @@ def fixed_page(
     status: int = 200,
     *,
     form_action: str = "'self'",
-    styled: bool = True,
 ) -> HTMLResponse:
     """``title`` and ``content`` are trusted HTML; callers escape anything from a request."""
-    style = f"<style>{STYLE}</style>" if styled else ""
-    style_policy = f"; style-src 'sha256-{STYLE_HASH}'" if styled else ""
     return HTMLResponse(
         "<!doctype html><html lang=en><meta charset=utf-8>"
         '<meta name=viewport content="width=device-width, initial-scale=1">'
-        f"<title>{title}</title>{style}{BRAND if styled else ''}<main>{content}</main></html>",
+        f"<title>{title}</title><style>{STYLE}</style>{BRAND}<main>{content}</main></html>",
         status_code=status,
         headers={
             "Content-Security-Policy": f"default-src 'none'; form-action {form_action};"
-            f" base-uri 'none'; frame-ancestors 'none'{style_policy}",
+            f" base-uri 'none'; frame-ancestors 'none'; style-src 'sha256-{STYLE_HASH}'",
             "Cache-Control": "no-store",
             # Keep callback query strings and one-time codes private while allowing
             # Chromium to supply the actual Origin on same-origin form submissions.

@@ -327,15 +327,12 @@ class LoginFlow:
         status: int = 200,
         *,
         authorize: bool = False,
-        sign_in_form: bool = False,
     ) -> HTMLResponse:
         # Form navigation policies also apply to the initiation POST's redirect.
         form_action = "'self'"
         if authorize:
             form_action += " https://" + urlsplit(self.config.authorization_url).netloc
-        return fixed_page(
-            "FlowPilot sign-in", content, status, form_action=form_action, styled=sign_in_form
-        )
+        return fixed_page("FlowPilot sign-in", content, status, form_action=form_action)
 
     def _clear(self, response: Response):
         response.delete_cookie(
@@ -416,7 +413,6 @@ class LoginFlow:
                 '<form method=post action="/api/v2/login">'
                 "<button type=submit>Sign in</button></form>",
                 authorize=True,
-                sign_in_form=True,
             )
 
         @router.get(SIGNED_OUT_PATH, response_class=HTMLResponse)
@@ -430,7 +426,6 @@ class LoginFlow:
                 '<form method=post action="/api/v2/login">'
                 "<button type=submit>Sign in</button></form>",
                 authorize=True,
-                sign_in_form=True,
             )
 
         @router.post(LOGIN_PATH)
@@ -499,7 +494,6 @@ class LoginFlow:
                     '<h1>Complete sign-in</h1><form method=post action="/api/v2/login/complete">'
                     + hidden
                     + "<button type=submit autofocus>Continue sign-in</button></form>",
-                    sign_in_form=True,
                 )
             except (InvalidLoginTransaction, UnicodeError):
                 return self._page(INVALID_CALLBACK, 400)
