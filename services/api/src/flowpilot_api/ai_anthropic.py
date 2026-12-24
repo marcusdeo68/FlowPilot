@@ -60,12 +60,15 @@ def _silence_sdk_debug() -> None:
             logger.setLevel(logging.INFO)
 
 
-def _no_long_waits(response: Any) -> None:
-    """Stop the SDK from retrying when the provider asks for a long wait.
+def _limit_retries(response: Any) -> None:
+    """Stop the SDK from retrying after a success, or when the provider asks for a long wait.
 
-    The SDK would sleep for as long as it is told, while a person waits for the answer.
+    A 200 may already be billed. If its body then breaks off, the SDK would ask again.
+    For a long wait, the SDK would sleep as long as it is told while a person waits.
     """
     headers = response.headers
+    if response.is_success:
+        headers["x-should-retry"] = "false"
     for name, scale in (("retry-after-ms", 1000), ("retry-after", 1)):
         value = headers.get(name)
         if value is None:
@@ -89,7 +92,7 @@ class AnthropicModelClient:
             "trust_env": False,  # No HTTP(S)_PROXY, ALL_PROXY, SSL_CERT_FILE or netrc.
             "follow_redirects": False,
             "timeout": TIMEOUT_SECONDS,
-            "event_hooks": {"response": [_no_long_waits]},
+            "event_hooks": {"response": [_limit_retries]},
         }
         if transport is not None:  # Tests pass httpx2.MockTransport; nothing else does.
             options["transport"] = transport

@@ -426,3 +426,41 @@ def test_a_bad_body_after_a_retry_is_still_a_failure():
     with pytest.raises(ModelFailed) as caught:
         client.complete(request())
     assert caught.value.reason == "bad_response" and len(seen) == 2
+
+
+class CutOff(httpx2.SyncByteStream):
+    """The start of a good answer, then a broken connection."""
+
+    def __init__(self, error):
+        self.error = error
+
+    def __iter__(self):
+        yield WHOLE[:40]
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (lambda: {"stream": CutOff(httpx2.RemoteProtocolError(MARKER))}, "connection"),
+        (lambda: {"stream": CutOff(httpx2.ReadError(MARKER))}, "connection"),
+        (lambda: {"stream": CutOff(httpx2.ReadTimeout(MARKER))}, "timeout"),
+        (
+            lambda: {
+                "stream": httpx2.ByteStream(b"\x1f\x8b" + MARKER.encode()),
+                "headers": {"content-encoding": "gzip"},
+            },
+            "connection",
+        ),
+    ],
+    ids=["closed early", "read error", "stalled", "corrupt gzip"],
+)
+def test_an_answer_that_breaks_off_is_not_asked_for_again(answer, reason, caplog):
+    caplog.set_level("DEBUG")
+    # The SDK reads the body itself and would retry, although a 200 may already be billed.
+    client, seen = client_with(lambda _: httpx2.Response(200, **answer()))
+    with pytest.raises(ModelUnavailable) as caught:
+        client.complete(request())
+    assert caught.value.reason == reason and len(seen) == 1
+    shown = "".join(traceback.format_exception(caught.value)) + caplog.text
+    assert MARKER not in shown and KEY not in shown
