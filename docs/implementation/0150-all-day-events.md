@@ -96,6 +96,9 @@ Google was the fake client throughout. See [STATUS](../STATUS.md) for the result
 
 ## Limitations
 
+- With `FLOWPILOT_DATABASE_POOL=pooled`, each open connection of the previous version can fail one
+  event insert right after the migration; a retry works. The pilot uses `disabled`, where none failed.
+- In a week with a clock change, an all-day event can sort an hour before or after its day starts.
 - **An all-day event imported before this change and then edited or shared in FlowPilot
   keeps its midnight times**, because imports never change such an event.
 - All-day events cannot be created or moved in FlowPilot.

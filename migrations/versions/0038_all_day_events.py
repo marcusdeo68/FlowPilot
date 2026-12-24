@@ -2,7 +2,9 @@
 
 ``start_date`` is the first day and ``end_date`` the day after the last, as Google sends
 them. Both are NULL for a timed event and for every row from before this revision. The
-previous version of the app names neither column, so it keeps working during a deploy.
+previous version of the app names neither column, so it keeps working during a deploy. With
+``FLOWPILOT_DATABASE_POOL=pooled``, each open connection of that version can fail one event
+insert first (its cached plan changed); with ``disabled``, as on the pilot, none does.
 Adding empty columns rewrites nothing; the check reads the table once.
 
 ``0036_title_trgm`` and ``0037_display_names`` were written on the same parent, on open
