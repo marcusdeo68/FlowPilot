@@ -297,15 +297,30 @@ def test_names_go_when_you_leave_switch_or_sign_out(login_browser, pg):
     # A late answer for the workspace left behind is dropped.
     selector.select_option(str(other.id))
     expect(ana).to_have_count(1)
+    late = [{"user_id": str(team.ids["synthetic-owner"]), "display_name": "Ana Late"}]
+    everything = "() => document.querySelector('main').textContent"
     held = []
+    page.route("**/people*", lambda route: held.append(route), times=1)
+    with page.expect_request("**/people*"):
+        page.get_by_role("button", name="Refresh access details", exact=True).click()
+    selector.select_option(str(team.id))
+    expect(page.locator("#access-people")).to_be_hidden()
+    held[0].fulfill(json=late)
+    page.wait_for_timeout(300)
+    assert "Ana" not in page.evaluate(everything)
+    expect(page.locator("#access-people")).to_be_hidden()
+
+    # So is one that arrives after signing out.
+    selector.select_option(str(other.id))
+    expect(ana).to_have_count(1)
     page.route("**/people*", lambda route: held.append(route), times=1)
     with page.expect_request("**/people*"):
         page.get_by_role("button", name="Refresh access details", exact=True).click()
     page.get_by_role("button", name="Sign out", exact=True).click()
     expect(page.locator("#access-panel")).to_be_hidden()
-    held[0].fulfill(json=[{"user_id": str(team.ids["synthetic-owner"]), "display_name": "Ana"}])
+    held[1].fulfill(json=late)
     page.wait_for_timeout(300)
-    assert "Ana" not in page.locator("main").inner_text()
+    assert "Ana" not in page.evaluate(everything)
     assert page.evaluate("() => document.body.textContent.includes('Cy')") is False
     expect(page.locator("#display-name")).to_have_value("")
 

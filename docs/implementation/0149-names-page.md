@@ -71,6 +71,10 @@ right-to-left names; invitation, joining and removal; sign-out, switching and la
 failed saves; read-only sessions; and 390, 768 and 1440 px in light and dark with axe,
 44 px targets and a 100-character name.
 
+The tests were checked by breaking a copy of the code: no isolation around names, late answers
+not ignored, the panel closing before the click, and typed text overwritten by a reload. Each
+made a test fail.
+
 One existing test looked for a teammate's bare ID in the members list by exact text. The row now
 says "ID …", so the test looks for the ID anywhere in the list, which is stricter.
 
