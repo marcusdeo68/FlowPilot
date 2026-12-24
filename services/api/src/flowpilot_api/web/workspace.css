@@ -713,7 +713,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   flex: none; align-self: end; color: inherit; background: var(--fp-header-raised);
   border-color: var(--fp-header-muted); box-shadow: none;
 }
-#task-notice.floating #undo-task-status:enabled:hover { border-color: currentColor; }
+#task-notice.floating #undo-task-status:enabled:hover { border-color: var(--fp-header-text); }
 #task-notice.floating #undo-task-status:focus-visible { outline-color: var(--fp-header-focus); }
 /* Undo keeps its room while hidden, so a second click on it reaches nothing underneath. */
 #task-notice.floating #undo-task-status[hidden] { display: block !important; visibility: hidden; }
