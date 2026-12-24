@@ -73,7 +73,7 @@ the hash would not match and the browser would show the page without any style.
 New: `test_sign_in_page.py` (colors equal the workspace's, contrast, nothing loadable in the
 style), `test_sign_in_pages_browser.py` (the look, axe, overflow and target size at 1440, 1024,
 390 and 320 px in light and dark; another style element, a style attribute and an altered style
-text are refused) and three tests in `test_strip_board_browser.py` for the rail and the rows.
+text are refused) and tests in `test_strip_board_browser.py` for the rail and the rows.
 
 ## Validation
 
