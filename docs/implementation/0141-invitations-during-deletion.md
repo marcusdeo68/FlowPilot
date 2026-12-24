@@ -45,9 +45,9 @@ still offered the workspace, and both status lines were empty.
 
 - After an unconfirmed deletion or leave (such as a 503), the message is shown but keyboard
   focus is on the page body, because the pressed button was disabled while saving. This was
-  already so before this change and is not fixed here.
+  already so before this change. Fixed in [0147](0147-removal-focus.md).
 - The download uses the same lock, but has no test of its own for the panel.
 
 ## Next increment
 
-Decide whether a failed deletion or leave should return focus to its button.
+[0147](0147-removal-focus.md), which decides where focus goes after a failed deletion or leave.

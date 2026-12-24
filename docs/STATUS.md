@@ -6,6 +6,9 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0147](implementation/0147-removal-focus.md) keeps keyboard focus when **Delete workspace** or
+  **Leave** fails or is not confirmed (FP-094). It goes to the step the message names, never
+  back to the button that deletes, and stays put if the person has moved on. Client only.
 - [0150](implementation/0150-all-day-events.md) keeps the date of an all-day Google Calendar
   event (FP-096). It reads "All day" with the same date in every time zone, and has no
   start-time reminder. Migration 0038 adds two nullable date columns; events imported
@@ -1392,6 +1395,7 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-094 | When **Delete workspace** or **Leave** failed or was not confirmed, keyboard focus fell to the page body, because the pressed button is disabled while it waits. Recorded as a limitation of 0141. After a 403 on a phone or with the sidebar collapsed, it was sent to the hidden chooser and was lost too. [0147](implementation/0147-removal-focus.md) moves it to **Refresh workspaces**, the **Your data** heading (409) or the chooser (403), or to the button that opens them, and leaves focus the person has moved. | `tests/test_my_data_browser.py::test_unconfirmed_removal_keeps_keyboard_focus` and four more tests in that file: 17 cases, of which 11 fail without the fix. |
 | FP-100 | `tests/test_daily_home_browser.py::test_sign_out_forgets_the_place_and_another_tab_stops_saving` failed once in CI (run 51487877770 attempt 1, 51c6666). Its second tab was still loading when the first signed out; a 401 then hid the workspace, which is correct, and the test's click timed out. [0148](implementation/0148-browser-test-races.md) holds that tab's answers until the choice is made, then checks the 401 too. Test defect; no product fault. | Holding the list answer until after the sign-out gave the CI symptom with the old steps. The new test fails if the other tab ignores the sign-out, and if sign-out does not clear the stored places. |
 | FP-097 | A test's new Playwright route could miss the next request, so the real server answered it. `test_workspace_browser_preserves_an_event_draft_after_stale_save` failed once this way in CI (a559404). Interception starts with the first installed route, and a page with a backlog can send a request a few milliseconds after `page.route()` returns. [0148](implementation/0148-browser-test-races.md) keeps interception on from before the page opens. Test defect; no product fault. | FlowPilot page with the CPU slowed 6 times, Playwright 1.66.0: 5 of 41 requests missed before, 0 of 39 after. `tests/test_login_browser.py::test_a_new_route_catches_the_next_request_of_a_busy_page` fails without the helper. |
 | FP-093 | An HTML body returned as HTTP 200 raised a JSON decoding exception and gave the person a generic error. [0145](implementation/0145-ai-bad-answer.md) maps unreadable responses to a provider failure. An answer that breaks off part way was also asked for twice; the SDK no longer retries after a 200. | Reproduced on 7eef3e4. The adapter tests and both PostgreSQL `bad_model_response` cases pass locally, including no new proposals or Gmail writes. Recheck in CI. |

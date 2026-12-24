@@ -1,7 +1,8 @@
 "use strict";
 
-function createWorkspaceData({ request, expired, lockNavigation, workspaceRemoved }) {
+function createWorkspaceData({ request, expired, lockNavigation, workspaceRemoved, focusLost, focusRefresh }) {
   const quality = createWorkspaceQuality({ request, expired });
+  const heading = document.querySelector("#data-heading");
   const status = document.querySelector("#data-status");
   const actions = document.querySelector("#data-actions");
   const download = document.querySelector("#download-data");
@@ -39,6 +40,15 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
 
   function syncDelete() {
     deleteButton.disabled = saving || !summary || deleteInput.value.trim() !== summary.name;
+  }
+
+  // Say what happened and, if the pressed button took focus with it, move to the next step.
+  function recover(message, lost, moveFocus) {
+    feedback.textContent = message;
+    if (!lost) return;
+    moveFocus();
+    // Moving focus can scroll the message off a small screen.
+    feedback.scrollIntoView({ block: "nearest" });
   }
 
   function closeConfirm() {
@@ -157,15 +167,17 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
       workspaceRemoved(target, "The workspace was deleted.");
     } catch (failure) {
       if (version !== generation || expired(failure)) return;
+      // Check before the button is enabled again; focus moved elsewhere stays there (0147).
+      const lost = focusLost();
       setSaving(false);
       if (failure === 409) {
-        feedback.textContent = "The workspace or its members changed, or the name did not match. "
-          + "Review the details and try again.";
+        recover("The workspace or its members changed, or the name did not match. "
+          + "Review the details and try again.", lost, () => heading.focus());
         void load();
       } else if (failure === 403) {
         workspaceRemoved(target, "You no longer have access to that workspace.");
       } else {
-        feedback.textContent = "Could not confirm the deletion. Refresh workspaces to check.";
+        recover("Could not confirm the deletion. Refresh workspaces to check.", lost, focusRefresh);
       }
     }
   });
@@ -202,14 +214,16 @@ function createWorkspaceData({ request, expired, lockNavigation, workspaceRemove
       workspaceRemoved(target, "You left the workspace. Your private notes and items there were deleted.");
     } catch (failure) {
       if (version !== generation || expired(failure)) return;
+      // Check before the button is enabled again; focus moved elsewhere stays there (0147).
+      const lost = focusLost();
       setSaving(false);
       if (failure === 409) {
-        feedback.textContent = "Your membership changed. Review the updated details and try again.";
+        recover("Your membership changed. Review the updated details and try again.", lost, () => heading.focus());
         void load();
       } else if (failure === 403) {
         workspaceRemoved(target, "You no longer have access to that workspace.");
       } else {
-        feedback.textContent = "Could not confirm whether you left. Refresh workspaces to check.";
+        recover("Could not confirm whether you left. Refresh workspaces to check.", lost, focusRefresh);
       }
     }
   });

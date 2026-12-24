@@ -393,8 +393,10 @@ const data = createWorkspaceData({
     // Keep a failed reload visible next to the confirmed removal.
     workspaceStatus.textContent = loaded ? message : `${message} Could not load workspaces.`;
     // With no workspace left the select is disabled; focus the create form instead.
-    (select.disabled ? nameInput : select).focus();
+    if (focusLost()) reachable(select.disabled ? nameInput : select).focus();
   },
+  focusLost,
+  focusRefresh: () => reachable(refreshWorkspaces).focus(),
 });
 
 const invitations = createWorkspaceInvitations({
@@ -616,9 +618,10 @@ function canWriteWork() {
 }
 
 function syncWorkspaceNavigation() {
+  // The header shows only while these links are hidden, and focus can move only to what shows.
+  viewNav.hidden = noWorkspaces;
   placeRail();
   const today = workspaceView === "today";
-  viewNav.hidden = noWorkspaces;
   workPanel.hidden = noWorkspaces || (!today && workspaceView !== "work");
   inboxPanel.hidden = noWorkspaces || workspaceView !== "inbox";
   notesPanel.hidden = noWorkspaces || workspaceView !== "notes";
@@ -1944,11 +1947,13 @@ function clearDeniedFocus(status) {
 }
 
 // True when the focused control was removed, hidden or disabled, so focus fell
-// to the page or sits on a control nobody can use (0094, 0096).
+// to the page or sits on a control nobody can use (0094, 0096). A control that only
+// CSS hides, such as Menu once no workspace is left, has no boxes. checkVisibility()
+// would say so too, but Safari before 17.4 lacks it (0147).
 function focusLost() {
   const focused = document.activeElement;
   return !focused || focused === document.body || !focused.isConnected
-    || Boolean(focused.closest("[hidden]")) || focused.matches(":disabled");
+    || Boolean(focused.closest("[hidden]")) || !focused.getClientRects().length || focused.matches(":disabled");
 }
 
 // A successful refresh may have replaced the row or excluded it from the view.
@@ -1968,15 +1973,20 @@ function focusWorkResult(id) {
   }
 }
 
+// The workspace controls sit in a menu on phones and in a rail that can be closed.
+// While either is shut, the button that opens it is the one a person can reach.
+function reachable(control) {
+  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
+  const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
+  return menuClosed ? workspaceMenu : railHidden ? railToggle : control;
+}
+
 // A denied change clears the list. If that removed or hid the focused control
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
   if (!focusLost()) return;
-  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
-  const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
-  const refreshControl = menuClosed ? workspaceMenu : railHidden ? railToggle : refreshWorkspaces;
-  (retryWork.hidden ? refreshControl : retryWork).focus();
+  (retryWork.hidden ? reachable(refreshWorkspaces) : retryWork).focus();
 }
 
 // A conflict or an unconfirmed change keeps the row but disables its buttons
@@ -2526,7 +2536,11 @@ function placeRail() {
     shellHeader.prepend(brand);
   }
   const accountParent = noWorkspaces ? shellHeader : railPanel;
-  if (accountMenu.parentElement !== accountParent) accountParent.append(accountMenu);
+  if (accountMenu.parentElement !== accountParent) {
+    const focused = accountMenu.contains(document.activeElement) ? document.activeElement : undefined;
+    accountParent.append(accountMenu);
+    focused?.focus({ preventScroll: true });
+  }
   placeRailToggle();
   contextBar.hidden = searchButton.hidden = noWorkspaces;
   if (noWorkspaces) {
