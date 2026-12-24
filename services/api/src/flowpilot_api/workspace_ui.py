@@ -138,13 +138,13 @@ def workspace_ui(
     def styles():
         return FileResponse(ASSETS / "workspace.css", media_type="text/css")
 
-    # @fontsource-variable/inter 5.3.2, unmodified Latin weights. See Inter-OFL.txt.
-    @router.get("/api/v2/inter-latin.woff2", include_in_schema=False)
-    def inter_font():
-        return FileResponse(ASSETS / "inter-latin.woff2", media_type="font/woff2")
+    # Archivo (google/fonts), cut to Latin, weights 400-750 and widths 75-112. See Archivo-OFL.txt.
+    @router.get("/api/v2/archivo-latin.woff2", include_in_schema=False)
+    def archivo_font():
+        return FileResponse(ASSETS / "archivo-latin.woff2", media_type="font/woff2")
 
-    @router.get("/api/v2/Inter-OFL.txt", include_in_schema=False)
-    def inter_license():
-        return FileResponse(ASSETS / "Inter-OFL.txt", media_type="text/plain")
+    @router.get("/api/v2/Archivo-OFL.txt", include_in_schema=False)
+    def archivo_license():
+        return FileResponse(ASSETS / "Archivo-OFL.txt", media_type="text/plain")
 
     return router

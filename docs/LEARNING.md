@@ -683,6 +683,7 @@ narrow the window below 8.5rem of content width: which value stops the
 overflow? Check your answers against
 `tests/test_workspace_layout_browser.py`. See
 [0079](implementation/0079-workspace-ux-polish.md).
+
 ## Who may see an audit event
 
 Read [0085](implementation/0085-private-evidence-history.md) and
@@ -713,6 +714,7 @@ Read [0088](implementation/0088-first-run-name-focus.md). Trace
 heading and the status text do not. Then explain why writing `input.value`
 while someone has the box focused can append their typing to it, and why
 Playwright's `fill` (focus, select, then insert) hit the same race.
+
 ## Browser storage versus server state
 
 Read [0089](implementation/0089-persistent-reminder-choices.md). In DevTools,
@@ -843,6 +845,7 @@ fails. Explain why the source cannot simply be deleted there, and what another m
 sees on the task before and after. Then describe how FlowPilot learns that someone
 removed the app in Slack, and what would happen if nobody ran `purge_expired` for a
 month.
+
 ## Design tokens and the cascade
 
 Read [0109a](implementation/0109a-design-foundation.md) and
@@ -931,6 +934,7 @@ Read [0123b](implementation/0123b-skipped-suggestion-counts.md). Insert an `ai_u
 with `outcome='proposed'` and `proposed=0`, and name the CHECK that refuses it. Then change
 `_CANDIDATES` in `ai_quality.py` to treat NULL counts as zero and work out what happens to
 the duplicate rate in the weeks after this release.
+
 ## One task list at two widths
 
 Read [0125](implementation/0125-workspace-shell.md). Open a project on a
@@ -950,6 +954,13 @@ Read [0124](implementation/0124-railway-measurement.md). Run `measure_railway` w
 `--samples 4` twice, a minute apart, and compare the first sample of each run. Explain
 why the 0080 stopwatch reported 2.4 and 2.9 s for a "warm" check whose requests take 0.2 s, and why the
 median, not the mean, is used for the later samples.
+
+## A fixed panel inside a moving row
+
+Read [0135](implementation/0135-strip-board.md). In `workspace.css`, change the rule that
+slides late strips from `margin-inline` to `transform: translateX(...)`, open a late task on
+Today and see where its details panel goes. Then look up "containing block" for
+`position: fixed` and explain it.
 
 ## Change one thing at a time
 

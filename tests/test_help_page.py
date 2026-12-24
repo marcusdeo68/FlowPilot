@@ -91,16 +91,18 @@ def test_help_page_is_static_and_opens_from_links(pg, token_tools, site):
         assert shown.headers["cache-control"] == "no-store"
         assert "set-cookie" not in shown.headers
         assert shown.text == HELP
-        font = client.get("/api/v2/inter-latin.woff2")
+        font = client.get("/api/v2/archivo-latin.woff2")
         assert font.status_code == 200
         assert font.headers["content-type"] == "font/woff2"
         assert font.content.startswith(b"wOF2")
-        assert font.content == (WEB / "inter-latin.woff2").read_bytes()
+        assert font.content == (WEB / "archivo-latin.woff2").read_bytes()
         assert "set-cookie" not in font.headers
-        notice = client.get("/api/v2/Inter-OFL.txt")
+        notice = client.get("/api/v2/Archivo-OFL.txt")
         assert notice.status_code == 200
-        assert "The Inter Project Authors" in notice.text
+        assert "The Archivo Project Authors" in notice.text
         assert "SIL Open Font License" in notice.text
+        # The font it replaced is gone, not left behind unused.
+        assert client.get("/api/v2/inter-latin.woff2").status_code == 404
         framed = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"}
         expected = 200 if site == "same-origin" else 403
         assert client.get("/api/v2/help", headers=framed).status_code == expected
