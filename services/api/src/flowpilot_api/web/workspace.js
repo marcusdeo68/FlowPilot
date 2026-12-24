@@ -1049,6 +1049,19 @@ function addTaskEvidence(row, workId, menu) {
   });
 }
 
+// The colored end of a strip. The row's own words say the same, so it stays out of the
+// accessibility tree.
+function stripHolder(icon, tone = "") {
+  const holder = document.createElement("div");
+  holder.className = "strip-holder";
+  holder.setAttribute("aria-hidden", "true");
+  if (tone) holder.dataset.tone = tone;
+  const image = document.querySelector("#find-work svg").cloneNode(true);
+  image.querySelector("use").setAttribute("href", "#i-" + icon);
+  holder.append(image);
+  return holder;
+}
+
 // Group only the loaded rows. Keep their original server order and the cursor
 // independent of the visible groups, including after a local status change.
 function groupWorkRows() {
@@ -1141,7 +1154,12 @@ function renderItem(item, today, order = 0) {
   column("status", item.data.status);
   const priority = item.priority ?? "normal";
   const rank = item.data.kind === "task" ? priority : "";
-  column("priority", rank, rank ? rank + " priority" : "");
+  const rankCell = column("priority", "", rank ? rank + " priority" : "");
+  if (rank) {
+    const flag = document.createElement("span");
+    flag.textContent = rank;
+    rankCell.append(flag);
+  }
   column("project", project?.name ?? "", project?.name);
   const event = item.data.kind === "event";
   const day = item.data.due_date;
@@ -1154,9 +1172,12 @@ function renderItem(item, today, order = 0) {
     const label = dayKey === current ? "Today" : date.toLocaleDateString(undefined, options);
     const time = event ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
     const when = column("date", event ? label + " " + time : label, event ? "Starts " + date.toLocaleString() : "Due " + day);
-    if (!event && day < current && !["canceled", "completed"].includes(item.data.status)) {
-      when.classList.add("overdue");
-      when.prepend("! ");
+    if (!event && day <= current && !["canceled", "completed"].includes(item.data.status)) {
+      row.dataset.due = day < current ? "late" : "today";
+      if (day < current) {
+        when.classList.add("overdue");
+        when.prepend("! ");
+      }
     }
   } else column("date", "");
   const facts = document.createElement("div");
@@ -1982,10 +2003,11 @@ async function loadTodayReviews() {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "strip-title";
       button.textContent = proposal.title;
       button.disabled = showInbox.disabled;
       button.addEventListener("click", () => switchWorkspaceView("inbox", proposal));
-      item.append(button);
+      item.append(stripHolder("mail", "ask"), button);
       reviewItems.append(item);
     }
     reviewsStatus.textContent = proposals.length ? "" : "No pending reviews.";
@@ -2002,7 +2024,7 @@ function renderTodayEvent({ data: event }) {
   const row = document.createElement("li");
   const title = document.createElement("strong");
   title.textContent = event.title;
-  row.append(title);
+  row.append(stripHolder("calendar", "event"), title);
   renderEventTimes(row, event);
   return row;
 }
@@ -2082,9 +2104,14 @@ async function loadScheduleDeadlines(append = false) {
       title.textContent = task.title;
       due.dateTime = task.due_date;
       due.textContent = deadlineDateFormat.format(new Date(task.due_date + "T00:00:00Z"));
-      row.append(title, " · Due ", due);
-      if (item.repeat) row.append(" · Repeats " + repeatPhrase(item.repeat));
-      if (item.checklist_total) row.append(" · " + checklist.progress(item));
+      const facts = document.createElement("span");
+      const day = localDate();
+      const tone = task.due_date < day ? "late" : task.due_date === day ? "due" : "";
+      facts.append("Due ", due);
+      if (tone) facts.append(tone === "late" ? " · Overdue" : " · Today");
+      if (item.repeat) facts.append(" · Repeats " + repeatPhrase(item.repeat));
+      if (item.checklist_total) facts.append(" · " + checklist.progress(item));
+      row.append(stripHolder("work", tone), title, facts);
       scheduleDeadlineItems.append(row);
     }
     nextDeadlineCursor = page.next_after
@@ -2489,12 +2516,13 @@ const pageLabels = { today: "Today", inbox: "Private inbox", notes: "Notes", acc
 function placeRail() {
   const desktop = !noWorkspaces && !isPhone.matches;
   if (desktop && brand.parentElement === shellHeader) {
-    railPanel.prepend(brand);
+    railPanel.parentElement.prepend(brand);
   } else if (!desktop && brand.parentElement !== shellHeader) {
     shellHeader.prepend(brand);
   }
   const accountParent = noWorkspaces ? shellHeader : railPanel;
   if (accountMenu.parentElement !== accountParent) accountParent.append(accountMenu);
+  placeRailToggle();
   contextBar.hidden = searchButton.hidden = noWorkspaces;
   if (noWorkspaces) {
     settings.open = false;
@@ -2504,8 +2532,20 @@ function placeRail() {
   }
 }
 
+// The key sits beside the name while the rail is open and in the bar above the page once it
+// is closed. It is in the same place in the document, so Tab follows what the eye sees.
+function placeRailToggle() {
+  const inRail = !noWorkspaces && !isPhone.matches && !workspace.classList.contains("rail-closed");
+  if ((railToggle.parentElement !== contextBar) === inRail) return;
+  const focused = document.activeElement === railToggle;
+  if (inRail) brand.after(railToggle);
+  else contextBar.prepend(railToggle);
+  if (focused) railToggle.focus({ preventScroll: true });
+}
+
 function setRail(visible) {
   workspace.classList.toggle("rail-closed", !visible);
+  placeRailToggle();
   railToggle.setAttribute("aria-expanded", String(visible));
   railToggle.title = visible ? "Collapse sidebar" : "Expand sidebar";
   railToggle.setAttribute("aria-label", railToggle.title);
@@ -2544,9 +2584,7 @@ function renderDestinations(list) {
     button.title = project.name;
     const name = document.createElement("span");
     name.textContent = project.name;
-    const icon = document.querySelector("#find-work svg").cloneNode(true);
-    icon.querySelector("use").setAttribute("href", "#i-folder");
-    button.append(icon, name);
+    button.append(name);
     button.addEventListener("click", () => {
       if (!button.disabled && button.isConnected && projectsWorkspace === select.value) {
         openScope("", project.id);

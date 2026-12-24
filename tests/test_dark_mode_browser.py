@@ -12,24 +12,24 @@ login_browser_provider_logout = lb.login_browser_provider_logout
 login_browser_context = lb.login_browser_context
 
 DARK = {
-    "bg": "rgb(23, 27, 25)",
-    "surface": "rgb(23, 27, 25)",
-    "sidebar": "rgb(17, 21, 19)",
+    "bg": "rgb(27, 58, 50)",
+    "surface": "rgb(51, 90, 79)",
+    "sidebar": "rgb(13, 33, 28)",
     "wash": "none",
-    "text": "rgb(230, 235, 233)",
-    "header": "rgb(17, 21, 19)",
-    "note": "rgb(33, 39, 35)",
-    "popup": "rgb(33, 39, 35)",
+    "text": "rgb(239, 247, 243)",
+    "header": "rgb(13, 33, 28)",
+    "note": "rgb(51, 90, 79)",
+    "popup": "rgb(18, 42, 36)",
 }
 LIGHT = {
-    "bg": "rgb(255, 255, 255)",
+    "bg": "rgb(184, 213, 200)",
     "surface": "rgb(255, 255, 255)",
-    "sidebar": "rgb(247, 248, 247)",
+    "sidebar": "rgb(18, 56, 46)",
     "wash": "none",
-    "text": "rgb(32, 40, 36)",
-    "header": "rgb(247, 248, 247)",
-    "note": "rgb(247, 248, 247)",
-    "popup": "rgb(244, 246, 245)",
+    "text": "rgb(15, 38, 32)",
+    "header": "rgb(18, 56, 46)",
+    "note": "rgb(255, 255, 255)",
+    "popup": "rgb(147, 184, 169)",
 }
 
 
@@ -43,8 +43,8 @@ def colors(page):
                 bg: css(":root", "backgroundColor"),
                 text: css(":root", "color"),
                 header: css("header", "backgroundColor"),
-                // The rail is a neutral surface with no decorative gradient.
-                surface: css("#notes-panel", "backgroundColor"),
+                // The rail is one flat color with no decorative gradient.
+                surface: css("#note-editor", "backgroundColor"),
                 sidebar: css(".app-sidebar > section", "backgroundColor"),
                 wash: css(".app-sidebar > section", "backgroundImage"),
                 note: css("#notes-items li", "backgroundColor"),
