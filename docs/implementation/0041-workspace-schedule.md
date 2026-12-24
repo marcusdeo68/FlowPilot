@@ -11,7 +11,9 @@ The API resolves a verified reader and active workspace membership before
 querying PostgreSQL. The query filters by workspace, visible ownership or
 sharing, scheduled status, and an end time still in the future. It orders by
 start instant and ID so events with the same start can span page boundaries.
-Times display in each event’s saved zone, with the existing UTC fallback.
+Times display in the viewer’s own zone, with the time in the event’s saved zone
+added when it differs ([0138](0138-event-times.md); before that, only the saved
+zone was shown).
 
 The next request sends `after` and `after_version` from the last event on the
 page. The server looks up that event under the same visibility rules and

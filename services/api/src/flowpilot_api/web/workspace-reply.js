@@ -117,6 +117,19 @@ function createWorkspaceReply({
     }
   }
 
+  // What most people do next is the section's one filled button. This is only how it looks.
+  function nextStep(changed, active) {
+    if (confirming) return undefined; // The question has its own.
+    if (!loaded || view?.state === "saving") return reloadReply;
+    if (!view) return active ? prepare : undefined;
+    if (view.state === "uncertain") return check;
+    // Nothing is left to do, or there are two texts and only the person can choose.
+    if (!editable() || !other.hidden) return undefined;
+    if (changed || !view.body.trim()) return saveText;
+    if (view.state !== "approved" || reapprove) return approve;
+    return active ? save : undefined;
+  }
+
   function render() {
     const shown = Boolean(drafts && selected?.canWrite);
     panel.hidden = !shown;
@@ -177,6 +190,12 @@ function createWorkspaceReply({
     aiOff.disabled = off;
     // Dimmed rather than disabled: the browser does not tell the page about a mouse press
     // on a disabled button, so nothing could stop that press from taking the focus away.
+    const next = nextStep(changed, active);
+    if (view) panel.dataset.state = view.state;
+    else delete panel.dataset.state;
+    for (const button of [prepare, saveText, approve, save, check, reloadReply]) {
+      button.classList.toggle("btn-primary", button === next);
+    }
     for (const button of steps) {
       const used = (button === approve && approved) || (button === aiOn && consented);
       button.tabIndex = used ? -1 : 0;

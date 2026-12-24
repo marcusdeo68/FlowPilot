@@ -106,7 +106,7 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
   function titleButton(item) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "week-title";
+    button.className = "week-title strip-title";
     button.textContent = item.data.title;
     button.disabled = locked;
     button.addEventListener("click", () => {
@@ -137,7 +137,7 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
         const entry = document.createElement("li");
         const meta = document.createElement("span");
         meta.append("Event · ", ...eventTimes(item.data, dayStart, dayEnd, timeFormat));
-        entry.append(titleButton(item), meta);
+        entry.append(stripHolder("calendar", "event"), titleButton(item), meta);
         entries.push(entry);
       }
       const tasks = page.tasks.filter(item => item.data.due_date === key);
@@ -147,11 +147,13 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
         const entry = document.createElement("li");
         const meta = document.createElement("span");
         meta.textContent = taskCues(item, key, todayKey);
-        entry.append(titleButton(item), meta);
+        const tone = key < todayKey ? "late" : key === todayKey ? "due" : "";
+        entry.append(stripHolder("work", tone), titleButton(item), meta);
         entries.push(entry);
       }
       if (entries.length) {
         const list = document.createElement("ul");
+        list.className = "strips";
         list.setAttribute("aria-labelledby", title.id);
         list.append(...entries);
         row.append(list);

@@ -27,7 +27,7 @@ def test_signed_in_task_persists_and_theme_follows_browser(login_browser):
     lb.open_workspace(page, origin, provider)
     workspace_id = lb.create_workspace_in_browser(page, origin, "Synthetic browser workspace")
     root = page.locator("html")
-    expect(root).to_have_css("background-color", "rgb(23, 27, 25)")
+    expect(root).to_have_css("background-color", "rgb(27, 58, 50)")
 
     title = "Prepare the synthetic agenda"
     page.get_by_role("button", name="New task", exact=True).click()
@@ -42,10 +42,10 @@ def test_signed_in_task_persists_and_theme_follows_browser(login_browser):
     expect(task).to_be_visible()
     page.reload()
     expect(task).to_be_visible()
-    expect(root).to_have_css("background-color", "rgb(23, 27, 25)")
+    expect(root).to_have_css("background-color", "rgb(27, 58, 50)")
 
     page.emulate_media(color_scheme="light")
-    expect(root).to_have_css("background-color", "rgb(255, 255, 255)")
+    expect(root).to_have_css("background-color", "rgb(184, 213, 200)")
 
 
 @pytest.mark.parametrize("login_browser_engine", ENGINES)
@@ -85,3 +85,19 @@ def test_stale_task_edit_recovers_by_keyboard(login_browser):
     page.keyboard.press("Enter")
     expect(page.get_by_role("heading", name="Work items", exact=True)).to_be_focused()
     expect(page.get_by_text("Revised task", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize("login_browser_engine", ENGINES)
+def test_task_form_opens_after_reload(login_browser):
+    """Waiting for the list after a reload must not crash Firefox before 163 (FP-090)."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    lb.create_workspace_in_browser(page, origin, "Synthetic reload workspace")
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    page.get_by_role("button", name="New task", exact=True).click()
+    title = page.get_by_label("Task title", exact=True)
+    title.fill("Prepare the synthetic agenda")
+    expect(title).to_have_value("Prepare the synthetic agenda")

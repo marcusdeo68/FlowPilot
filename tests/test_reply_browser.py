@@ -26,6 +26,7 @@ from flowpilot_api.google_client import GoogleGrantExpired, GoogleNotFound, Goog
 from sqlalchemy import text
 from test_gmail_drafts import DSETTINGS, other_drafts
 from test_gmail_text import message, part
+from test_work_cards_browser import css, token
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
@@ -956,6 +957,135 @@ def test_the_reply_fits_phones_and_passes_axe(ai_reply, login_browser_context):
     ai_reply.save()
     expect(ai_reply.part("state")).to_contain_text("may or may not")
     mobile.check(page, "Uncertain", width)
+
+
+# The strip board look (0135)
+
+
+def suggest(reply):
+    """Open a task suggestion for the same email, ready to accept."""
+    reply.button("Suggest task").click()
+    reply.page.get_by_label("Suggested task title").fill("Send Ana the plan")
+    reply.button("Save suggestion changes").click()
+    reply.page.locator("#accept-proposal:enabled").wait_for()
+
+
+def test_the_next_step_is_the_only_filled_button(ai_reply):
+    from playwright.sync_api import expect
+
+    page = ai_reply.page
+
+    def next_is(*names):
+        ai_reply.look_away()  # A button under the mouse has another fill.
+        expect(page.locator("#reply-panel")).not_to_have_attribute("data-state", "saving")
+        page.wait_for_function(
+            "names => JSON.stringify(names) === JSON.stringify("
+            "[...document.querySelectorAll('#inbox-panel button')].filter(b =>"
+            " b.checkVisibility() && FILLS.has(getComputedStyle(b).backgroundColor))"
+            ".map(b => b.textContent))",
+            arg=list(names),
+        )
+
+    ai_reply.start(drafts=False)
+    # The fills of the main button and of a deletion, as this browser writes them.
+    page.evaluate(FILLS)
+    next_is("Add source")  # Preparing is not possible before connecting.
+    ai_reply.connect_drafts()
+    ai_reply.open()
+    page.evaluate(FILLS)
+    next_is("Prepare reply")
+    suggest(ai_reply)
+    next_is("Accept and create task")
+    ai_reply.prepare()  # From here on the person is writing a reply.
+    next_is("Save text")
+    ai_reply.button("Turn on AI replies").click()
+    expect(ai_reply.button("Write with AI")).to_be_enabled()
+    next_is("Save text")  # Sending the email to the AI is offered, never urged.
+    ai_reply.write()
+    next_is("Approve reply")
+    ai_reply.approve()
+    next_is("Save as Gmail draft")
+    ai_reply.part("body").fill("Another text")
+    next_is("Save text")
+    ai_reply.sql(CHANGED)
+    ai_reply.button("Save text").click()
+    expect(ai_reply.part("other")).to_be_visible()
+    next_is()  # Two texts: only the person can choose.
+    ai_reply.button("Use the saved text").click()
+    next_is("Approve reply")
+    ai_reply.button("Delete reply…").click()
+    next_is("Delete reply")
+    ai_reply.button("Keep reply").click()
+    ai_reply.button("Add source").click()
+    next_is("Save source")
+    ai_reply.button("Close source form").click()
+    ai_reply.approve()
+    ai_reply.drafts.lose_answer = True
+    ai_reply.save()
+    expect(ai_reply.part("state")).to_contain_text("may or may not")
+    next_is("Check Gmail")
+    ai_reply.quiet()
+    ai_reply.reopen()
+    ai_reply.button("Check Gmail").click()
+    expect(ai_reply.part("state")).to_contain_text("Saved in your Gmail drafts.")
+    next_is("Accept and create task")  # The reply is done.
+
+
+FILLS = """() => {
+  const probe = document.body.appendChild(document.createElement("i"));
+  const read = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+  window.FILLS = new Set([read("--fp-accent"), read("--fp-late")]);
+  probe.remove();
+}"""
+
+
+def test_what_leaves_flowpilot_is_a_button_with_a_box(ai_reply):
+    """Never underlined words, which are for rare and harmless actions."""
+    page = ai_reply.page
+    ai_reply.start(drafts=False)
+    connect = ai_reply.button("Connect Gmail drafts")
+    assert css(connect, "borderTopWidth") == "1px"
+    ai_reply.connect_drafts()
+    ai_reply.open()
+    ai_reply.prepare()
+    for name in ("Turn on AI replies", "Write with AI"):
+        button = ai_reply.button(name)
+        button.wait_for()
+        assert css(button, "borderTopWidth") == "1px", name
+        assert css(button, "textDecorationLine") == "none", name
+        if name.startswith("Turn"):
+            button.click()
+    ai_reply.write()
+    ai_reply.approve()
+    save = ai_reply.button("Save as Gmail draft")
+    assert css(save, "backgroundColor") == token(page, "--fp-accent")
+    assert css(save, "textDecorationLine") == "none"
+
+
+@pytest.mark.parametrize("width", [1440, 1280, 1024, 768, 390, 320])
+def test_the_email_stays_in_view_while_its_reply_is_written(reply, width):
+    page = reply.page
+    page.set_viewport_size({"width": width, "height": 900})
+    reply.start()
+    reply.prepare()
+    reply.write()
+
+    def box(selector):
+        return page.locator(selector).bounding_box()
+
+    email, letter = box("#source-preview"), box("#reply-form")
+    panel, sheet = box("#reply-panel"), box("#source-detail")
+    if width >= 1216:  # Beside each other, and the letter starts near the top.
+        assert email["x"] + email["width"] < panel["x"]
+        assert panel["y"] < email["y"] + 40
+    else:
+        assert letter["y"] > email["y"] + email["height"]
+        assert abs(letter["x"] - email["x"]) < 1
+    # Account, recipient and subject are the head of the letter: no gap before the text.
+    fields = box("#reply-fields")
+    assert abs(fields["y"] + fields["height"] - letter["y"]) <= 1
+    assert panel["y"] + panel["height"] <= sheet["y"] + sheet["height"]
+    mobile.assert_no_overflow(page, f"reply at {width}", width)
 
 
 # One gesture, one step (audit of #143)

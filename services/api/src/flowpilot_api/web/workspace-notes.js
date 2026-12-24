@@ -91,18 +91,19 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
         const edit = document.createElement("button");
         edit.type = "button";
         edit.textContent = "Edit note";
-        edit.className = "btn-secondary";
+        edit.className = "btn-quiet";
         edit.addEventListener("click", () => openEditor(note));
         const review = document.createElement("button");
         review.type = "button";
         review.textContent = "Review as task";
+        review.className = "btn-quiet";
         review.addEventListener("click", () => reviewAsTask(note));
         actions.append(edit, review);
       }
       const move = document.createElement("button");
       move.type = "button";
       move.textContent = note.archived ? "Restore note" : "Archive note";
-      move.className = "btn-secondary";
+      move.className = "btn-quiet";
       move.addEventListener("click", () => changeNote(
         "/" + encodeURIComponent(note.id) + "/state",
         "POST",
@@ -115,7 +116,7 @@ function createWorkspaceNotes({ request, expired, lockNavigation, denyWrites, op
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "Delete permanently…";
-        remove.className = "btn-danger";
+        remove.className = "btn-quiet btn-danger";
         remove.addEventListener("click", () => confirmDelete(card, actions, note, remove));
         actions.append(remove);
       }

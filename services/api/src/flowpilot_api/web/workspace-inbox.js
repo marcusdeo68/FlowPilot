@@ -337,6 +337,7 @@ function createWorkspaceInbox({
     const source = selected?.entry.id === entry.id ? selected : { entry };
     Object.assign(source, { button, badge });
     button.type = "button";
+    button.className = "strip-title";
     button.dir = "auto";
     button.textContent = entry.summary;
     button.setAttribute("aria-controls", "source-detail");
@@ -348,7 +349,7 @@ function createWorkspaceInbox({
     badge.className = "chip";
     badge.dataset.state = source.entry.review?.state ?? entry.review?.state ?? "none";
     button.addEventListener("click", () => openSource(source));
-    row.append(button, badge, date);
+    row.append(stripHolder("mail"), button, badge, date);
     return row;
   }
 

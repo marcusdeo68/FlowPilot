@@ -60,12 +60,15 @@ def _silence_sdk_debug() -> None:
             logger.setLevel(logging.INFO)
 
 
-def _no_long_waits(response: Any) -> None:
-    """Stop the SDK from retrying when the provider asks for a long wait.
+def _limit_retries(response: Any) -> None:
+    """Stop the SDK from retrying after a success, or when the provider asks for a long wait.
 
-    The SDK would sleep for as long as it is told, while a person waits for the answer.
+    A 200 may already be billed. If its body then breaks off, the SDK would ask again.
+    For a long wait, the SDK would sleep as long as it is told while a person waits.
     """
     headers = response.headers
+    if response.is_success:
+        headers["x-should-retry"] = "false"
     for name, scale in (("retry-after-ms", 1000), ("retry-after", 1)):
         value = headers.get(name)
         if value is None:
@@ -89,7 +92,7 @@ class AnthropicModelClient:
             "trust_env": False,  # No HTTP(S)_PROXY, ALL_PROXY, SSL_CERT_FILE or netrc.
             "follow_redirects": False,
             "timeout": TIMEOUT_SECONDS,
-            "event_hooks": {"response": [_no_long_waits]},
+            "event_hooks": {"response": [_limit_retries]},
         }
         if transport is not None:  # Tests pass httpx2.MockTransport; nothing else does.
             options["transport"] = transport
@@ -115,7 +118,6 @@ class AnthropicModelClient:
                 tools=[request.tool],  # type: ignore[list-item]
                 tool_choice={"type": "tool", "name": request.tool["name"]},
             )
-            message = raw.parse()
         except sdk.APITimeoutError:
             raise ModelUnavailable("timeout") from None
         except sdk.APIConnectionError:
@@ -129,11 +131,49 @@ class AnthropicModelClient:
             raise ModelFailed(f"status_{status}") from None
         except sdk.AnthropicError:
             raise ModelFailed("sdk_error") from None
-        calls = [(block.name, block.input) for block in message.content if block.type == "tool_use"]
-        return ModelReply(
-            tool_calls=calls,
-            stop_reason=message.stop_reason,
-            input_tokens=message.usage.input_tokens,
-            output_tokens=message.usage.output_tokens,
-            retries=raw.retries_taken,
-        )
+        # Read the original JSON before SDK coercion can turn invalid counts
+        # into billable integers. A response may already have been billed.
+        try:
+            return _model_reply(raw.json(), raw.retries_taken)
+        except (ValueError, RecursionError):
+            raise ModelFailed("bad_response") from None
+
+
+def _token_count(value: object) -> int:
+    # PostgreSQL integer columns. bool is a subclass of int.
+    if type(value) is not int or not 0 <= value < 2**31:
+        raise ValueError
+    return value
+
+
+def _model_reply(body: object, retries: int) -> ModelReply:
+    if (
+        not isinstance(body, dict)
+        or body.get("type") != "message"
+        or body.get("role") != "assistant"
+    ):
+        raise ValueError
+    content = body.get("content")
+    usage = body.get("usage")
+    stop = body.get("stop_reason")
+    if not isinstance(content, list) or not isinstance(usage, dict):
+        raise ValueError
+    if stop is not None and not isinstance(stop, str):
+        raise ValueError
+
+    calls: list[tuple[str, Any]] = []
+    for block in content:
+        if not isinstance(block, dict) or not isinstance(block.get("type"), str):
+            raise ValueError
+        if block["type"] == "tool_use":
+            name, payload = block.get("name"), block.get("input")
+            if not isinstance(name, str) or not isinstance(payload, dict):
+                raise ValueError
+            calls.append((name, payload))
+    return ModelReply(
+        tool_calls=calls,
+        stop_reason=stop,
+        input_tokens=_token_count(usage.get("input_tokens")),
+        output_tokens=_token_count(usage.get("output_tokens")),
+        retries=retries,
+    )

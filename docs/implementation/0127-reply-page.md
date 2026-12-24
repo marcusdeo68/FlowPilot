@@ -21,6 +21,40 @@ only server change serves the new script.
 4. After a refusal, an outage or a lost answer, the page reads the reply again and shows
    its true state. If the lost request had worked, it says so.
 
+## How it looks
+
+The page follows the strip board of [0135](0135-strip-board.md). The reply is a letter on the
+same sheet as the email it answers: account, recipient and subject are its head, the text
+follows without a gap, and the length and **Save text** are its foot. On screens from 1216 px
+the email stays on the left while the reply is written on the right; below that they stack.
+What the reply is waiting for stands in a strip under the letter: orange for a decision,
+green when saved, red when an attempt failed, always with the words.
+
+**One button is filled: the step most people take next.** `nextStep` in `workspace-reply.js`
+picks it from the reply's state. It only changes how a button looks; what a button may do is
+decided where it was before.
+
+| The reply | Filled |
+| --- | --- |
+| Not started, Gmail drafts connected | Prepare reply |
+| Empty, or with unsaved text | Save text |
+| Text saved | Approve reply |
+| Approved, connection active | Save as Gmail draft |
+| Uncertain | Check Gmail |
+| Still saving, or could not be read | Check again |
+| Two different texts, or saved | None in the reply |
+| A question whether to delete | Delete reply, in red |
+
+An open email can also hold a task suggestion. **Accept and create task** is filled until the
+person starts the reply, because the suggestion is already there to decide on. From
+**Prepare reply** until the draft is saved, the reply's step is filled instead: someone who
+started a letter is most likely to finish it.
+
+**Turn on AI replies** and **Write with AI** are never filled, because sending the email to
+the AI is an offer and not the expected step. Everything that sends or saves outside
+FlowPilot is a boxed button with its full name. Underlined words are kept for deleting
+(which asks first), disconnecting and turning AI replies off.
+
 ## Why it is built this way
 
 - **Approval covers what is on screen.** Approve and Save send the version and hash of the
@@ -78,6 +112,10 @@ a real mouse with gaps of 100 to 800 ms, a native double-click, and Enter and Sp
 two seconds, and count the requests that were sent. The gaps are set in the events' own
 times, so they are exact on a slow computer too. Tests that are not about gestures or
 timing use a pause of 50 ms, set by the test and not by the page.
+
+Three tests cover the look: the filled button in every state of the table except **Check
+again**, that what leaves FlowPilot is never an underlined word, and the layout at six widths
+from 320 to 1440 px.
 
 ## Limitations
 
