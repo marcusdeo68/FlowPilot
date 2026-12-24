@@ -81,9 +81,7 @@ zones, four locales and a page left open past midnight. All fail on the previous
 
 - Calendar and Week keep their own wording ("9:21 AM – 9:51 AM"), and with the Date column
   and reminders they do not show the second line. Open the event to see it.
-- An all-day event imported from Google is stored as midnight to midnight, so it reads "Wed,
-  Dec 23, 12:00 AM to Thu, Dec 24, 12:00 AM". In another zone its first line can start on a
-  different date (FP-096).
+- All-day events showed midnight times (FP-096) until [0150](0150-all-day-events.md).
 - The Date column and the lists themselves still refresh only on the next load, so "Today"
   there can be out of date after midnight.
 - The second line does not give the end separately when both ends differ. If one zone's

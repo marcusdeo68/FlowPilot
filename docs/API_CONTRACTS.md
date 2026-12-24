@@ -473,7 +473,14 @@ Upcoming events: `GET /api/v2/workspaces/{workspace_id}/work-events?limit=5`
 returns `{items, has_more}`. It requires read scope and active workspace
 membership. The response contains authorized scheduled events that end after
 the query starts and start before its 168-hour cutoff, including ongoing events.
-The limit accepts 1–100. Sort is start time, then ID, ascending. See
+The limit accepts 1–100. Sort is start time, then ID, ascending.
+
+An all-day event has `start_date` and `end_date` (the day after its last day); both are
+null for a timed event. Only the Google Calendar import sets them. This endpoint and
+`/work-schedule` accept an optional `local_date` (`YYYY-MM-DD`), the viewer's date, limited
+to one day either side of the server's UTC date. With it, all-day events are filtered by
+date; without it, by their instants. An invalid date returns 422. See
+[increment 0150](implementation/0150-all-day-events.md) and
 [increment 0023](implementation/0023-today-upcoming-events.md).
 
 ### Manual events
@@ -491,6 +498,7 @@ path accepts `PATCH` to replace `details` (`title` and nullable `description`)
 and accepts a `schedule`. Omit the schedule or send null to preserve all times.
 When the zone stays the same, omit or null an individual time to preserve its
 exact instant. When the zone changes, supply both local times.
+A schedule for an all-day event returns 422.
 Send `expected_version`. This action is creator-only. A stale version or canceled
 event returns 409. The existing versioned `/transitions` endpoint accepts
 `target: "canceled"` for a scheduled event. Writes require the verified write
@@ -562,7 +570,8 @@ items in the usual shape. The caller computes its local week:
 - `window_start` and `window_end` are local midnight of day 1 and day 8 as ISO
   8601 instants with an offset (at most 40 characters each). Events are
   `scheduled` and overlap the half-open window: they start before
-  `window_end` and end after `window_start`. They are ordered by start, then ID.
+  `window_end` and end after `window_start`. All-day events match and sort by their dates.
+  Events are ordered by start, then ID.
 - `limit` (1–100, default 100) applies to each list separately; `more_tasks`
   and `more_events` report whether more matched.
 

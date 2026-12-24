@@ -231,10 +231,13 @@ the rest. Delete the two report files afterwards.
 - "If Google gives the dates of a moved repeating event new IDs and answers "not found"
   for the old ones, the old dates stay beside the new ones."
 
+**Known limit** ([0150](implementation/0150-all-day-events.md)): an all-day event that was
+imported before 0150 and then edited or shared in FlowPilot keeps showing midnight times.
+
 | # | Do | Expect |
 | --- | --- | --- |
 | 3.1 | **Connect Google Calendar**, allow, **Finish connecting Google Calendar** | "Connected as …". Record only its kind: an address, a title, or "Main calendar" |
-| 3.2 | **Import next 14 days**, then open **Work items** | "Added 6 private events." Times are right, the location is there, the description's text is not |
+| 3.2 | **Import next 14 days**, then open **Work items** | "Added 6 private events." Times are right, the location is there, the description's text is not. "Runbook all day" reads "All day" with its own date in Today or Calendar, never 12:00 AM |
 | 3.3 | In Google: move "Runbook timed" by an hour, delete "Runbook all day", decline "Runbook invite". Import | "Updated 1 event. Canceled 2 events." The deleted event proves the second request, the single-event lookup |
 | 3.4 | Move **all** dates of "Runbook series" by an hour. Import twice, a minute apart | Record which happens: "Updated 3 events."; or three added and three canceled; or three added while the old ones stay. The last one confirms the limitation: record it as a defect |
 | 3.5 | Move the series again, from the second date on ("this and following"). Import twice | Record it the same way |
