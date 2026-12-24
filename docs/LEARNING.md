@@ -962,6 +962,14 @@ Read [0140](implementation/0140-names.md). In `list_people` in `membership_servi
 remove the `resolve_member` call instead and compare. Finally, run `unicodedata.normalize` on
 `"น้ำ"` with NFC and NFKC, and explain why a name is stored in one form but searched in the other.
 
+## A name that tries to move its neighbors
+
+Read [0149](implementation/0149-names-page.md). In `workspace-access.js`, change the `bdi` in
+`isolate` to a `span` and drop `code { direction: ltr; unicode-bidi: isolate; }` for the people
+lists in `workspace.css`. Predict where the ID and role go for a Hebrew name in Recent access
+changes, then run `test_a_typed_name_cannot_pass_for_an_id_a_role_or_markup`. Undo both and
+explain why plain text alone (`textContent`) was not enough.
+
 ## A fixed panel inside a moving row
 
 Read [0135](implementation/0135-strip-board.md). In `workspace.css`, change the rule that

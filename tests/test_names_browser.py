@@ -380,6 +380,14 @@ def test_long_and_tall_names_fit(login_browser, pg, width):
         page.get_by_text("About your name", exact=True).click()
         expect(page.get_by_text("It can be any name you like.", exact=False)).to_be_visible()
         mobile.check(page, f"name form {scheme}", width)
+        # Nothing sticks out of the panel, which is narrow in a tablet's rail.
+        assert page.locator("#name-form").evaluate(
+            """form => {
+                const edge = form.parentElement.getBoundingClientRect().right + 1;
+                return [...form.querySelectorAll("*")]
+                    .every(e => e.getBoundingClientRect().right <= edge);
+            }"""
+        )
         page.get_by_text("About your name", exact=True).click()
         mobile.view(page, "Today")
         show_access(page)

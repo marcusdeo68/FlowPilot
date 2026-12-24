@@ -6,9 +6,14 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0149](implementation/0149-names-page.md) is the page for 0140: people choose their name
+  under Invitations, and Workspace access shows names with IDs. **On hold:** the owner must
+  send the updated privacy notice to everyone in the pilot before 0140 or 0149 is merged or
+  deployed. Still open: approved words for the notice's account-removal paragraph, which does
+  not mention the name.
 - [0140](implementation/0140-names.md) lets a person choose a name that active members of
-  their shared workspaces can read (decision 0070, migration 0037). Server only: the page
-  comes next, and the owner has not approved the privacy notice text yet. The unmerged
+  their shared workspaces can read (decision 0070, migration 0037). Server only; the page
+  is 0149, and the owner approved the privacy notice text on 2026-12-22. The unmerged
   `0036b-title-search` has a migration on the same parent; whichever merges second must be
   re-pointed, never placed underneath a deployed one.
 - [0139](implementation/0139-sign-in-pages.md) gives the pages before the workspace the 0135

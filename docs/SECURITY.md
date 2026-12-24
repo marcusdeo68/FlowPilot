@@ -387,7 +387,8 @@ A name is not proof of identity: it is not checked, and two people may use the s
 letters that look alike, or differ only in an invisible character. A page must show the real
 ID code beside it, in its own labelled element that is isolated from the name's text
 direction, so nothing typed as a name can pass for the ID or move it. It must render the name
-as plain text and send full user IDs to the server. See [0140](implementation/0140-names.md).
+as plain text and send full user IDs to the server. See [0140](implementation/0140-names.md)
+and the page, [0149](implementation/0149-names-page.md).
 
 ## Reminder privacy
 
