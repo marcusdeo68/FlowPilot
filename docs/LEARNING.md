@@ -962,6 +962,12 @@ slides late strips from `margin-inline` to `transform: translateX(...)`, open a 
 Today and see where its details panel goes. Then look up "containing block" for
 `position: fixed` and explain it.
 
+## A style allowed by its hash
+
+Read [0139](implementation/0139-sign-in-pages.md). Open `/api/v2/login`, and in the browser's
+console add a `<style>` element with `h1 { color: red }`. Read the message, then explain why
+the page's own style is applied and yours is not. What would `'unsafe-inline'` have allowed?
+
 ## Change one thing at a time
 
 Read [0132](implementation/0132-firefox-crash-in-ci.md). Both CI crashes had both the new

@@ -6,6 +6,11 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0139](implementation/0139-sign-in-pages.md) gives the pages before the workspace the 0135
+  look: signed out, sign-in and its problem pages, and the Gmail, Calendar and Slack return
+  pages. The problem pages' policy now allows the one fixed style by its hash; nothing else
+  about sign-in changed. The invitation notice, the rail's end and full rows also fit small
+  screens. Built on 0135.
 - [0135](implementation/0135-strip-board.md) gives the workspace and Help their own look:
   rows are strips with a colored holder (red late, yellow today, blue event, orange waiting
   suggestion), one filled button per view, a new mark, and the Archivo font instead of
