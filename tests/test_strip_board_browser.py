@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pytest
 import test_login_browser as lb
 import test_mobile_accessibility_browser as mobile
+from test_invitation_notice_browser import invite
 from test_task_checklist_browser import api
 from test_work_cards_browser import css, token
 
@@ -110,6 +111,87 @@ def test_each_view_has_one_filled_button(login_browser):
         assert filled(page) == ["Send feedback"], view
         page.get_by_role("button", name="Close feedback", exact=True).click()
         assert filled(page) == [name], view
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_the_date_stays_beside_the_other_facts_on_phones(login_browser, width):
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Phone rows")
+    project = api(page, f"/api/v2/workspaces/{workspace}/projects", {"name": "Community workshop"})
+    body = {
+        "item": {"kind": "task", "title": "Book hall", "due_date": "2030-12-28"},
+        "priority": "high",
+        "project_id": project["id"],
+    }
+    made = api(page, f"/api/v2/workspaces/{workspace}/work", body)
+    for target in ("active", "blocked"):
+        move = {"expected_version": made["version"], "target": target}
+        made = api(page, f"/api/v2/workspaces/{workspace}/work/{made['id']}/transitions", move)
+    page.set_viewport_size({"width": width, "height": 800})
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    middles = [
+        (box := page.locator(f"#work-items .row-{fact}").bounding_box())["y"] + box["height"] / 2
+        for fact in ("status", "priority", "date")
+    ]
+    assert max(middles) - min(middles) < 6, middles
+    # Beside them if there is room, or else on its own line: never a sliver.
+    assert page.locator(".row-project").bounding_box()["width"] >= 60
+    mobile.assert_no_overflow(page, "a task with every fact", width)
+
+
+def test_a_project_name_stays_readable_beside_open_details(login_browser):
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Narrow list")
+    project = api(page, f"/api/v2/workspaces/{workspace}/projects", {"name": "Community workshop"})
+    task = {"kind": "task", "title": "Print badges"}
+    api(page, f"/api/v2/workspaces/{workspace}/work", {"item": task, "project_id": project["id"]})
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    page.locator("#work-items .work-entry > summary").click()
+    cut = page.locator(".row-project > span").evaluate(
+        "e => [e.scrollWidth > e.clientWidth, e.scrollHeight > e.clientHeight + 1]"
+    )
+    assert cut == [False, False]
+
+
+def test_the_rail_fits_or_keeps_sign_out_in_sight_with_a_notice(login_browser, pg):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    invite(pg, provider, ["Synthetic book club"])
+    page.set_viewport_size({"width": 1440, "height": 900})
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Rail")
+    for name in ("Garden", "Library", "Market"):
+        api(page, f"/api/v2/workspaces/{workspace}/projects", {"name": name})
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    expect(page.locator("#invitation-notice")).to_be_visible()
+    rail = page.locator(".app-sidebar > section")
+    assert rail.evaluate("e => e.scrollHeight <= e.clientHeight")
+
+    # Too short for everything: the end stays, and keyboard focus is never under it.
+    page.set_viewport_size({"width": 1024, "height": 700})
+    sign_out = page.get_by_role("button", name="Sign out", exact=True)
+    expect(sign_out).to_be_in_viewport(ratio=1)
+    settings = page.locator("#sidebar-settings > summary")
+    settings.focus()
+    end = page.locator("#workspace-menu-panel > .account").bounding_box()
+    box = settings.bounding_box()
+    assert box["y"] + box["height"] <= end["y"] + 1
+
+    # An open panel gets the room back.
+    settings.press("Enter")
+    account = page.locator("#workspace-menu-panel > .account")
+    assert css(account, "position") == "static"
+    mobile.run_axe(page, "rail with a notice and open settings")
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.locator("#invitation-notice").bounding_box()["height"] <= 60
 
 
 def test_the_longest_project_name_never_widens_the_menu(login_browser):

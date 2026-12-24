@@ -57,11 +57,12 @@
     <h1 id="workspace-page-title">Workspaces</h1>
     <p id="session-status" role="status"></p>
     <p id="write-limit-status" role="status"></p>
+    <p id="about-flowpilot" hidden>FlowPilot is a small, invite-only pilot that keeps your tasks, events and notes in one place.</p>
     <noscript><p>Enable JavaScript to open your workspace.</p></noscript>
     <div class="actions">
       <a id="sign-in" href="/api/v2/login" hidden>Sign in</a>
-      <button id="reset-session" type="button" hidden>Clear expired session</button>
-      <button id="retry-session" type="button" hidden>Retry</button>
+      <button id="reset-session" class="btn-quiet" type="button" hidden>Clear expired session</button>
+      <button id="retry-session" class="btn-primary" type="button" hidden>Retry</button>
     </div>
     <div id="workspace" hidden>
       <div class="app-sidebar" id="app-sidebar">
@@ -69,7 +70,7 @@
         <h2 id="choose-heading">Choose a workspace</h2>
         <div id="invitation-notice" hidden>
           <p id="invitation-notice-text"></p>
-          <button id="go-to-invitations" type="button" aria-describedby="invitation-notice-text">Go to invitations</button>
+          <button id="go-to-invitations" class="btn-quiet" type="button" aria-describedby="invitation-notice-text">Go to invitations</button>
         </div>
         <p id="first-run" hidden>Welcome to FlowPilot. Start with your own private workspace: only you can see it unless you invite someone. To join a friend's shared workspace, send them your user ID from Invitations in the workspace controls. For a short guide, choose Help at the top of the page.</p>
         <div id="workspace-menu-panel">

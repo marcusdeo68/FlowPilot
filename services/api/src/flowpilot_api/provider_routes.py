@@ -23,7 +23,6 @@ from starlette.concurrency import run_in_threadpool
 
 from flowpilot_api.browser_sessions import InvalidSession, SessionUnavailable
 from flowpilot_api.identity import AccessIdentity
-from flowpilot_api.login import SIGN_IN_STYLE, SIGN_IN_STYLE_HASH
 from flowpilot_api.provider_connections import (
     PENDING_SECONDS,
     AccountNotRegistered,
@@ -41,6 +40,7 @@ from flowpilot_api.provider_connections import (
     StaleDisclosure,
 )
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
+from flowpilot_api.sign_in_page import fixed_page
 from flowpilot_api.work_service import Principal
 from flowpilot_api.workspace_ui import WORKSPACE_URL
 from flowpilot_api.write_limits import WriteLimitUnavailable, WriteRateLimited
@@ -121,22 +121,7 @@ def provider_routes(
             raise HTTPException(404, "Not found")
 
     def page(content: str, status: int = 200) -> HTMLResponse:
-        return HTMLResponse(
-            "<!doctype html><html lang=en><meta charset=utf-8>"
-            '<meta name=viewport content="width=device-width, initial-scale=1">'
-            f"<title>FlowPilot: {label}</title><style>{SIGN_IN_STYLE}</style><main>"
-            + content
-            + "</main></html>",
-            status_code=status,
-            headers={
-                "Content-Security-Policy": "default-src 'none'; form-action 'self';"
-                " base-uri 'none'; frame-ancestors 'none';"
-                f" style-src 'sha256-{SIGN_IN_STYLE_HASH}'",
-                "Cache-Control": "no-store",
-                # The callback URL holds the one-time code; never send it onwards.
-                "Referrer-Policy": "strict-origin",
-            },
-        )
+        return fixed_page(f"FlowPilot: {label}", content, status)
 
     def clear(response: Response) -> Response:
         response.delete_cookie(

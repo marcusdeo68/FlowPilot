@@ -146,6 +146,8 @@ const saveTask = document.querySelector("#save-task");
 const cancelTask = document.querySelector("#cancel-task");
 const taskFeedback = document.querySelector("#task-feedback");
 const undoTaskStatus = document.querySelector("#undo-task-status");
+const pageTitle = document.querySelector("#workspace-page-title");
+const aboutFlowPilot = document.querySelector("#about-flowpilot");
 const loginEnabled = document.body.dataset.loginEnabled === "true";
 const taskTransitions = JSON.parse(document.body.dataset.taskTransitions);
 // The 409 detail for a new rule on a task whose series already continued (0066).
@@ -595,7 +597,8 @@ function clearSession() {
   document.querySelector("#project-tools").open = false;
   showWorkspaceForm(true);
   newWorkspace.hidden = true;
-  workspace.hidden = signOut.hidden = signIn.hidden = true;
+  workspace.hidden = signOut.hidden = signIn.hidden = aboutFlowPilot.hidden = true;
+  pageTitle.textContent = "Workspaces";
   retrySession.hidden = resetSession.hidden = true;
   signedInAccount.hidden = true;
   accountSubject.textContent = "";
@@ -606,7 +609,8 @@ function signedOut(message) {
   const lost = inbox.unsaved();
   clearSession();
   sessionStatus.textContent = message + (lost ? " Unsaved reply text was cleared." : "");
-  signIn.hidden = !loginEnabled;
+  signIn.hidden = aboutFlowPilot.hidden = !loginEnabled;
+  if (loginEnabled) pageTitle.textContent = "Sign in to FlowPilot";
   // With provider sign-out, an expired session still offers ending the
   // provider session, which outlives FlowPilot's 15-minute session.
   if (providerLogout) signOut.hidden = false;
@@ -1171,7 +1175,12 @@ function renderItem(item, today, order = 0) {
     flag.textContent = rank;
     rankCell.append(flag);
   }
-  column("project", project?.name ?? "", project?.name);
+  const projectCell = column("project", "", project?.name);
+  if (project) {
+    const name = document.createElement("span");
+    name.textContent = project.name;
+    projectCell.append(name);
+  }
   const event = item.data.kind === "event";
   const day = item.data.due_date;
   const date = event ? new Date(item.data.starts_at) : day ? new Date(day + "T12:00") : null;
