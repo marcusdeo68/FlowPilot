@@ -910,7 +910,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 #notes-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 20px; align-items: start; margin-top: 16px; }
 #notes-items li { padding: 18px 22px 6px; }
 #notes-items p { max-width: 76ch; margin: 0; font-size: 1.0313rem; line-height: 1.55; }
-#notes-items .actions { gap: 0 10px; margin: 14px -22px 0; padding: 4px 22px 0; border-top: var(--line); }
+#notes-items .actions { gap: 0 20px; margin: 14px -22px 0; padding: 4px 22px 0; border-top: var(--line); }
 #notes-items .actions + .actions, #notes-items .actions:has(> p) { padding: 10px 22px 10px; gap: 10px; }
 
 #inbox-panel > .work-toolbar, #notes-panel > .work-toolbar { margin-bottom: 14px; }
