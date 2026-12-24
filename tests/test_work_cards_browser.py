@@ -434,6 +434,8 @@ def test_quick_actions_and_single_keyboard_inspector(login_browser):
     lb.open_more_actions(samples)
     samples.get_by_role("button", name="Start task", exact=True).press("Enter")
     expect(samples.locator(".row-status")).to_have_text("active")
+    # A press counts on a circle that has stood still for a moment.
+    page.wait_for_timeout(800)
     samples.get_by_role("button", name="Complete task: Pack the samples", exact=True).click()
     expect(rows).to_have_count(1)
     expect(maps).to_be_visible()

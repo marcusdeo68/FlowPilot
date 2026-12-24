@@ -440,6 +440,8 @@ def test_the_message_is_readable_and_covers_no_control(login_browser, width):
         box = notice.bounding_box()
         assert box["x"] + box["width"] <= panel["x"]
         page.keyboard.press("Escape")
+    # The rows are drawn again after the pause; axe must not read them while that happens.
+    wait_for_titles(page, ["Beta", "Gamma"])
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         for palette in ("", "coastal", "lavender", "sand"):

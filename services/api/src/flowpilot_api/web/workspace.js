@@ -556,7 +556,6 @@ function clearWork(keep = false) {
   more.disabled = false;
   if (keep) {
     // They show what was before a change, so nothing in them works meanwhile.
-    for (const entry of items.querySelectorAll(":scope > li > .work-entry[open]")) entry.open = false;
     for (const row of items.children) row.inert = true;
   } else {
     shownList = nextCursor = undefined;
@@ -1241,8 +1240,6 @@ async function changeTaskStatus(item, target, row) {
     // Reloading clears the work list, its pending state, and every checklist panel.
     const leaves = !statusShown(updated.data.status, selectedTaskStatus());
     if (updated.next_occurrence || isDueView() || leaves) {
-      row.querySelector(".work-entry").open = false;
-      holdRow(row, updated);
       void loadWork(false, message, "", "", () => focusWorkResult(item.id));
     } else {
       row.replaceWith(renderItem(updated, undefined, row.dataset.order));
@@ -2134,7 +2131,8 @@ async function loadWork(
   if (priority) query.priority = priority;
   if (append && nextCursor) Object.assign(query, nextCursor);
   const kept = keptRows;
-  if (!kept) workStatus.textContent = "Loading work items…";
+  // The person pauses and did not ask for this reload, so it says nothing and moves nothing.
+  if (!kept || !paused) workStatus.textContent = "Loading work items…";
   more.disabled = true;
   if (append && dueTasks) {
     loadingDueMore = true;
@@ -2339,7 +2337,7 @@ function clearDeniedFocus(status) {
 function focusLost() {
   const focused = document.activeElement;
   return !focused || focused === document.body || !focused.isConnected
-    || Boolean(focused.closest("[hidden]")) || focused.matches(":disabled");
+    || Boolean(focused.closest("[hidden], #work-items > [inert]")) || focused.matches(":disabled");
 }
 
 // A successful refresh may have replaced the row or excluded it from the view.

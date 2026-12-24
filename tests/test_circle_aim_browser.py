@@ -65,6 +65,12 @@ def reminders_on(page):
 
 
 def reminders_appear(page, workspace):
+    # Only one is left, so that the rows move by less than the list is long.
+    reminders_on(page)
+    while page.locator("#reminder-items > li").count() > 1:
+        page.get_by_role("button", name="Dismiss T").first.click()
+    page.evaluate("document.querySelector('#toggle-reminders').click()")
+    page.locator("#reminder-popup").wait_for(state="hidden")
     return lambda: reminders_on(page), set()
 
 
@@ -98,9 +104,8 @@ def undo_after_the_row_left(page, workspace):
 
 
 def complete_in_the_details(page, workspace):
-    lb.open_more_actions(row(page, "T1"))
-
     def complete():
+        lb.open_more_actions(row(page, "T1"))
         row(page, "T1").get_by_role("button", name="Complete task", exact=True).click()
         count_rows(page, 7)
 
@@ -108,10 +113,9 @@ def complete_in_the_details(page, workspace):
 
 
 def new_task(page, workspace):
-    page.locator("#new-task").click()
-    page.locator("#task-title").fill("New one")
-
     def save():
+        page.locator("#new-task").click()
+        page.locator("#task-title").fill("New one")
         page.locator("#save-task").click()
         count_rows(page, 9)
 
