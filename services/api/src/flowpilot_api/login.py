@@ -1,7 +1,5 @@
 """Opt-in public-client OAuth code login; no ID-token or provider-data scopes."""
 
-import base64
-import hashlib
 import json
 import os
 import re
@@ -33,6 +31,7 @@ from flowpilot_api.login_transactions import (
     LoginTransactions,
 )
 from flowpilot_api.session_routes import BrowserAuth, session_cookie
+from flowpilot_api.sign_in_page import ABOUT, fixed_page
 from flowpilot_api.workspace_ui import WORKSPACE_URL
 
 LOGIN_PATH = "/api/v2/login"
@@ -41,7 +40,6 @@ PENDING_COOKIE = "flowpilot_login"
 SCOPES = "flowpilot:read flowpilot:write"
 Exchange = Callable[[str, str], str]
 EXCHANGE_SECONDS = 5.0
-SIGN_IN_STYLE = "form button[type=submit] { min-width: 44px; min-height: 44px; }"
 # Every sign-in problem page offers a fixed same-origin way forward (0104). The
 # links never carry request data.
 SIGN_IN_AGAIN = '<p><a href="/api/v2/login">Sign in again</a></p>'
@@ -64,9 +62,6 @@ INVALID_REQUEST = "<h1>Invalid sign-in request</h1><p>Start a new sign-in.</p>" 
 SIGN_IN_UNAVAILABLE = (
     "<h1>Sign-in unavailable</h1><p>Start again in a few minutes.</p>" + SIGN_IN_AGAIN
 )
-SIGN_IN_STYLE_HASH = base64.b64encode(
-    hashlib.sha256(SIGN_IN_STYLE.encode("ascii")).digest()
-).decode("ascii")
 
 
 @dataclass(frozen=True)
@@ -338,23 +333,8 @@ class LoginFlow:
         form_action = "'self'"
         if authorize:
             form_action += " https://" + urlsplit(self.config.authorization_url).netloc
-        style = f"<style>{SIGN_IN_STYLE}</style>" if sign_in_form else ""
-        style_policy = f"; style-src 'sha256-{SIGN_IN_STYLE_HASH}'" if sign_in_form else ""
-        return HTMLResponse(
-            "<!doctype html><html lang=en><meta charset=utf-8>"
-            '<meta name=viewport content="width=device-width, initial-scale=1">'
-            "<title>FlowPilot sign-in</title>" + style + "<main>" + content + "</main></html>",
-            status_code=status,
-            headers={
-                "Content-Security-Policy": "default-src 'none'; form-action "
-                + form_action
-                + "; base-uri 'none'; frame-ancestors 'none'"
-                + style_policy,
-                "Cache-Control": "no-store",
-                # Keep callback query strings private while allowing Chromium to
-                # supply the actual Origin on same-origin form submissions.
-                "Referrer-Policy": "strict-origin",
-            },
+        return fixed_page(
+            "FlowPilot sign-in", content, status, form_action=form_action, styled=sign_in_form
         )
 
     def _clear(self, response: Response):
@@ -432,7 +412,8 @@ class LoginFlow:
         def page(request: Request):
             self._origin(request)
             return self._page(
-                '<h1>Sign in to FlowPilot</h1><form method=post action="/api/v2/login">'
+                f"<h1>Sign in to FlowPilot</h1><p>{ABOUT}</p>"
+                '<form method=post action="/api/v2/login">'
                 "<button type=submit>Sign in</button></form>",
                 authorize=True,
                 sign_in_form=True,
