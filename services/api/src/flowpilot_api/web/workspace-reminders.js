@@ -130,6 +130,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
         const leadTime = Number(state.preferences.lead) * 60_000;
         const instant = Date.now();
         for (const event of page.items) {
+          if (event.data.start_date) continue; // All day: no start time to announce (0150).
           const starts = Date.parse(event.data.starts_at);
           const opens = starts - leadTime;
           if (opens > instant) times.push(opens);

@@ -26,18 +26,18 @@ def _zone(*names: Any) -> str:
     return "UTC"
 
 
-def _time(value: Any, zone: str) -> tuple[datetime, bool] | None:
-    """A start or end as an instant, and whether it is an all-day date."""
+def _time(value: Any, zone: str) -> tuple[datetime, date | None] | None:
+    """A start or end as an instant, with its calendar date if it is all day."""
     if not isinstance(value, Mapping):
         return None
     timed, day = value.get("dateTime"), value.get("date")
     try:
         if isinstance(timed, str):
             instant = datetime.fromisoformat(timed)
-            return None if instant.tzinfo is None else (instant, False)
+            return None if instant.tzinfo is None else (instant, None)
         if isinstance(day, str):
-            midnight = datetime.combine(date.fromisoformat(day), time.min, ZoneInfo(zone))
-            return midnight, True
+            whole = date.fromisoformat(day)
+            return datetime.combine(whole, time.min, ZoneInfo(zone)), whole
     except ValueError:
         pass
     return None
@@ -71,6 +71,8 @@ def to_event(item: Mapping[str, Any], calendar_zone: str | None) -> Event | Lite
             starts_at=first[0],
             ends_at=last[0],
             time_zone=zone,
+            start_date=first[1],
+            end_date=last[1],
         )
-    except ValueError:  # Zero length, backwards, or outside the supported dates.
+    except ValueError:  # Zero length, backwards, half all-day, or outside the supported dates.
         return None

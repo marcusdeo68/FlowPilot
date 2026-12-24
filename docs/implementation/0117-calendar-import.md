@@ -20,7 +20,7 @@ event. Did not change 1 event that you edited or shared in FlowPilot."
 | In Google | In FlowPilot |
 | --- | --- |
 | Meeting with a time | Same times and time zone |
-| All-day event | Local midnight to midnight in the calendar's time zone, marked "All day" |
+| All-day event | "All day" with the same date or dates in every time zone ([0150](0150-all-day-events.md)) |
 | One date of a repeating event | One event; each date is separate |
 | Invitation not answered yet | Imported |
 | Invitation declined, or event canceled | Not imported; canceled in FlowPilot if it was imported before |

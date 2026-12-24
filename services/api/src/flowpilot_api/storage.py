@@ -6,7 +6,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool, QueuePool
 
-SCHEMA_REVISION = "0035_ai_usage_candidates"
+SCHEMA_REVISION = "0038_all_day_events"
 
 
 def create_database_engine(url: str | None = None) -> Engine:

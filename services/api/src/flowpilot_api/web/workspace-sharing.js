@@ -48,7 +48,8 @@ function createWorkspaceSharing({ request, expired, context, syncControls, reloa
       ["Type", data.kind], ["Title", data.title],
       ["Description", data.description ?? "None"], ["Status", data.status],
     ];
-    if (data.kind === "event") rows.push(
+    if (data.start_date) rows.push(["Date", eventLine(data)], ["Time zone", data.time_zone]);
+    else if (data.kind === "event") rows.push(
       ["Your time", eventLine(data)],
       ["Start", data.starts_at], ["End", data.ends_at], ["Time zone", data.time_zone],
     );

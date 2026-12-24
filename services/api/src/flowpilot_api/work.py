@@ -139,6 +139,18 @@ class EventSchedule(EventZone):
 class Event(WorkBase, EventSchedule):
     kind: Literal["event"] = "event"
     status: Literal["scheduled", "canceled"] = "scheduled"
+    # An all-day event's first day and the day after its last (0150). Only the calendar
+    # import sets them; starts_at and ends_at are then midnights in the event's zone.
+    start_date: date | None = None
+    end_date: date | None = None
+
+    @model_validator(mode="after")
+    def valid_dates(self) -> "Event":
+        if (self.start_date is None) != (self.end_date is None):
+            raise ValueError("An all-day event needs both dates")
+        if self.start_date and self.end_date and self.end_date <= self.start_date:
+            raise ValueError("An all-day event must end after it starts")
+        return self
 
 
 def resolve_local_event_time(value: object, info: ValidationInfo) -> datetime:

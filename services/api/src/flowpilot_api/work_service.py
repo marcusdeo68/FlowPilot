@@ -211,7 +211,8 @@ def _stored(row) -> StoredWork:
         "status": row["status"],
     }
     if row["kind"] == "event":
-        fields.update({key: row[key] for key in ("starts_at", "ends_at", "time_zone")})
+        keys = ("starts_at", "ends_at", "time_zone", "start_date", "end_date")
+        fields.update({key: row[key] for key in keys})
     else:
         fields["due_date"] = row["due_date"]
     return StoredWork(
@@ -596,6 +597,8 @@ class WorkService:
             "starts_at": getattr(data, "starts_at", None),
             "ends_at": getattr(data, "ends_at", None),
             "time_zone": getattr(data, "time_zone", None),
+            "start_date": getattr(data, "start_date", None),
+            "end_date": getattr(data, "end_date", None),
             "project": project_id,
             "priority": None if priority == "normal" else priority,
             "repeat_unit": repeat.unit if repeat else None,
@@ -607,10 +610,10 @@ class WorkService:
                 text("""
             INSERT INTO work_items (id, workspace_id, creator_id, owner_id, kind, title,
                 description, status, visibility, due_date, starts_at, ends_at, time_zone, project_id,
-                task_priority, repeat_unit, repeat_interval, repeat_day)
+                task_priority, repeat_unit, repeat_interval, repeat_day, start_date, end_date)
             VALUES (:id, :workspace, :user, :user, :kind, :title, :description, :status,
                 :visibility, :due_date, :starts_at, :ends_at, :time_zone, :project, :priority,
-                :repeat_unit, :repeat_interval, :repeat_day)
+                :repeat_unit, :repeat_interval, :repeat_day, :start_date, :end_date)
             RETURNING *
         """),
                 values,
@@ -853,8 +856,14 @@ class WorkService:
             return WorkPage(items, items[-1].id if len(rows) > limit else None)
 
     def list_upcoming_events(
-        self, principal: Principal, workspace_id: UUID, *, limit: int = 5
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        *,
+        limit: int = 5,
+        local_date: date | None = None,
     ) -> UpcomingEvents:
+        """The next seven days. All-day events follow the viewer's date, if it is given."""
         if not 1 <= limit <= 100:
             raise ValueError("Limit must be between 1 and 100")
         with self.engine.begin() as connection:
@@ -864,10 +873,17 @@ class WorkService:
                     text("""SELECT * FROM work_items WHERE workspace_id = :workspace
                         AND (visibility = 'workspace' OR creator_id = :user)
                         AND kind = 'event' AND status = 'scheduled'
-                        AND ends_at > CURRENT_TIMESTAMP
-                        AND starts_at < CURRENT_TIMESTAMP + INTERVAL '168 hours'
+                        AND CASE WHEN start_date IS NULL OR CAST(:day AS date) IS NULL
+                            THEN ends_at > CURRENT_TIMESTAMP
+                                AND starts_at < CURRENT_TIMESTAMP + INTERVAL '168 hours'
+                            ELSE end_date > :day AND start_date <= CAST(:day AS date) + 7 END
                         ORDER BY starts_at ASC, id ASC LIMIT :limit"""),
-                    {"workspace": workspace_id, "user": member.user_id, "limit": limit + 1},
+                    {
+                        "workspace": workspace_id,
+                        "user": member.user_id,
+                        "limit": limit + 1,
+                        "day": local_date,
+                    },
                 )
                 .mappings()
                 .all()
@@ -882,12 +898,18 @@ class WorkService:
         *,
         limit: int = 20,
         after: tuple[UUID, int] | None = None,
+        local_date: date | None = None,
     ) -> WorkPage:
         if not 1 <= limit <= 100:
             raise ValueError("Limit must be between 1 and 100")
         with self.engine.begin() as connection:
             member = self._member(connection, principal, workspace_id)
-            params = {"workspace": workspace_id, "user": member.user_id, "limit": limit + 1}
+            params: dict[str, object] = {
+                "workspace": workspace_id,
+                "user": member.user_id,
+                "limit": limit + 1,
+                "day": local_date,
+            }
             boundary = ""
             if after is not None:
                 work_id, version = after
@@ -905,7 +927,8 @@ class WorkService:
                         """SELECT * FROM work_items WHERE workspace_id = :workspace
                         AND (visibility = 'workspace' OR creator_id = :user)
                         AND kind = 'event' AND status = 'scheduled'
-                        AND ends_at > statement_timestamp()"""
+                        AND CASE WHEN start_date IS NULL OR CAST(:day AS date) IS NULL
+                            THEN ends_at > statement_timestamp() ELSE end_date > :day END"""
                         + boundary
                         + " ORDER BY starts_at ASC, id ASC LIMIT :limit"
                     ),
@@ -930,7 +953,8 @@ class WorkService:
         """Read one local week. The browser supplies the local dates and the instant window.
 
         Tasks match the seven calendar days from ``start_date``. Events match the half-open
-        window: they start before ``window_end`` and end after ``window_start``. The server
+        window: they start before ``window_end`` and end after ``window_start``. All-day
+        events match and sort by their dates, whatever zone they came from. The server
         never needs the viewer's time zone. The two reads use separate statement snapshots.
         """
         if not 1 <= limit <= 100:
@@ -967,9 +991,19 @@ class WorkService:
                     text("""SELECT * FROM work_items WHERE workspace_id = :workspace
                         AND (visibility = 'workspace' OR creator_id = :user)
                         AND kind = 'event' AND status = 'scheduled'
-                        AND starts_at < :window_end AND ends_at > :window_start
-                        ORDER BY starts_at ASC, id ASC LIMIT :limit"""),
-                    {**params, "window_start": window_start, "window_end": window_end},
+                        AND CASE WHEN start_date IS NULL
+                            THEN starts_at < :window_end AND ends_at > :window_start
+                            ELSE start_date <= :last_day AND end_date > :first_day END
+                        ORDER BY COALESCE(CAST(:window_start AS timestamptz)
+                            + (start_date - CAST(:first_day AS date)) * INTERVAL '24 hours',
+                            starts_at) ASC, id ASC LIMIT :limit"""),
+                    {
+                        **params,
+                        "window_start": window_start,
+                        "window_end": window_end,
+                        "first_day": start_date,
+                        "last_day": last_day,
+                    },
                 )
                 .mappings()
                 .all()
@@ -1038,6 +1072,7 @@ class WorkService:
                     text("""SELECT id, title, starts_at FROM work_items
                     WHERE workspace_id = :workspace AND (visibility = 'workspace' OR creator_id = :user)
                     AND kind = 'event' AND status = 'scheduled'
+                    AND start_date IS NULL  -- An all-day event has no start time (0150).
                     AND starts_at > statement_timestamp()
                     AND starts_at <= statement_timestamp() + make_interval(mins => :event_lead_minutes)
                     ORDER BY starts_at, id LIMIT :limit"""),
@@ -1178,8 +1213,14 @@ class WorkService:
                 "starts_at": starts_at,
                 "ends_at": ends_at,
                 "time_zone": time_zone,
+                "start_date": current.data.start_date,
+                "end_date": current.data.end_date,
             }
             if schedule is not None:
+                if current.data.start_date is not None:
+                    raise InvalidEventSchedule(
+                        "The dates of an all-day event cannot be changed here"
+                    )
                 if schedule.time_zone != time_zone and (
                     schedule.starts_at is None or schedule.ends_at is None
                 ):
@@ -1190,6 +1231,7 @@ class WorkService:
                 if ends_at <= starts_at:
                     raise InvalidEventSchedule("Event end must follow start")
             changes = {
+                **previous,
                 "title": details.title,
                 "description": details.description,
                 "starts_at": starts_at,
@@ -1213,6 +1255,7 @@ class WorkService:
             connection.execute(
                 text("""UPDATE work_items SET title = :title, description = :description,
                 starts_at = :starts_at, ends_at = :ends_at, time_zone = :time_zone,
+                start_date = :start_date, end_date = :end_date,
                 version = version + 1, updated_at = now()
                 WHERE workspace_id = :workspace AND id = :id AND version = :version
                 RETURNING *"""),
