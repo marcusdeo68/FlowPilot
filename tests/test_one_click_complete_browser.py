@@ -5,6 +5,7 @@ import test_login_browser as lb
 import test_mobile_accessibility_browser as mobile
 from test_task_checklist_browser import api
 from test_task_reopen_browser import DETACHED, move, row, seeded, task
+from test_week_agenda_browser import open_week
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
@@ -356,6 +357,82 @@ def test_held_rows_by_filter_group_and_load_more(login_browser):
     page.on("request", lambda r: lists.append(r.url) if "/work-page" in r.url else None)
     page.wait_for_timeout(2500)
     assert lists == []
+
+
+@pytest.mark.parametrize("leave", ["week", "workspace"])
+def test_leaving_the_list_ends_the_hold(login_browser, leave):
+    """Neither a late answer nor the postponed reload touches what the person opened next."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    other = lb.create_workspace_in_browser(page, origin, "Elsewhere")
+    api(page, f"/api/v2/workspaces/{other}/work", task("Other chore"))
+    workspace = lb.create_workspace_in_browser(page, origin, "Held here")
+    for title in ("Beta", "Alpha"):
+        api(page, f"/api/v2/workspaces/{workspace}/work", task(title))
+    page.reload()
+    wait_for_titles(page, ["Alpha", "Beta"])
+    circle(page, "Alpha").click()
+    expect(row(page, "Alpha").locator(".row-status")).to_have_text("completed")
+    slow_requests(page, 600)
+    circle(page, "Beta").click()
+    if leave == "week":
+        open_week(page)
+        expect(page.locator("#schedule-week")).to_be_visible()
+    else:
+        page.get_by_label("Workspace", exact=True).select_option(other)
+        wait_for_titles(page, ["Other chore"])
+    page.wait_for_timeout(3000)
+    expect(undo_button(page)).to_be_hidden()
+    expect(page.locator("#task-feedback")).to_have_text("")
+    expect(page.locator("#task-notice.floating")).to_have_count(0)
+    if leave == "week":
+        expect(page.locator("#work-items > li")).to_have_count(0)
+    else:
+        wait_for_titles(page, ["Other chore"])
+        expect(circle(page, "Other chore")).to_be_enabled()
+    slow_requests(page, 0)
+    assert statuses(page, workspace) == {"Alpha": "completed", "Beta": "completed"}
+
+
+def test_repeating_task_undone_while_held_and_a_failed_reload(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    seeded(
+        page,
+        origin,
+        provider,
+        "Held repeat",
+        task("Pay rent", "2026-01-31", {"unit": "monthly", "interval": 1}),
+        task("Sweep"),
+    )
+    wait_for_titles(page, ["Sweep", "Pay rent"])
+    feedback = page.locator("#task-feedback")
+    circle(page, "Pay rent").click()
+    expect(feedback).to_have_text("Completed: Pay rent. The next one is due 2026-02-28.")
+    page.wait_for_timeout(SETTLED)
+    undo_button(page).click()
+    expect(feedback).to_have_text(DETACHED)
+    # Reopened in its place; the next occurrence joins the list after the pause.
+    wait_for_titles(page, ["Sweep", "Pay rent"])
+    expect(circle(page, "Pay rent")).to_be_focused()
+    wait_for_titles(page, ["Pay rent", "Sweep", "Pay rent"])
+    expect(row(page, "Due 2026-02-28")).to_contain_text("Repeats monthly")
+    expect(row(page, "Due 2026-01-31").locator(".row-action")).to_be_focused()
+    expect(feedback).to_have_text(DETACHED)
+    page.wait_for_timeout(SETTLED)
+
+    # The reload after the pause can fail: say so, and offer Retry.
+    page.route("**/work-page*", lambda route: route.fulfill(status=503), times=1)
+    circle(page, "Sweep").click()
+    expect(page.get_by_text("Could not load work items.", exact=True)).to_be_visible()
+    expect(feedback).to_contain_text("Completed: Sweep.")
+    retry = page.get_by_role("button", name="Retry work list", exact=True)
+    expect(retry).to_be_focused()
+    retry.click()
+    wait_for_titles(page, ["Pay rent", "Pay rent"])
 
 
 def test_one_refusal_among_quick_presses(login_browser):
