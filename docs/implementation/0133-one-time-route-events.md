@@ -40,6 +40,8 @@ selected workspace would have dropped the test's check of the direct read's stat
 A test answers a list with 503 once and waits for the error text before it clicks **Retry**:
 `times=1` is fine, because the switch-off is over before the click. A test that answers a list
 once and then observes the request the page sends by itself must keep the route installed.
+Since [0148](0148-browser-test-races.md) the shared browser fixture keeps interception on, so
+its tests no longer meet this switch-off.
 
 ## Validation evidence
 

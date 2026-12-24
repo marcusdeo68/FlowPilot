@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import jwt
 import pytest
 import uvicorn
+from browser_routing import keep_interception_on
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -55,6 +56,7 @@ def login_browser(
     login_browser_provider_logout,
     login_browser_context,
     login_browser_engine,
+    login_browser_interception,
 ):
     if os.environ.get("FLOWPILOT_BROWSER_TESTS") != "1":
         pytest.skip(
@@ -218,6 +220,8 @@ def login_browser(
             browser = browser_type.launch(headless=login_browser_headless)
             try:
                 context = browser.new_context(ignore_https_errors=True, **login_browser_context)
+                if login_browser_interception:
+                    keep_interception_on(context)
                 page = context.new_page()
                 page.set_default_timeout(10000)
                 page.goto(origin + LOGIN_PATH)
@@ -260,6 +264,7 @@ def go_to_provider(page, provider):
     assert query["scope"] == ["flowpilot:read flowpilot:write"]
 
 
+@pytest.mark.parametrize("login_browser_interception", [False], ids=["own-headers"])
 def test_cross_site_login_continues_into_session_reload_write_logout(login_browser):
     page, context, origin, provider, _, calls = login_browser
     go_to_provider(page, provider)
@@ -334,6 +339,7 @@ def test_cross_site_login_continues_into_session_reload_write_logout(login_brows
     assert not any(cookie["name"] == COOKIE_NAME for cookie in context.cookies())
 
 
+@pytest.mark.parametrize("login_browser_interception", [False], ids=["own-headers"])
 def test_cross_site_callback_cannot_replace_session_hidden_by_strict_cookie(login_browser):
     page, context, origin, provider, sign, calls = login_browser
     go_to_provider(page, provider)
@@ -466,7 +472,8 @@ def list_no_workspaces(page, origin, *, answered=lambda: None):
 
     Keep this route installed. When a page's last route expires (times=1), Playwright turns
     interception off, and it can lose the events of a request the page is just sending: the
-    page gets its answer, but expect_response never sees it (FP-065).
+    page gets its answer, but expect_response never sees it (FP-065). The login_browser
+    context keeps interception on as well (FP-097); a context of your own may not.
     """
 
     def answer(route):
@@ -474,6 +481,26 @@ def list_no_workspaces(page, origin, *, answered=lambda: None):
         answered()
 
     page.route(origin + "/api/v2/workspaces?limit=100", answer)
+
+
+def test_a_new_route_catches_the_next_request_of_a_busy_page(login_browser):
+    """Without keep_interception_on() the real server answers this request (FP-097).
+
+    Playwright would first have to switch interception on, which waits for the page.
+    """
+    page, _, origin, _, _, _ = login_browser
+    page.goto(origin + "/api/v2/test-login-browser")
+    # The page is busy while the route is added, then sends its request in the same step.
+    page.evaluate(
+        """() => setTimeout(() => {
+            const start = performance.now();
+            while (performance.now() - start < 1000);
+            fetch("/api/v2/session").then(response => { window.answer = response.status; });
+        }, 0)"""
+    )
+    page.route(origin + "/api/v2/session", lambda route: route.fulfill(status=503), times=1)
+    page.wait_for_function("() => window.answer")
+    assert page.evaluate("() => window.answer") == 503
 
 
 def seed_browser_work(page, workspace_id, titles, *, due_date=None, priority=None):
@@ -3559,6 +3586,7 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
     browser = context.browser
     assert browser is not None
     recipient_context = browser.new_context()
+    keep_interception_on(recipient_context)
     try:
         recipient = recipient_context.new_page()
         recipient.goto(origin + "/api/v2/test-login-browser")
