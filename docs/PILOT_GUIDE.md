@@ -57,7 +57,8 @@ to see its unfinished work. **Clear filters** returns to the default list.
 
 Use **Group loaded items** in the filters to group by status, priority or
 project. Load more to include the next page. The circle beside a task
-completes it in one press. A blocked task shows a dashed circle, which
+completes it in one press. Completed rows stay in place until you pause, so
+you can tick off several. A blocked task shows a dashed circle, which
 resumes it first. To mark a task as active, choose the title and then
 **Start task** under **More actions**. On a wide screen the editor opens
 beside your list. Escape closes the details and returns to the row.
@@ -68,9 +69,9 @@ view and Work items choices. **Sign out** forgets it.
 To repeat a task, give it a due date and choose **Repeat**. Completing it
 creates the next one, due one step later, with its checklist unchecked.
 
-Completed something by mistake? Choose **Undo completion** beside the message,
-or filter Work items by Completed and choose **Reopen task**. Either way the
-task is open again, even if it was active before.
+Completed something by mistake? Choose **Undo completion** beside the message
+to reopen the last one, or filter Work items by Completed and choose
+**Reopen task**. Either way the task is open again, even if it was active before.
 
 On a phone, open **Menu** to switch views or access **Invitations** and
 **Settings**. In Work items, **Due soon** shows unfinished tasks due from

@@ -12,8 +12,9 @@ in other task lists. Blocked does carry information: something is in the way. Re
 keeps that meaning, and the history shows when the task was unblocked.
 
 **Trade-off:** One press now finishes a task, so a slip costs more. Undo sits beside the
-message, and a second press in the same place is ignored while the rows move. Undo returns
-the task to open, not to active (0032).
+message, and a completed row keeps its place until the person pauses, so the next press
+reaches the task they aimed at. The list is briefly behind the server in exchange. Undo
+returns the task to open, not to active (0032).
 
 ## 0067 - Store how many AI candidates were skipped, as counts on the usage row
 

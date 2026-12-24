@@ -1,6 +1,6 @@
 # FlowPilot maintenance and implementation tracker
 
-Updated: 2026-12-21 UTC. This file records implementation evidence, known issues, and
+Updated: 2026-12-23 UTC. This file records implementation evidence, known issues, and
 the next increment. Implementation notes explain design; GitHub Actions records
 verification for each revision. Update this file when an item's state changes.
 
@@ -8,8 +8,10 @@ verification for each revision. Update this file when an item's state changes.
 
 - [0142](implementation/0142-one-click-complete.md) lets the circle complete an open or active
   task in one press, with "Completed: (title)" and Undo beside it (decision 0068). The server
-  now allows open to completed; a blocked task is still resumed first. A second press in the
-  same place is ignored while rows move. No migration. Based on 0131. Not yet audited.
+  now allows open to completed; a blocked task is still resumed first. Completed rows keep
+  their place until a pause of about 2 s, so ticking down a list reaches the tasks aimed at.
+  The first audit (5454f8e) refused sign-off for moving rows and dropped key presses; both
+  are fixed and await a new audit. No migration.
 - [0131](implementation/0131-split-browser-ci.md) runs the browser suite in three CI jobs at
   once, because #143's 476 tests no longer fit in one 20-minute job. No test changed.
 - [0132](implementation/0132-firefox-crash-in-ci.md) finds the cause of the
@@ -828,9 +830,8 @@ verification for each revision. Update this file when an item's state changes.
   after a failed list reload, so the user reopens from the Completed filter;
   browser tests do not cover Undo on sign-out or workspace switch (the code
   clears it there); a member's reopen can clear a creator's rule (documented
-  in SECURITY). Known limits: completing
-  needed **Start task** first (until 0142), and Undo covers only the latest completion on the
-  page.
+  in SECURITY). Known limits: completing needed **Start task** first (until 0142),
+  and Undo covers only the latest completion on the page.
 
 - [0065](implementation/0065-pilot-feedback.md) adds in-app pilot feedback. A
   **Feedback** button in the header (also on first run, with no workspace)

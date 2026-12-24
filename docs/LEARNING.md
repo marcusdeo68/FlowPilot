@@ -923,10 +923,10 @@ the duplicate rate in the weeks after this release.
 ## One press, one change
 
 Read [0142](implementation/0142-one-click-complete.md). In a scratch copy of `workspace.js`,
-make the click listener that reads `quickPress` return at once, then run
-`tests/test_one_click_complete_browser.py`. Which tests fail, and which task was completed by
-mistake? Explain why disabling the buttons during the request is not enough, and why the guard
-compares the place of the press instead of ignoring every click for half a second.
+set `HOLD_MS` to 0 and run `tests/test_one_click_complete_browser.py -k "ticking or stay"`.
+Which task was completed by mistake, and why does a test that looks up each circle again just
+before pressing it not notice? Then explain why the guard in `pressCircle` compares the task's
+id and not the place of the press.
 
 ## One task list at two widths
 
