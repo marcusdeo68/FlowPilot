@@ -1944,12 +1944,13 @@ function clearDeniedFocus(status) {
 }
 
 // True when the focused control was removed, hidden or disabled, so focus fell
-// to the page or sits on a control nobody can use (0094, 0096). checkVisibility() sees
-// what only CSS hides, such as Menu once no workspace is left (0147).
+// to the page or sits on a control nobody can use (0094, 0096). A control that only
+// CSS hides, such as Menu once no workspace is left, has no boxes. checkVisibility()
+// would say so too, but Safari before 17.4 lacks it (0147).
 function focusLost() {
   const focused = document.activeElement;
   return !focused || focused === document.body || !focused.isConnected
-    || Boolean(focused.closest("[hidden]")) || !focused.checkVisibility() || focused.matches(":disabled");
+    || Boolean(focused.closest("[hidden]")) || !focused.getClientRects().length || focused.matches(":disabled");
 }
 
 // A successful refresh may have replaced the row or excluded it from the view.

@@ -398,3 +398,19 @@ def test_an_immediate_failure_does_not_leave_focus_on_the_button(login_browser, 
     page.keyboard.press("Enter")
     expect(page.locator("#data-feedback")).to_contain_text("Refresh workspaces to check.")
     expect(page.locator("#refresh-workspaces")).to_be_focused()
+
+
+@pytest.mark.parametrize("case", ["failure", "menu goes away"])
+def test_focus_recovery_works_in_browsers_without_check_visibility(login_browser, pg, case):
+    """Older Safari lacks checkVisibility(); calling it broke task actions too (0147)."""
+    page = login_browser[0]
+    page.add_init_script("delete Element.prototype.checkVisibility")
+    if case == "failure":
+        test_unconfirmed_removal_keeps_keyboard_focus(
+            login_browser, pg, "delete", "moved", "#open-help"
+        )
+    else:
+        test_removal_moves_focus_from_a_menu_button_that_goes_away(
+            login_browser, pg, action="delete", reload_fails=False
+        )
+    assert page.evaluate("'checkVisibility' in Element.prototype") is False

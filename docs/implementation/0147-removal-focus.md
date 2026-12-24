@@ -53,6 +53,9 @@ own function.
 - **`scrollIntoView({ block: "nearest" })`.** Focusing **Menu** or **Expand sidebar** scrolls to
   the top, which can leave the message below the edge of a small screen. This scrolls the
   least that shows it, and does nothing when it is already visible.
+- **`getClientRects()`, not `checkVisibility()`.** Safari before 17.4 lacks the second, and the
+  error would also stop **Undo** and other task actions. Two cases run without it; both failed
+  before this change.
 
 ## Validation evidence
 
