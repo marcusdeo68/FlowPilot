@@ -940,8 +940,9 @@ the duplicate rate in the weeks after this release.
 Read [0142](implementation/0142-one-click-complete.md). In a scratch copy of `workspace.js`,
 set `HOLD_MS` to 0 and run `tests/test_one_click_complete_browser.py -k "ticking or stay"`.
 Which task was completed by mistake, and why does a test that looks up each circle again just
-before pressing it not notice? Then explain why the guard in `pressCircle` compares the task's
-id and not the place of the press.
+before pressing it not notice? Then make `wasSettled` always return true, run
+`tests/test_circle_aim_browser.py -k neighbor`, and explain why the page notes where the circles
+were instead of listing what can move them.
 
 ## One task list at two widths
 
@@ -969,6 +970,12 @@ Read [0135](implementation/0135-strip-board.md). In `workspace.css`, change the 
 slides late strips from `margin-inline` to `transform: translateX(...)`, open a late task on
 Today and see where its details panel goes. Then look up "containing block" for
 `position: fixed` and explain it.
+
+## A style allowed by its hash
+
+Read [0139](implementation/0139-sign-in-pages.md). Open `/api/v2/login`, and in the browser's
+console add a `<style>` element with `h1 { color: red }`. Read the message, then explain why
+the page's own style is applied and yours is not. What would `'unsafe-inline'` have allowed?
 
 ## Change one thing at a time
 

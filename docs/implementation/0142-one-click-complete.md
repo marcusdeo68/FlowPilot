@@ -15,23 +15,26 @@ beside a message that names the task. The owner approved this on 2026-12-22.
 - The message is "Completed: Water the plants", then the next date for a repeating task, or
   where the task went when the default list hides it (0105a).
 - The completed strip **stays in its place**, struck through with a tick on a green holder,
-  until the person pauses for about two seconds. Then the list reloads and closes the gap. So
-  the circles someone is already aiming at do not move, and several tasks can be ticked off in
-  a row. A late strip on Today slides back into line at once, because it is no longer late.
+  until the person pauses for about three seconds. Then the list reloads and closes the gap. So
+  several tasks can be ticked off in a row without the completed ones moving the rest. A late strip on Today slides back into line at once, because it is no longer late.
 - The message and Undo float over the foot of the board, in the colors of the rail. They move
   no strip, and stay clear of the rail and the details panel.
 - **Undo completion** reopens the last completed task, also after its row has left the list. As
   in [0066](0066-reopen-finished-tasks.md) it returns to **open**, even if it was active: the
   earlier status is in the history, not on the task, and one press on **Start task** restores
   it. The Help page says so.
+- **Other things can still move rows**: reminders, a new task, a filter, Undo. A mouse or finger
+  press on a circle that has not stood still for half a second does nothing. See "What a press
+  means" below.
 - After a completion, focus goes to Undo. After Undo, or after resuming on the circle, it
-  goes to that row's circle.
+  goes to that row's circle if the row stayed in place, and to the row's title if the list was
+  reloaded.
 
 ## Example
 
 Sam has six tasks due today and ticks the first four from top to bottom, one every 0.6 s. Each
 row is struck through where it stands, so the fourth press lands on the fourth task. The
-message says "Completed: Call Dana". Two seconds later the four rows leave together; Undo still
+message says "Completed: Call Dana". Three seconds later the four rows leave together; Undo still
 reopens "Call Dana". Each task's history has one new event, `status_changed` from `open` to
 `completed`.
 
@@ -49,12 +52,40 @@ reopens "Call Dana". Each task's history has one new event, `status_changed` fro
 4. **Answer** (`holdRow`, `finishCircles`). The returned task replaces its own row in place,
    with the same height and columns (`data-held`), so a long title cannot push the rows below.
    When the last request has its answer, the page shows the message and Undo for the last press.
-5. **Pause** (`holdStill`, `closeGaps`). After 2 s without a change the list reloads, or only
-   regroups if no row has to leave. Focus, message, Undo and scroll position stay as they are.
-   An open details panel, editor or delete confirmation postpones this, so nothing a person is
-   reading is taken away. A view, filter, search, workspace, refresh or sign-out reloads or
-   clears the list at once and ends the hold. **Load more** first reloads, because the next page
-   continues from a row that may just have left.
+5. **Pause** (`holdStill`, `closeGaps`). After 3 s without a change the list asks for its rows
+   again, or only regroups if no row has to leave. The old rows stay on screen and keep working
+   until the answer is here. A press meanwhile drops that answer, and the list asks again
+   after the next pause. An open details panel, editor or delete confirmation postpones it.
+   The Reminders panel, which is above the list, does not refresh while rows are held.
+6. **Any other reload of the same list** also keeps the old rows until the answer, but they do
+   nothing, because they show what was before the change. A refused or failed reload clears
+   them. A filter, view or workspace change and sign-out clear them at once.
+
+## What a press means
+
+**A mouse or finger completes a task only if that task's circle has been under the same point
+for the last half second.** Otherwise the press does nothing, and opens nothing.
+
+The page does not list what can move a row. Every 100 ms, and at each press, it notes the task
+ID and box of every circle in the list (`look`). A press goes back through those notes for half
+a second before the button or finger went down (`wasSettled`). If any of them has another task,
+or nothing, at that point, the press is ignored. So it holds for reminders, messages, fonts, a
+resized window and causes nobody thought of.
+
+- **A row that did not move** keeps its place in the notes by task ID, also when a reload draws
+  it again. So its circle works at once.
+- **Scrolling by the person is not movement.** Wheel, touch, scroll keys and the scroll bar are
+  taken out of the positions. Scrolling the browser does by itself, because the page got
+  shorter, counts as movement.
+- **The message and the search dialog** can lie over a circle. A point they covered during that
+  half second does not count as the circle's.
+- **A title that slides to where a circle just was** ignores the press too.
+- **Keyboard and assistive technology** act on the focused control and are not checked. After a
+  reload the page returns focus to a circle only if the same task's circle had it and still does
+  the same thing. Otherwise focus goes to the title.
+- **Cost:** a look reads only the rows within a screen of the visible part. With 200 rows on a
+  phone-sized page it took about 0.2 ms, and 4 ms with the processor slowed six times. The notes
+  cover about 1.5 s and stop while the page is hidden or the list is empty.
 
 ## What a second press does
 
@@ -64,7 +95,7 @@ reopens "Call Dana". Each task's history has one new event, `status_changed` fro
 | on the title of a strip that slid back under the mouse, within 500 ms | ignored |
 | on another circle | completes that task, also while the first one saves |
 | on the same task's circle or its Undo within 500 ms, or in one double click | ignored |
-| a mouse or finger on any circle within 500 ms after the list closed its gaps | ignored; it was aimed at the row that stood there before |
+| a mouse or finger on a circle that came to that place within the last 500 ms | ignored; it was aimed at what stood there before |
 | Enter held down on a circle or Undo | counts once |
 | on any other control | always counts, also while a completion saves |
 
@@ -86,7 +117,11 @@ list could not be loaded and offers Retry; Undo goes, as after any failed reload
   once and ignored presses in the same place for half a second. The audit showed both faults:
   someone ticking down a list at a normal pace completed the wrong task, because the next circle
   had moved up, and Enter on **Sign out** was dropped, because keyboard presses have no place.
-  With the rows still, a press means what the person sees, and the guard shrinks to one task.
+  With the rows still, the common case needs no guard at all.
+- **Check the place, not the cause.** Holding rows still covers only the completions. The next
+  audit found reminders, Undo and **New task** moving rows under a press. Guarding each of
+  them would leave the next one open. A look at the positions covers all of them in one place.
+  An observer for layout shifts would be cheaper, but exists only in Chromium.
 - **A mark, not a "reopen" circle, on the held row.** A second click there is most likely a
   double click. Undo is the one clear way back.
 - **Same height, fixed in pixels.** The word "Completed" takes room that "Open" does not (0135
@@ -129,14 +164,23 @@ Every use of a task status, the audit table and the migrations were searched.
   at 1440, 768 and 390 px while all are ticked off, and a double click on a late strip opens
   nothing. The message is checked in all four palettes, light and dark, with axe, 44 px targets
   and forced colors, and against the rail and the details panel.
+- `tests/test_circle_aim_browser.py` (Chromium): ten movers at 1440 and 390 px (reminders
+  appearing and shrinking, Undo after the row left, completing in the details, a new task,
+  delete, a filter, the invitation notice, padding no code knows of, and a page that gets
+  shorter). Each presses the old places 60 ms after the move and checks that no neighbor was
+  completed, then that a settled circle works. Also one press every 2.0 to 2.6 s, touch,
+  scrolling, a press during a reload, refused reloads, and the message said once.
 - The pace, stay-in-place and sign-out tests fail on the first version (5454f8e). With
   each part of the hold and the guard removed in a scratch copy, at least one test fails.
 
 ## Limitations
 
 - Undo does not restore **active**, and covers only the last completion on the page.
-- For half a second after the list closes its gaps, a mouse or finger press on a circle is
-  ignored; press again.
+- For half a second after rows appear or move, up to 0.6 s with the 100 ms steps, a mouse or
+  finger press on a circle is ignored without a message; press again.
+- Someone who ticks one task every 3 to 4 s can meet the reload just as they press. Then the
+  press is ignored, not applied to another task.
+- After a middle-click autoscroll, the first half second also counts as movement.
 - The floating message covers the rows at the bottom of the window until the list is reloaded
   for another reason. The page can be scrolled past it. A press on its text does nothing.
 - The reload starts from the first page, as before, so a list that was extended with **Load

@@ -147,6 +147,8 @@ const cancelTask = document.querySelector("#cancel-task");
 const taskFeedback = document.querySelector("#task-feedback");
 const undoTaskStatus = document.querySelector("#undo-task-status");
 const taskNotice = undoTaskStatus.parentElement;
+const pageTitle = document.querySelector("#workspace-page-title");
+const aboutFlowPilot = document.querySelector("#about-flowpilot");
 const loginEnabled = document.body.dataset.loginEnabled === "true";
 const taskTransitions = JSON.parse(document.body.dataset.taskTransitions);
 // The 409 detail for a new rule on a task whose series already continued (0066).
@@ -189,8 +191,9 @@ let undoState;
 let held;
 // The last press on a circle, or on the Undo after it: { id, keyboard, at }.
 let quickPress;
-// When the list last closed the gaps by itself.
-let gapsClosedAt = -Infinity;
+// Which list the rows on screen belong to, and whether they only wait for its next answer.
+let shownList;
+let keptRows = false;
 // Set while the list closes its gaps, so the message and Undo stay as they are.
 let keepNotice = false;
 let workspaceView = "work";
@@ -268,7 +271,10 @@ const events = createWorkspaceEvents({
   syncControls: syncWorkControls,
 });
 
-const reminders = createWorkspaceReminders({ request, expired, localDate, ownId: () => ownId });
+const reminders = createWorkspaceReminders({
+  // The panel is above the list, so it waits while finished rows are held in place (0142).
+  request, expired, localDate, ownId: () => ownId, busy: () => Boolean(held) || keptRows,
+});
 const place = createWorkspacePlace();
 // A reopen that could not run yet (no profile or workspace list) waits for the next
 // successful load, unless the person chooses where to be first (#117 audit F2, FP-078).
@@ -532,22 +538,32 @@ function closeTaskEditor() {
   saveTask.disabled = false;
   cancelTask.disabled = false;
   taskTitle.readOnly = taskDescription.readOnly = taskDueDate.readOnly = false;
-  taskFeedback.textContent = "";
+  // A message with Undo outlives the editor, and comes back when it closes.
+  if (!keepNotice) taskFeedback.textContent = undoState?.message ?? "";
+  if (undoState) floatNotice(true);
   syncWorkControls();
 }
 
-function clearWork() {
+// With keep, the rows stay on screen until the next answer replaces them (0142).
+function clearWork(keep = false) {
   workVersion += 1;
   workFocusPending = false;
   clearTimeout(held?.timer);
   held = undefined;
-  nextCursor = undefined;
   loadingDueMore = false;
-  items.replaceChildren();
-  workStatus.textContent = "";
-  more.hidden = retryWork.hidden = true;
+  keptRows = keep;
+  retryWork.hidden = true;
   more.disabled = false;
-  newTask.hidden = true;
+  if (keep) {
+    // They show what was before a change, so nothing in them works meanwhile.
+    for (const entry of items.querySelectorAll(":scope > li > .work-entry[open]")) entry.open = false;
+    for (const row of items.children) row.inert = true;
+  } else {
+    shownList = nextCursor = undefined;
+    items.replaceChildren();
+    workStatus.textContent = "";
+    more.hidden = newTask.hidden = true;
+  }
   taskUpdate = deleteConfirm = undefined;
   hideUndo();
   checklist.clear();
@@ -595,7 +611,8 @@ function clearSession() {
   document.querySelector("#project-tools").open = false;
   showWorkspaceForm(true);
   newWorkspace.hidden = true;
-  workspace.hidden = signOut.hidden = signIn.hidden = true;
+  workspace.hidden = signOut.hidden = signIn.hidden = aboutFlowPilot.hidden = true;
+  pageTitle.textContent = "Workspaces";
   retrySession.hidden = resetSession.hidden = true;
   signedInAccount.hidden = true;
   accountSubject.textContent = "";
@@ -605,7 +622,8 @@ function clearSession() {
 function signedOut(message) {
   clearSession();
   sessionStatus.textContent = message;
-  signIn.hidden = !loginEnabled;
+  signIn.hidden = aboutFlowPilot.hidden = !loginEnabled;
+  if (loginEnabled) pageTitle.textContent = "Sign in to FlowPilot";
   // With provider sign-out, an expired session still offers ending the
   // provider session, which outlives FlowPilot's 15-minute session.
   if (providerLogout) signOut.hidden = false;
@@ -873,9 +891,129 @@ function openTaskEditor(task, opener = newTask) {
 // The circles (0142). A task done with its circle keeps its place, shown as completed, so
 // the circles a person is already aiming at do not move. The list reloads and closes the
 // gaps after HOLD_MS without a change, or when anything else reloads it.
-const HOLD_MS = 2000;
+const HOLD_MS = 3000;
 // A second press this soon was aimed at what the page showed before.
 const SAME_PRESS_MS = 500;
+const LOOK_MS = 100;
+
+// What was where (0142). A mouse or finger completes a task only if that task's circle has
+// been under the same point for SAME_PRESS_MS. The page does not try to know what can move a
+// row: it notes where every circle is ten times a second, and again at each press.
+// Each look is { at, circles: Map of id to box, cover: the box of the message over the list }.
+let looks = [];
+// How far the person scrolled. Boxes include it, so scrolling is no movement, while a row
+// that the page moved, or that a shorter page let slide, is.
+let scrolledBy = 0;
+let scrollSeen = { at: -Infinity, y: 0, height: 0, dragging: false };
+// When the last mouse button or finger went down, and whether it still is.
+let press = { at: -Infinity, down: false };
+
+function countScrolling(now) {
+  const y = window.scrollY;
+  const height = document.documentElement.scrollHeight;
+  const distance = y - scrollSeen.y;
+  // The browser scrolls by itself when the page gets shorter than the scroll position.
+  const cutShort = height < scrollSeen.height && y + window.innerHeight >= height - 1;
+  // A flick or a smooth scroll goes on after the last input, so scrolling extends itself.
+  if (distance && !cutShort && (scrollSeen.dragging || now - scrollSeen.at < 250)) {
+    scrolledBy += distance;
+    scrollSeen.at = now;
+  }
+  scrollSeen.y = y;
+  scrollSeen.height = height;
+}
+
+function look() {
+  const now = performance.now();
+  countScrolling(now);
+  if (document.hidden || !items.childElementCount) {
+    looks = [];
+    return;
+  }
+  const circles = new Map();
+  // Nothing under an open dialog can be meant.
+  if (!searchDialog.open) {
+    // Only the rows within a screen of the visible part: a long list costs no more.
+    const rows = items.children;
+    const above = -window.innerHeight;
+    const below = 2 * window.innerHeight;
+    let first = 0;
+    for (let end = rows.length; first < end;) {
+      const middle = (first + end) >> 1;
+      if (rows[middle].getBoundingClientRect().bottom < above) first = middle + 1;
+      else end = middle;
+    }
+    for (let index = first; index < rows.length; index++) {
+      const circle = rows[index].querySelector(".row-action");
+      if (!circle) continue;
+      const box = circle.getBoundingClientRect();
+      if (box.top > below) break;
+      circles.set(rows[index].dataset.workId, {
+        left: box.left, right: box.right, top: box.top + scrolledBy, bottom: box.bottom + scrolledBy,
+      });
+    }
+  }
+  const cover = taskNotice.classList.contains("floating") ? taskNotice.getBoundingClientRect() : undefined;
+  looks.push({ at: now, circles, cover });
+  while (looks.length > 1 && looks[1].at < now - 3 * SAME_PRESS_MS) looks.shift();
+}
+
+function within(box, x, y) {
+  return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+}
+
+// Whether this task's circle was under this point from half a second before the press on.
+function wasSettled(id, { clientX: x, clientY: y, timeStamp }) {
+  look();
+  const began = Math.min(timeStamp, Math.max(press.at, timeStamp - 2 * SAME_PRESS_MS));
+  for (const { at, circles, cover } of looks.slice().reverse()) {
+    const box = circles.get(id);
+    if (!box || !within(box, x, y + scrolledBy) || (cover && within(cover, x, y))) return false;
+    if (at <= began - SAME_PRESS_MS) return true;
+  }
+  return false;
+}
+
+function circleWasHere({ clientX: x, clientY: y, timeStamp }) {
+  return looks.some(({ at, circles }) => at >= timeStamp - SAME_PRESS_MS
+    && Array.from(circles.values()).some(box => within(box, x, y + scrolledBy)));
+}
+
+setInterval(look, LOOK_MS);
+for (const type of ["wheel", "touchmove"]) {
+  document.addEventListener(type, () => { scrollSeen.at = performance.now(); }, { passive: true, capture: true });
+}
+document.addEventListener("keydown", event => {
+  if (/^(Arrow|Page|Home$|End$|Tab$| $)/.test(event.key)) scrollSeen.at = performance.now();
+}, true);
+document.addEventListener("pointerdown", event => {
+  // A press on the page's scroll bar reports the page itself.
+  scrollSeen.dragging = event.target === document.documentElement;
+  press = { at: event.timeStamp, down: true };
+  look();
+}, true);
+for (const type of ["pointerup", "pointercancel"]) {
+  document.addEventListener(type, () => {
+    scrollSeen.dragging = press.down = false;
+  }, true);
+}
+items.addEventListener("click", event => {
+  // Keyboards and most assistive technology send no click count. They act on the focus.
+  if (!event.detail) return;
+  const circle = event.target.closest(".row-action");
+  if (!circle && !event.target.closest(".work-entry > summary")) return;
+  // A title may also have just taken a circle's place.
+  if (circle ? wasSettled(circle.parentElement.dataset.workId, event) : !circleWasHere(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
+// A click needs its row until the button or finger is up again.
+async function pressEnds() {
+  while (press.down && performance.now() - press.at < 2 * SAME_PRESS_MS) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
 
 function tooSoon(event, since) {
   return event.timeStamp - since < SAME_PRESS_MS;
@@ -909,13 +1047,14 @@ function pressedAgain(event, id) {
 
 async function pressCircle(event, item, target, row) {
   const circle = event.currentTarget;
-  // The same task again (resumed, then completed by one double click), or a mouse aimed at
-  // a row that has just moved. Keyboards and most assistive technology send no click count.
+  // The same task again: resumed, then completed by one double click.
   if (pressedAgain(event, item.id)) return;
-  if (event.detail && tooSoon(event, gapsClosedAt)) return;
   if (!canWriteWork() || (taskUpdate && !held?.saving) || circle.disabled || !row.isConnected) return;
   quickPress = { id: item.id, keyboard: !event.detail, at: performance.now() };
+  // The list was about to be replaced by an older answer: drop it, and ask again later.
+  const dropped = dropReload();
   const batch = held ??= { saving: 0, reload: false };
+  batch.reload ||= dropped;
   clearTimeout(batch.timer);
   batch.saving += 1;
   batch.last = item.id;
@@ -958,13 +1097,14 @@ function holdRow(row, updated) {
   // Same height and columns as before, whatever the new status adds to the row.
   fresh.dataset.held = row.dataset.held ?? row.dataset.status;
   fresh.style.height = row.getBoundingClientRect().height + "px";
-  // A late row slides back into line when it is done, so its title may now be under the mouse.
-  fresh.addEventListener("click", event => {
-    if (!event.detail || !pressedAgain(event, updated.id)) return;
-    event.preventDefault();
-    event.stopPropagation();
-  }, true);
   row.replaceWith(fresh);
+}
+
+function dropReload() {
+  if (!keptRows) return false;
+  keptRows = workFocusPending = more.disabled = false;
+  workVersion += 1;
+  return true;
 }
 
 function releaseRows() {
@@ -1001,51 +1141,53 @@ function finishCircles(batch) {
   holdStill();
 }
 
-function holdStill() {
-  held ??= { saving: 0, reload: false };
+function holdStill(reload = false) {
+  held ??= { saving: 0, reload };
   clearTimeout(held.timer);
   held.timer = setTimeout(closeGaps, HOLD_MS);
+}
+
+// Someone reads, edits or changes something in the list.
+function inUse() {
+  return Boolean(taskUpdate) || !taskEditor.hidden || newTask.disabled
+    || Boolean(items.querySelector("details[open]"));
 }
 
 // The person paused: show the list as the server has it, without taking away what they use.
 function closeGaps() {
   const batch = held;
   if (!batch) return;
-  if (taskUpdate || !taskEditor.hidden || newTask.disabled || more.disabled
-    || items.querySelector("details[open]")) {
+  if (inUse() || more.disabled) {
     holdStill();
     return;
   }
   const hadFocus = focusLost() ? undefined : document.activeElement;
   const id = hadFocus?.closest("#work-items > li")?.dataset.workId;
-  const control = hadFocus?.matches(".row-action") ? ".row-action" : "summary";
+  const action = hadFocus?.matches(".row-action") ? hadFocus.title : undefined;
   const restore = () => {
     // Undo pressed while the list reloads places focus itself when it settles.
     if (!hadFocus || !focusLost() || taskUpdate === "pending") return;
     const row = id && Array.from(items.children).find(child => child.dataset.workId === id);
-    const found = row && (row.querySelector(control) ?? row.querySelector("summary"));
-    (found || workHeading).focus({ preventScroll: true });
+    // Back to the circle only if it still does what it did, for a key already on its way.
+    const circle = action && row?.querySelector(".row-action");
+    (circle?.title === action && circle || row?.querySelector("summary") || workHeading).focus({ preventScroll: true });
   };
   if (!batch.reload) {
     held = undefined;
     if (!undoState) floatNotice(false);
     releaseRows();
     groupWorkRows();
-    gapsClosedAt = performance.now();
     restore();
     return;
   }
-  void reloadHeldList(restore).then(() => { gapsClosedAt = performance.now(); });
+  void reloadHeldList(restore);
 }
 
-async function reloadHeldList(restore) {
-  // Keep the page's height, so nothing below the list jumps and the scroll position stays.
-  items.style.minHeight = items.offsetHeight + "px";
+function reloadHeldList(restore) {
   keepNotice = Boolean(undoState);
-  const loaded = loadWork(false, taskFeedback.textContent, "", "", restore);
+  const loaded = loadWork(false, taskFeedback.textContent, "", "", restore, true);
   keepNotice = false;
-  await loaded;
-  items.style.minHeight = "";
+  return loaded;
 }
 
 function unconfirmedMessage(status) {
@@ -1056,7 +1198,10 @@ function unconfirmedMessage(status) {
 
 // What a saved change did, and where the task went if this list hides it.
 function statusMessage(item, target, updated) {
-  let message = target === "completed" ? "Completed: " + item.data.title.trim() : "Task status updated.";
+  // A long title would push the rest of the message out of the box.
+  const letters = Array.from(item.data.title.trim());
+  const title = letters.length > 80 ? letters.slice(0, 79).join("") + "\u2026" : letters.join("");
+  let message = target === "completed" ? "Completed: " + title : "Task status updated.";
   const addSentence = text => {
     message += (/[.!?\u2026]$/.test(message) ? " " : ". ") + text;
   };
@@ -1096,6 +1241,8 @@ async function changeTaskStatus(item, target, row) {
     // Reloading clears the work list, its pending state, and every checklist panel.
     const leaves = !statusShown(updated.data.status, selectedTaskStatus());
     if (updated.next_occurrence || isDueView() || leaves) {
+      row.querySelector(".work-entry").open = false;
+      holdRow(row, updated);
       void loadWork(false, message, "", "", () => focusWorkResult(item.id));
     } else {
       row.replaceWith(renderItem(updated, undefined, row.dataset.order));
@@ -1141,7 +1288,7 @@ function hideUndo() {
 }
 
 function showUndo(state) {
-  undoState = state;
+  undoState = { ...state, message: taskFeedback.textContent };
   floatNotice(true);
   undoTaskStatus.hidden = false;
   syncWorkControls();
@@ -1180,7 +1327,7 @@ async function reopenTask() {
       return;
     }
     void loadWork(false, reopenedMessage(state.hadRepeat, updated), "", "",
-      () => focusWorkResult(state.id, state.quick));
+      () => focusWorkResult(state.id, state.quick ? "title" : ""));
     // Leave the message where Undo was, so a second click there reaches no row.
     floatNotice(true);
     holdStill();
@@ -1375,7 +1522,12 @@ function renderItem(item, today, order = 0) {
     flag.textContent = rank;
     rankCell.append(flag);
   }
-  column("project", project?.name ?? "", project?.name);
+  const projectCell = column("project", "", project?.name);
+  if (project) {
+    const name = document.createElement("span");
+    name.textContent = project.name;
+    projectCell.append(name);
+  }
   const event = item.data.kind === "event";
   const day = item.data.due_date;
   const date = event ? new Date(item.data.starts_at) : day ? new Date(day + "T12:00") : null;
@@ -1919,13 +2071,27 @@ async function loadSavedTask(focusResult) {
   }
 }
 
-async function loadWork(append = false, savedMessage = "", eventMessage = "", shareMessage = "", focusResult) {
+// Everything that decides which rows the list has.
+function listKey() {
+  return JSON.stringify([sessionVersion, select.value, workspaceView, workView.value, quickWorkView,
+    dueFilterDate, workQuery, selectedTaskStatus(), selectedProject(), selectedPriority(), selectedSort()]);
+}
+
+async function loadWork(
+  append = false, savedMessage = "", eventMessage = "", shareMessage = "", focusResult, paused = false,
+) {
   // Week layout reads /work-week instead (workspace-week.js).
   if (isAgendaView()) return;
   if (append && (!nextCursor || more.inert || more.disabled)) return;
   if (!append) {
     rememberPlace();
-    clearWork();
+    const same = shownList !== undefined && shownList === listKey() && items.childElementCount > 0;
+    if (same && paused) {
+      // The person paused, but may go on: every row keeps working until the answer is here.
+      workVersion += 1;
+      held = undefined;
+      keptRows = true;
+    } else clearWork(same);
     // Setting the same text again would make a screen reader repeat it.
     if (taskFeedback.textContent !== savedMessage) taskFeedback.textContent = savedMessage;
     events.showFeedback(eventMessage);
@@ -1967,7 +2133,8 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   if (projectId) query.project_id = projectId;
   if (priority) query.priority = priority;
   if (append && nextCursor) Object.assign(query, nextCursor);
-  workStatus.textContent = "Loading work items…";
+  const kept = keptRows;
+  if (!kept) workStatus.textContent = "Loading work items…";
   more.disabled = true;
   if (append && dueTasks) {
     loadingDueMore = true;
@@ -1982,8 +2149,14 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
       })
       : request(path + "?" + new URLSearchParams(query));
     const [page] = await Promise.all([listing, !eventsOnly && loadProjects()]);
+    if (kept) await pressEnds();
     if (version !== workVersion || !session) return;
-    workFocusPending = false;
+    if (kept && paused && inUse()) {
+      dropReload();
+      holdStill(true);
+      return;
+    }
+    workFocusPending = keptRows = false;
     if (append && listLabel && overlapsLoadedRows(items, page.items)) {
       restartWorkList(listLabel);
       return;
@@ -1992,6 +2165,16 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
     const cutoff = today ?? quickDue?.through;
     const visible = cutoff ? page.items.filter(item => item.data.due_date <= cutoff) : page.items;
     const shown = visible.slice(0, 20);
+    if (!append) {
+      if (kept && paused) {
+        // Their controls belong to the old rows. Any other reload has cleared them already.
+        checklist.clear();
+        events.clear();
+        sharing.clear();
+      }
+      items.replaceChildren();
+      shownList = listKey();
+    }
     const offset = items.childElementCount;
     items.append(...shown.map((item, index) => renderItem(item, today ?? quickDue?.from, offset + index)));
     groupWorkRows();
@@ -2162,7 +2345,8 @@ function focusLost() {
 // A successful refresh may have replaced the row or excluded it from the view.
 // A change started while it loaded (Undo pressed during the reload) disabled its own
 // button; leave focus there, because that change places focus when it settles.
-// After a press on the circle, the details stay shut and focus goes to that circle (0142).
+// After a press on the circle, the details stay shut and focus goes to that circle (0142),
+// or with "title" to the title: a reload never puts the focus on a circle by itself.
 function focusWorkResult(id, quick = false) {
   if (!focusLost() || taskUpdate === "pending") return;
   const row = id ? Array.from(items.children).find(child => child.dataset.workId === id) : undefined;
@@ -2173,7 +2357,7 @@ function focusWorkResult(id, quick = false) {
     (entry.querySelector(".entry-inspector > .task-actions button:not(:disabled)")
       ?? menu.querySelector("button:not(:disabled)") ?? menu.querySelector("summary")).focus();
   } else {
-    const circle = quick ? row?.querySelector(".row-action") : undefined;
+    const circle = quick === true ? row?.querySelector(".row-action") : undefined;
     (circle ?? entry?.querySelector("summary") ?? workHeading).focus();
   }
 }

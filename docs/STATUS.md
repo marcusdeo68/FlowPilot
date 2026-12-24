@@ -9,9 +9,15 @@ verification for each revision. Update this file when an item's state changes.
 - [0142](implementation/0142-one-click-complete.md) lets the circle complete an open or active
   task in one press, with "Completed: (title)" and Undo beside it (decision 0068). The server
   now allows open to completed; a blocked task is still resumed first. Completed rows keep
-  their place until a pause of about 2 s, so ticking down a list reaches the tasks aimed at.
-  The first audit (5454f8e) refused sign-off for moving rows and dropped key presses; both
-  are fixed and await a new audit. No migration.
+  their place until a pause of about 3 s, and a mouse or finger press counts only on a circle
+  that stood in that place for the last half second, whatever moved it. Audits refused
+  sign-off at 5454f8e (moving rows, dropped key presses) and 0360bb6 (rows moved by reminders,
+  Undo and other reloads); both are fixed and await a new audit. No migration.
+- [0139](implementation/0139-sign-in-pages.md) gives the pages before the workspace the 0135
+  look: signed out, sign-in and its problem pages, and the Gmail, Calendar and Slack return
+  pages. The problem pages' policy now allows the one fixed style by its hash; nothing else
+  about sign-in changed. The invitation notice, the rail's end and full rows also fit small
+  screens. Built on 0135.
 - [0135](implementation/0135-strip-board.md) gives the workspace and Help their own look:
   rows are strips with a colored holder (red late, yellow today, blue event, orange waiting
   suggestion), one filled button per view, a new mark, and the Archivo font instead of

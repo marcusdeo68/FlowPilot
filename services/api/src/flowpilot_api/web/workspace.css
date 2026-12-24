@@ -264,6 +264,9 @@
   --gutter: 36px;
   --outer: 60px;
   --slide: 26px;
+  /* The signed-out strip: how far it is slid, and its holder. */
+  --slot: 44px;
+  --stub: 60px;
   --sheet: 20px 22px;
   --line: 1px solid var(--fp-divider);
   --small: .875rem;
@@ -451,6 +454,24 @@ main > ol, main > section ol { padding-inline-start: 20px; }
 main a { display: inline-flex; align-items: center; min-height: var(--control); }
 #workspace-page-title, #choose-heading, #first-run { margin-bottom: 16px; }
 #first-run { font-size: 1.0625rem; line-height: 1.5; }
+/* Signed out, the page is the FlowPilot mark at full size: a strip slid out between two
+   empty slots. The sign-in pages draw the same one (sign-in.css). */
+main:has(> #workspace[hidden]):has(> .actions > :not([hidden])) {
+  position: relative; width: min(34rem, 100% - 2 * var(--slot)); margin: 148px auto 100px;
+  padding: 30px 32px 34px 28px; border-radius: 3px; font-size: 1.0625rem;
+  border: 0 solid var(--fp-mark); border-width: 0 0 0 var(--stub); background: var(--fp-surface);
+  box-shadow: 0 3px 0 var(--fp-edge);
+}
+main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::before,
+main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::after {
+  content: ""; position: absolute; left: calc(0px - var(--slot) - var(--stub)); right: var(--slot); height: 56px;
+  border-radius: var(--ds-radius-lg); background: var(--fp-bay);
+  box-shadow: inset 0 2px 0 var(--fp-bay-edge), inset 2px 0 0 var(--fp-bay-edge);
+}
+main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::before { bottom: calc(100% + 8px); }
+main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::after { top: calc(100% + 11px); }
+main:has(> #workspace[hidden]) > .actions { margin-top: 20px; gap: 8px 20px; }
+#about-flowpilot, #session-status { color: var(--fp-text); font-size: 1.0625rem; }
 #help { margin-block: 28px 48px; padding: 32px 36px; }
 #help h2 { margin-top: 32px; }
 
@@ -498,7 +519,12 @@ details:not([open]) > :not(summary) { display: none !important; }
   }
   #workspace-views [aria-pressed=true]:focus-visible { outline-offset: -4px; }
 }
-#invitation-notice { flex: none; margin-bottom: 12px; padding: 10px 12px 14px; border-radius: var(--ds-radius-md); }
+#invitation-notice {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px;
+  margin-bottom: 8px; padding: 6px 12px 0; border-radius: var(--ds-radius-md);
+}
+#invitation-notice p { flex: 1 1 9rem; margin: 0; font-size: var(--small); line-height: 1.35; }
+#invitation-notice button { color: inherit; font-size: var(--small); }
 .app-sidebar:has(#workspace-views:not([hidden])) #invitation-notice { background: var(--fp-header-raised); }
 
 .settings-title { justify-content: space-between; }
@@ -653,7 +679,12 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 }
 .row-status { grid-column: 2; }
 .row-priority { grid-column: 3; }
-.row-project { grid-column: 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-project { grid-column: 4; }
+/* Two lines keep a project's name readable in the narrow list beside open details. */
+.row-project > span {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  color: inherit; font-size: inherit; line-height: 1.25;
+}
 .work-entry > summary > .row-date { grid-column: 5; font-weight: 650; font-variant-numeric: tabular-nums; }
 .row-status, .row-priority { text-transform: capitalize; }
 .work-entry > summary > .row-date.overdue { color: var(--fp-tone-alert-text); }
@@ -684,8 +715,14 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   .work-entry > summary strong { flex: 1 0 100%; }
   .work-entry > summary > span { border: 0; line-height: 1.6; }
   .work-entry > summary > span:empty { display: none; }
-  .row-project { max-width: 55%; }
+  /* The project takes what the other facts leave, so the date stays on their line. */
+  .row-project { flex: 1 1 0; }
+  .row-project > span { display: block; white-space: nowrap; text-overflow: ellipsis; line-height: inherit; }
   .work-entry > summary > .row-date { margin-inline-start: auto; }
+}
+/* The narrowest phones have no room for a project beside a status, a priority and a date. */
+@container (max-width: 20rem) {
+  #work-items > li:not([data-status="open"], [data-priority="normal"]) .row-project { order: 1; flex-basis: 100%; }
 }
 /* Today puts what is late out of line. A bay slides out three strips at most. */
 #workspace:has(#show-today[aria-pressed=true]) #work-items > li[data-due="late"]:nth-child(-n+3),
@@ -912,7 +949,7 @@ html:has(#task-notice.floating) { scroll-padding-block-end: 7rem; }
 #notes-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 20px; align-items: start; margin-top: 16px; }
 #notes-items li { padding: 18px 22px 6px; }
 #notes-items p { max-width: 76ch; margin: 0; font-size: 1.0313rem; line-height: 1.55; }
-#notes-items .actions { gap: 0 10px; margin: 14px -22px 0; padding: 4px 22px 0; border-top: var(--line); }
+#notes-items .actions { gap: 0 20px; margin: 14px -22px 0; padding: 4px 22px 0; border-top: var(--line); }
 #notes-items .actions + .actions, #notes-items .actions:has(> p) { padding: 10px 22px 10px; gap: 10px; }
 
 #inbox-panel > .work-toolbar, #notes-panel > .work-toolbar { margin-bottom: 14px; }
@@ -1015,6 +1052,19 @@ html:has(#task-notice.floating) { scroll-padding-block-end: 7rem; }
   #task-editor[data-mode=edit] .task-options-grid { grid-template-columns: minmax(0, 1fr); }
   #task-editor[data-mode=edit] #task-due-date { width: 100%; }
 }
+/* Help and Sign out share a row, and stay in sight when the rail is taller than the screen.
+   An open panel needs that room, so they let go of the edge meanwhile. */
+@media (min-width: 60.01rem) {
+  #workspace-menu-panel > .account { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  #workspace-menu-panel > .account :is(button, a) { padding-inline: 12px 6px; }
+}
+@media (min-width: 40.01rem) and (min-height: 40rem) {
+  .app-sidebar:has(#workspace-views:not([hidden])) > section { scroll-padding-block: 60px 120px; }
+  #workspace-menu-panel:not(:has(.workspace-utilities :is(details[open], [aria-expanded=true]))) > .account {
+    position: sticky; z-index: 1; bottom: -12px; margin-bottom: -12px; padding-bottom: 12px;
+    background: var(--fp-header-bg); box-shadow: 0 -2px 0 var(--fp-shadow);
+  }
+}
 /* Forced colors drop every fill and shadow, so what a fill said is said by an outline. */
 @media (forced-colors: active) {
   .icon, .brand-mark { forced-color-adjust: auto; } /* Drawings keep their own color unless told. */
@@ -1036,18 +1086,19 @@ html:has(#task-notice.floating) { scroll-padding-block-end: 7rem; }
   .app-sidebar:has(#workspace-views:not([hidden])) .workspace-utilities { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
-  :root { --gutter: 12px; --outer: 12px; --slide: 14px; --sheet: 16px 14px 18px; }
+  :root { --gutter: 12px; --outer: 12px; --slide: 14px; --sheet: 16px 14px 18px; --slot: 14px; --stub: 34px; }
   h1, .app-content > section > h2, .work-toolbar h2 { font-size: 2.125rem; }
   header { padding: 8px 8px 8px 16px; }
   main { padding: 16px; }
+  main:has(> #workspace[hidden]):has(> .actions > :not([hidden])) { margin-block: 92px 84px; padding: 22px 16px 26px; }
   #help { margin: 12px; padding: 22px 18px; }
   body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) #workspace-menu { display: flex; }
   body:has(#workspace-menu[aria-expanded=false]):has(#workspace-views:not([hidden])) #workspace-menu-panel,
   body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) #workspace-menu[aria-expanded=false] + .account,
   body:has(#workspace-menu[aria-expanded=false]):has(#workspace-views:not([hidden])) .app-sidebar > section:not(:has(#invitation-notice:not([hidden]))),
   #context-bar, #find-work kbd { display: none !important; }
-  .app-sidebar:has(#workspace-views:not([hidden])) > section { padding: 4px 12px 14px; }
-  #invitation-notice { margin-block: 4px 8px; }
+  .app-sidebar:has(#workspace-views:not([hidden])) > section { padding: 4px 12px 4px; }
+  #invitation-notice { margin-block: 2px 8px; padding-block: 4px; }
   #workspace-views, #workspace-menu-panel > .account { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; }
   #workspace-menu-panel > .account #signed-in-account { order: -1; grid-column: 1 / -1; }
   .app-content > section { padding-block: 18px 32px; }

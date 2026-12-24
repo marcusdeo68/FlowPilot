@@ -125,7 +125,7 @@ rail, that rail errors are red, that forced colors keep what is on, and that Tab
 - Every page was looked at in light and dark at 1440, 1024 and 390 px with synthetic data,
   including empty, loading and error states. The other three palettes were looked at on
   Today and Work items at 1440 px only. After the audit, Today, Work items, Calendar, Settings
-  and the menu were looked at again at 320, 390, 641, 768, 960, 1024 and 1440 px.
+  and the menu were photographed again, and a selection looked at, at 320, 390, 641, 768, 960, 1024 and 1440 px.
 - The event styles were also checked with 0138's shorter event times, one line and two.
 
 ## Limits

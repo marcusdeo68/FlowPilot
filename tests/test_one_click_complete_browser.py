@@ -25,6 +25,17 @@ def circle(page, title, verb="Complete task"):
     return page.get_by_role("button", name=f"{verb}: {title}", exact=True)
 
 
+def press(target, touch=False):
+    """Press a circle as a person does, after it has stood still for a moment."""
+    page = target.page
+    page.wait_for_timeout(SETTLED)
+    before = page.evaluate("scrollY")
+    target.scroll_into_view_if_needed()
+    if page.evaluate("scrollY") != before:
+        page.wait_for_timeout(SETTLED)
+    target.tap() if touch else target.click()
+
+
 def undo_button(page):
     return page.get_by_role("button", name="Undo completion", exact=True)
 
@@ -55,6 +66,8 @@ def today_tasks(page, origin, provider, name, titles):
         lb.open_navigation(page)
     page.get_by_role("button", name="Today", exact=True).click()
     wait_for_titles(page, titles)
+    # A person needs a moment to aim; the page ignores presses on rows that have just come.
+    page.wait_for_timeout(SETTLED)
     return workspace
 
 
@@ -94,7 +107,7 @@ def test_circle_completes_an_open_task_and_undo_restores_it(login_browser):
     page, _, origin, provider, _, _ = login_browser
     today_tasks(page, origin, provider, "One click", ["Water plants", "Post letter"])
     with page.expect_response(lambda r: r.url.endswith("/transitions")) as done:
-        circle(page, "Water plants").click()
+        press(circle(page, "Water plants"))
     assert done.value.status == 200
     assert done.value.request.post_data_json == {"expected_version": 1, "target": "completed"}
     wait_for_titles(page, ["Post letter"])
@@ -113,8 +126,8 @@ def test_circle_completes_an_open_task_and_undo_restores_it(login_browser):
     wait_for_titles(page, ["Water plants", "Post letter"])
     expect(feedback).to_have_text("Task reopened.")
     expect(undo).to_be_hidden()
-    # Back where the press began: its circle, with the details still shut.
-    expect(circle(page, "Water plants")).to_be_focused()
+    # On its title, with the details still shut: a reload never focuses a circle by itself.
+    expect(row(page, "Water plants").locator("summary").first).to_be_focused()
     expect(page.locator(".work-entry[open]")).to_have_count(0)
 
 
@@ -142,14 +155,14 @@ def test_circle_by_status_and_start_in_the_details(login_browser):
 
     # Blocked: the circle resumes, says so, and keeps the details shut.
     stuck_row = row(page, "Stuck chore")
-    circle(page, "Stuck chore", "Resume").click()
+    press(circle(page, "Stuck chore", "Resume"))
     expect(stuck_row.locator(".row-status")).to_have_text("active")
     expect(page.locator(".work-entry[open]")).to_have_count(0)
     expect(circle(page, "Stuck chore")).to_be_focused()
     page.wait_for_timeout(SETTLED)
 
     # Active: the circle completes. Any status keeps the row, which has no circle button now.
-    circle(page, "Stuck chore").click()
+    press(circle(page, "Stuck chore"))
     expect(stuck_row.locator(".row-status")).to_have_text("completed")
     expect(page.locator("#task-feedback")).to_have_text("Completed: Stuck chore")
     expect(stuck_row.locator(".row-action")).to_have_count(0)
@@ -186,7 +199,7 @@ def test_message_names_the_task_and_what_comes_next(login_browser):
         task("Fold <b>laundry</b>"),
     )
     feedback = page.locator("#task-feedback")
-    circle(page, "Is the rent paid?").click()
+    press(circle(page, "Is the rent paid?"))
     expect(feedback).to_have_text(
         "Completed: Is the rent paid? The next one is due 2026-02-28.",
     )
@@ -197,11 +210,11 @@ def test_message_names_the_task_and_what_comes_next(login_browser):
     expect(feedback).to_have_text(DETACHED)
     first = row(page, "Due 2026-01-31")
     expect(first).not_to_contain_text("Repeats")
-    expect(first.locator(".row-action")).to_be_focused()
+    expect(first.locator("summary").first).to_be_focused()
     expect(row(page, "Due 2026-02-28")).to_contain_text("Repeats monthly")
     page.wait_for_timeout(SETTLED)
     # The default list hides finished work, so the message also says where it went.
-    circle(page, "Fold <b>laundry</b>").click()
+    press(circle(page, "Fold <b>laundry</b>"))
     expect(feedback).to_have_text(
         "Completed: Fold <b>laundry</b>. To see it, choose Any status or Completed in Task status."
     )
@@ -336,7 +349,7 @@ def test_completed_rows_stay_until_a_pause(login_browser):
     expect(undo_button(page)).to_be_enabled()
     page.wait_for_timeout(SETTLED)
     # A click that was on its way when the gap closed was aimed at the row before.
-    circle(page, "First").click()
+    press(circle(page, "First"))
     page.wait_for_function("() => document.querySelectorAll('#work-items > li').length === 2")
     page.mouse.click(*places[0])
     page.wait_for_timeout(SETTLED)
@@ -373,6 +386,7 @@ def test_finished_strips_keep_the_board_still(login_browser, width):
     mobile.view(page, "Today")
     rows = page.locator("#work-items > li")
     expect(rows).to_have_count(16)
+    page.wait_for_timeout(SETTLED)
     before = tops(page)
     spots = [center(button) for button in page.locator(".row-action").all()]
     colors = {name: token(page, f"--fp-{name}") for name in ("late", "due", "done")}
@@ -409,7 +423,7 @@ def test_the_message_is_readable_and_covers_no_control(login_browser, width):
     page, _, origin, provider, _, _ = login_browser
     page.set_viewport_size({"width": width, "height": 900})
     today_tasks(page, origin, provider, "Message", ["Alpha", "Beta", "Gamma"])
-    circle(page, "Alpha").click()
+    press(circle(page, "Alpha"))
     undo, notice = undo_button(page), page.locator("#task-notice.floating")
     expect(undo).to_be_visible()
     box, button = notice.bounding_box(), undo.bounding_box()
@@ -455,7 +469,7 @@ def test_held_rows_by_filter_group_and_load_more(login_browser):
     rows = page.locator("#work-items > li")
     expect(rows).to_have_count(20)
     # Newest first, so the last row is the one the next page continues from.
-    circle(page, "Item 05").click()
+    press(circle(page, "Item 05"))
     expect(row(page, "Item 05").locator(".row-status")).to_have_text("completed")
     page.get_by_role("button", name="Load more", exact=True).click()
     expect(rows).to_have_count(24)
@@ -470,7 +484,7 @@ def test_held_rows_by_filter_group_and_load_more(login_browser):
     first = page.locator(".row-action").first
     place = center(first)
     label = first.get_attribute("aria-label").removeprefix("Complete task: ")
-    first.click()
+    press(first)
     expect(row(page, label).locator(".row-status")).to_have_text("completed")
     assert center(row(page, label).locator(".row-symbol")) == place
     # Groups follow the list's order, so this row now leads the completed group.
@@ -500,10 +514,10 @@ def test_leaving_the_list_ends_the_hold(login_browser, leave):
         api(page, f"/api/v2/workspaces/{workspace}/work", task(title))
     page.reload()
     wait_for_titles(page, ["Alpha", "Beta"])
-    circle(page, "Alpha").click()
+    press(circle(page, "Alpha"))
     expect(row(page, "Alpha").locator(".row-status")).to_have_text("completed")
     slow_requests(page, 600)
-    circle(page, "Beta").click()
+    press(circle(page, "Beta"))
     if leave == "week":
         open_week(page)
         expect(page.locator("#schedule-week")).to_be_visible()
@@ -537,7 +551,7 @@ def test_repeating_task_undone_while_held_and_a_failed_reload(login_browser):
     )
     wait_for_titles(page, ["Sweep", "Pay rent"])
     feedback = page.locator("#task-feedback")
-    circle(page, "Pay rent").click()
+    press(circle(page, "Pay rent"))
     expect(feedback).to_have_text("Completed: Pay rent. The next one is due 2026-02-28.")
     page.wait_for_timeout(SETTLED)
     undo_button(page).click()
@@ -553,7 +567,7 @@ def test_repeating_task_undone_while_held_and_a_failed_reload(login_browser):
 
     # The reload after the pause can fail: say so, and offer Retry.
     page.route("**/work-page*", lambda route: route.fulfill(status=503), times=1)
-    circle(page, "Sweep").click()
+    press(circle(page, "Sweep"))
     expect(page.get_by_text("Could not load work items.", exact=True)).to_be_visible()
     expect(feedback).to_contain_text("Completed: Sweep.")
     retry = page.get_by_role("button", name="Retry work list", exact=True)
@@ -573,6 +587,7 @@ def test_one_refusal_among_quick_presses(login_browser):
     wait_for_titles(page, ["Conflicts", "Passes"])
     move(page, workspace, two, "active")
     slow_requests(page, 300)
+    page.wait_for_timeout(SETTLED)
     # Pressed by place, so the second press does not wait for the first answer.
     for place in [center(circle(page, title)) for title in ("Passes", "Conflicts")]:
         page.mouse.click(*place)
@@ -634,7 +649,7 @@ def test_double_click_on_undo_or_a_blocked_circle_acts_once(login_browser):
     workspace = today_tasks(page, origin, provider, "Undo twice", ["Alpha", "Beta"])
     sent = record_moves(page)
     for gap, closed in ((0, True), (120, True), (300, True), (0, False), (200, False)):
-        circle(page, "Alpha").click()
+        press(circle(page, "Alpha"))
         if closed:
             wait_for_titles(page, ["Beta"])
         else:
@@ -654,6 +669,7 @@ def test_double_click_on_undo_or_a_blocked_circle_acts_once(login_browser):
     page.reload()
     lb.wait_for_workspace_list(page)
     sent.clear()
+    page.wait_for_timeout(SETTLED)
     x, y = center(circle(page, "Beta", "Resume"))
     page.mouse.click(x, y)
     expect(row(page, "Beta").locator(".row-status")).to_have_text("active")
@@ -728,12 +744,14 @@ def test_keyboard_undo_works_while_the_list_still_reloads(login_browser):
     sent = record_moves(page)
     circle(page, "Alpha").press("Enter")
     expect(undo_button(page)).to_be_focused()
-    # After the pause the list closes the gap. Undo keeps the focus and works meanwhile.
-    expect(page.get_by_text("Loading work items\u2026", exact=True)).to_be_visible()
+    # After the pause the list asks for its rows again. They stay, and Undo works meanwhile.
+    with page.expect_request("**/work-due?*"):
+        pass
+    wait_for_titles(page, ["Alpha", "Beta"])
     expect(undo_button(page)).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.locator("#task-feedback")).to_have_text("Task reopened.")
-    wait_for_titles(page, ["Alpha", "Beta"])
+    # Its row is still in place, so it is reopened there.
     expect(circle(page, "Alpha")).to_be_focused()
     assert sent == ["completed", "open"]
 
@@ -758,8 +776,8 @@ def test_circle_by_touch_on_a_phone(login_browser, login_browser_context):
         page.wait_for_timeout(SETTLED)
         assert sent == ["completed"], gap
         sent.clear()
-    circle(page, long_title).tap()
-    expect(page.locator("#task-feedback")).to_have_text(f"Completed: {long_title}")
+    press(circle(page, long_title), touch=True)
+    expect(page.locator("#task-feedback")).to_have_text(f"Completed: {long_title[:79]}\u2026")
     expect(undo_button(page)).to_be_visible()
     mobile.check(page, "completed with a long title", 360)
 

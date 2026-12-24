@@ -28,6 +28,7 @@ from flowpilot_api.workspace_api import create_workspace_app
 from flowpilot_api.write_limits import WriteLimiter, WriteLimitUnavailable, WriteRateLimited
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from test_login_flow import assert_sign_in_csp
 
 pytestmark = pytest.mark.postgres
 
@@ -159,7 +160,7 @@ def test_connect_stores_only_a_sealed_token_then_disconnect_revokes(env, caplog)
     assert page.status_code == 200
     assert page.headers["cache-control"] == "no-store"
     assert page.headers["referrer-policy"] == "strict-origin"
-    assert "form-action 'self'" in page.headers["content-security-policy"]
+    assert_sign_in_csp(page, "'self'")
     assert hidden(page) == {"state": params["state"], "code": CODE}
     assert "example.com" not in page.text and "authuser" not in page.text
     assert rows(env, "SELECT * FROM provider_connections") == []  # The GET changed nothing.
@@ -315,6 +316,7 @@ def test_completion_is_bound_to_origin_session_account_and_time(env):
     client.delete("/api/v2/session", headers=headers)
     signed_out = complete(client, fields)
     assert signed_out.status_code == 401 and "Sign in to FlowPilot" in signed_out.text
+    assert_sign_in_csp(signed_out, "'self'")
     assert env.fake.exchanges == []
     assert rows(env, "SELECT * FROM provider_connections") == []
 
@@ -334,6 +336,7 @@ def test_callback_rejects_malformed_answers_without_changing_anything(env, query
     params, _ = start(client, headers)
     page = callback(client, query.pop("state", params["state"]), **query)
     assert page.status_code == 400 and "expired or was already used" in page.text
+    assert_sign_in_csp(page, "'self'")
     assert "<form" not in page.text
 
 
@@ -363,6 +366,7 @@ def test_a_denied_consent_consumes_the_start_and_stores_nothing(env):
     assert hidden(page) == {"state": params["state"], "error": "provider_error"}
     denied = complete(client, hidden(page))
     assert denied.status_code == 200 and "Google did not grant access" in denied.text
+    assert_sign_in_csp(denied, "'self'")
     assert env.fake.exchanges == []
     assert rows(env, "SELECT * FROM gmail_connect_transactions WHERE consumed_at IS NULL") == []
 
