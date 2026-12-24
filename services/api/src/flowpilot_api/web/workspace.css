@@ -449,7 +449,7 @@ main a { display: inline-flex; align-items: center; min-height: var(--control); 
 main:has(> #workspace[hidden]):has(> .actions > :not([hidden])) {
   position: relative; width: min(34rem, 100% - 2 * var(--slot)); margin: 148px auto 100px;
   padding: 30px 32px 34px 28px; border-radius: 3px; font-size: 1.0625rem;
-  border-left: var(--stub) solid var(--fp-mark); background: var(--fp-surface);
+  border: 0 solid var(--fp-mark); border-width: 0 0 0 var(--stub); background: var(--fp-surface);
   box-shadow: 0 3px 0 var(--fp-edge);
 }
 main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::before,

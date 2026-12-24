@@ -46,13 +46,13 @@ header {
   font-size: 1.1875rem; font-weight: 700; color: var(--fp-header-text); background: var(--fp-header-bg);
 }
 svg { flex: none; }
-svg path { fill: currentColor; }
+svg path { fill: var(--fp-header-text); }
 svg path + path { fill: var(--fp-mark); }
 /* The page is the FlowPilot mark at full size: a strip slid out between two empty slots. */
 main {
   position: relative; width: min(34rem, 100% - 2 * var(--slide)); margin: 148px auto 100px;
   padding: 30px 32px 34px 28px; border-radius: 3px;
-  border-left: var(--holder) solid var(--fp-mark); background: var(--fp-surface);
+  border: 0 solid var(--fp-mark); border-width: 0 0 0 var(--holder); background: var(--fp-surface);
   box-shadow: 0 3px 0 var(--fp-edge);
 }
 main::before, main::after {
@@ -67,14 +67,14 @@ p { margin: 12px 0 0; }
 form { margin: 0; }
 button, p > a {
   display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 46px; margin-top: 12px; padding: 8px 22px;
-  font: inherit; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer;
+  font: inherit; font-weight: 650; text-align: center; text-decoration-line: none; cursor: pointer;
   color: var(--fp-key-text); background: var(--fp-accent);
   border: 1px solid var(--fp-accent); border-radius: 4px; box-shadow: 0 3px 0 var(--fp-key-edge);
 }
 /* One filled button: a second way forward is a plain link. */
 p:has(> a) + p > a {
   margin-top: 0; padding: 0; min-height: 44px; font-weight: 560; color: var(--fp-link);
-  border: 0; background: none; box-shadow: none; text-decoration: underline; text-underline-offset: 5px;
+  border: 0; background: none; box-shadow: none; text-decoration-line: underline; text-underline-offset: 5px;
 }
 :focus-visible { outline: 3px solid var(--fp-focus); outline-offset: 3px; }
 @media (max-width: 40rem) {
