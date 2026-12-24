@@ -2526,7 +2526,7 @@ def test_workspace_browser_schedule_pages_reloads_and_scopes_events(login_browse
             const originalFetch = window.fetch.bind(window);
             window.fetch = async (url, options) => {
                 const response = await originalFetch(url, options);
-                if (url !== path) return response;
+                if (!url.startsWith(path)) return response;
                 await new Promise(resolve => { window.releaseOldSchedule = resolve; });
                 const json = response.json.bind(response);
                 response.json = async () => {
@@ -2566,7 +2566,7 @@ def test_today_clears_all_lists_on_denied_task_write(login_browser, action):
         """path => {
             const original = window.fetch.bind(window);
             window.fetch = async (url, options) => {
-                if (url !== path) return original(url, options);
+                if (!url.startsWith(path)) return original(url, options);
                 await new Promise(resolve => { window.releaseEvents = resolve; });
                 return {ok: true, json: async () => {
                     setTimeout(() => { window.eventsHandled = true; }, 0);

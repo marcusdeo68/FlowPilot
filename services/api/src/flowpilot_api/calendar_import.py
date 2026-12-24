@@ -90,6 +90,8 @@ def _details(event: Event) -> dict[str, Any]:
         "starts_at": event.starts_at.astimezone(UTC),
         "ends_at": event.ends_at.astimezone(UTC),
         "time_zone": event.time_zone,
+        "start_date": event.start_date,
+        "end_date": event.end_date,
     }
 
 
@@ -225,7 +227,8 @@ class CalendarImportService:
                 row["event_id"]: row
                 for row in c.execute(
                     text("""SELECT l.event_id, l.work_id, l.work_version, w.workspace_id,
-                        w.status, w.title, w.description, w.starts_at, w.ends_at, w.time_zone
+                        w.status, w.title, w.description, w.starts_at, w.ends_at, w.time_zone,
+                        w.start_date, w.end_date
                     FROM calendar_imported_events l LEFT JOIN work_items w ON w.id=l.work_id
                     WHERE l.user_id=:user AND l.event_id = ANY(:ids)"""),
                     {"user": member.user_id, "ids": list(reading.changes)},
