@@ -58,8 +58,8 @@ to see its unfinished work. **Clear filters** returns to the default list.
 Use **Group loaded items** in the filters to group by status, priority or
 project. Load more to include the next page. The circle beside a task
 completes it in one press. Completed rows stay in place until you pause, so
-you can tick off several. A blocked task shows a dashed circle, which
-resumes it first. To mark a task as active, choose the title and then
+you can tick off several. A blocked task has a bar in its circle, and the
+circle resumes it first. To mark a task as active, choose the title and then
 **Start task** under **More actions**. On a wide screen the editor opens
 beside your list. Escape closes the details and returns to the row.
 

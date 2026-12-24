@@ -1,11 +1,14 @@
 """The circle completes a task in Chromium (0142): one press, one change, with Undo beside it."""
 
+from datetime import date, timedelta
+
 import pytest
 import test_login_browser as lb
 import test_mobile_accessibility_browser as mobile
 from test_task_checklist_browser import api
 from test_task_reopen_browser import DETACHED, move, row, seeded, task
 from test_week_agenda_browser import open_week
+from test_work_cards_browser import css, token
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
@@ -341,6 +344,102 @@ def test_completed_rows_stay_until_a_pause(login_browser):
     page.mouse.click(*places[0])
     expect(row(page, "Third").locator(".row-status")).to_have_text("completed")
     assert sent == ["completed"] * 3
+
+
+def tops(page):
+    """Where each strip starts and ends, to the pixel."""
+    return page.locator("#work-items > li").evaluate_all(
+        "rows => rows.map(r => r.getBoundingClientRect()).map(b => [b.top, b.bottom])"
+    )
+
+
+@pytest.mark.parametrize("width", [1440, 768, 390])
+def test_finished_strips_keep_the_board_still(login_browser, width):
+    """Late strips slide back into line, and no title length lets a strip grow or shrink."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Still board")
+    day = date.fromisoformat(page.evaluate("() => localDate()"))
+    # Every length around one and two lines; the first four are late, the fifth is due today.
+    titles = [f"{n:02d} " + "task " * (3 + n) for n in range(16)]
+    for n, title in enumerate(titles):
+        due = str(day - timedelta(days=9 - n)) if n < 4 else str(day)
+        api(page, f"/api/v2/workspaces/{workspace}/work", task(title.strip(), due))
+    page.set_viewport_size({"width": width, "height": 1700})
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    mobile.view(page, "Today")
+    rows = page.locator("#work-items > li")
+    expect(rows).to_have_count(16)
+    before = tops(page)
+    spots = [center(button) for button in page.locator(".row-action").all()]
+    colors = {name: token(page, f"--fp-{name}") for name in ("late", "due", "done")}
+    assert css(page.locator(".row-action").nth(4), "backgroundColor") == colors["due"]
+    sent = record_moves(page)
+    left = rows.last.bounding_box()["x"]
+    assert rows.first.bounding_box()["x"] > left
+    # A double click on a late strip: the second half lands on its title, which slid under it.
+    page.mouse.dblclick(*spots[0])
+    first = rows.first
+    expect(first.locator(".row-status")).to_have_text("completed")
+    page.mouse.click(*spots[0])
+    for spot in spots[1:]:
+        page.mouse.click(*spot)
+        page.wait_for_timeout(60)
+    expect(page.locator('#work-items > [data-status="completed"]')).to_have_count(16)
+    assert tops(page) == before
+    # Kept by the layout, not by cutting words off.
+    cut = "es => es.filter(e => e.scrollHeight > e.clientHeight).map(e => e.textContent)"
+    assert page.locator(".work-entry").evaluate_all(cut) == []
+    assert sent == ["completed"] * 16
+    expect(page.locator(".work-entry[open]")).to_have_count(0)
+    for done in (first, rows.nth(4), rows.last):
+        assert done.bounding_box()["x"] == left
+        assert css(done.locator(".row-symbol"), "backgroundColor") == colors["done"]
+        assert css(done.locator("strong").first, "textDecorationLine") == "line-through"
+    mobile.assert_no_overflow(page, "held strips", width)
+
+
+@pytest.mark.parametrize("width", [1440, 768, 390])
+def test_the_message_is_readable_and_covers_no_control(login_browser, width):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    page.set_viewport_size({"width": width, "height": 900})
+    today_tasks(page, origin, provider, "Message", ["Alpha", "Beta", "Gamma"])
+    circle(page, "Alpha").click()
+    undo, notice = undo_button(page), page.locator("#task-notice.floating")
+    expect(undo).to_be_visible()
+    box, button = notice.bounding_box(), undo.bounding_box()
+    assert button["height"] >= 44 and button["width"] >= 44
+    assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= 900
+    if width > 640:
+        # Settings and Sign out are at the foot of the rail.
+        rail = page.locator("#app-sidebar").bounding_box()
+        assert box["x"] >= rail["x"] + rail["width"]
+    if width == 1440:
+        # The details panel takes the right side; Undo stays clear of it.
+        lb.open_entry(row(page, "Beta"))
+        panel = page.locator(".work-entry[open] .entry-inspector").bounding_box()
+        box = notice.bounding_box()
+        assert box["x"] + box["width"] <= panel["x"]
+        page.keyboard.press("Escape")
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for palette in ("", "coastal", "lavender", "sand"):
+            page.evaluate("p => { document.documentElement.dataset.palette = p; }", palette)
+            assert css(notice, "backgroundColor") == token(page, "--fp-header-bg")
+            message = page.locator("#task-feedback")
+            assert css(message, "color") == token(page, "--fp-header-text")
+            assert css(undo, "color") == token(page, "--fp-header-text")
+            assert css(undo, "backgroundColor") == token(page, "--fp-header-raised")
+        mobile.check(page, f"message, {scheme}", width)
+    page.emulate_media(forced_colors="active")
+    assert css(notice, "borderTopStyle") == css(undo, "borderTopStyle") == "solid"
+    undo.click()
+    expect(page.locator("#task-feedback")).to_have_text("Task reopened.")
 
 
 def test_held_rows_by_filter_group_and_load_more(login_browser):

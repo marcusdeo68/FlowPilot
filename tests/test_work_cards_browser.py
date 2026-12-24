@@ -132,10 +132,13 @@ def test_task_card_groups_facts_and_shows_due_date_once(login_browser):
     expect(toggle).to_be_focused()
     page.emulate_media(reduced_motion="reduce")
     page.mouse.move(0, 0)
-    rest = css(high, "backgroundColor")
+    # The strip is the entry; the list item around it also holds the group label.
+    strip = high.locator(".work-entry")
+    rest = css(strip, "backgroundColor")
+    assert rest == token(page, "--fp-surface")
     toggle.hover()
-    assert css(high, "backgroundColor") != rest
-    assert css(high, "transitionDuration") == "0s"
+    assert css(strip, "backgroundColor") == token(page, "--fp-surface-alt") != rest
+    assert css(strip, "transitionDuration") == "0s"
 
     alert = token(page, "--fp-tone-alert-text")
     assert css(high.locator(".chip", has_text="High priority"), "color") == alert
@@ -146,12 +149,20 @@ def test_task_card_groups_facts_and_shows_due_date_once(login_browser):
     plain.wait_for()
     assert css(plain, "borderLeftColor") == border
 
-    # One filled primary per card; Edit stays first and secondary; Cancel is danger.
+    # One filled key in the whole view: New task, until an open card offers the next step.
+    filled_key = token(page, "--fp-accent")
+
+    def filled():
+        buttons = page.locator("#work-panel").get_by_role("button").all()
+        return [
+            b.text_content().strip() for b in buttons if css(b, "backgroundColor") == filled_key
+        ]
+
+    assert filled() == ["New task"]
     start = plain.get_by_role("button", name="Start task", exact=True)
     edit = plain.get_by_role("button", name="Edit task", exact=True)
     cancel = reveal_card_actions(plain, "task")
-    new_task = page.get_by_role("button", name="New task", exact=True)
-    assert css(start, "backgroundColor") == css(new_task, "backgroundColor")
+    assert css(start, "backgroundColor") == filled_key
     assert css(edit, "backgroundColor") == token(page, "--fp-surface")
     expect(edit).to_have_class("btn-secondary")
     assert css(cancel, "color") == alert and css(cancel, "borderTopColor") == alert
@@ -159,9 +170,7 @@ def test_task_card_groups_facts_and_shows_due_date_once(login_browser):
         plain.locator(".status-actions").get_by_role("button", name="Start task")
     ).to_be_visible()
     expect(plain.locator(".entry-inspector").get_by_role("button").first).to_have_text("Edit task")
-    primary = css(new_task, "backgroundColor")
-    filled = [b for b in plain.get_by_role("button").all() if css(b, "backgroundColor") == primary]
-    assert len(filled) == 1
+    assert filled() == ["Start task"]
 
 
 def test_checklist_chip_shows_hidden_progress(login_browser):

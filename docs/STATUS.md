@@ -12,6 +12,10 @@ verification for each revision. Update this file when an item's state changes.
   their place until a pause of about 2 s, so ticking down a list reaches the tasks aimed at.
   The first audit (5454f8e) refused sign-off for moving rows and dropped key presses; both
   are fixed and await a new audit. No migration.
+- [0135](implementation/0135-strip-board.md) gives the workspace and Help their own look:
+  rows are strips with a colored holder (red late, yellow today, blue event, orange waiting
+  suggestion), one filled button per view, a new mark, and the Archivo font instead of
+  Inter. All four palettes, light and dark. No API, migration or permission change.
 - [0145](implementation/0145-ai-bad-answer.md) handles malformed HTTP 200 responses
   for AI suggestions and replies. Both return 502 and retain the reserved cost.
 - [0146](implementation/0146-constraint-isolation.md) scopes the work deletion

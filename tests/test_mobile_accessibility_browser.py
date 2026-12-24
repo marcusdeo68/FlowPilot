@@ -254,7 +254,7 @@ def test_keyboard_only_core_flows(login_browser):
     sign_out = page.get_by_role("button", name="Sign out", exact=True)
     tab_to(page, sign_out, reverse=True)
     outline = page.evaluate("(e) => getComputedStyle(e).outlineColor", sign_out.element_handle())
-    assert outline == "rgb(34, 87, 70)"
+    assert outline == "rgb(255, 255, 255)"
     page.keyboard.press("Enter")
     expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
 

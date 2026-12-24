@@ -157,23 +157,32 @@ def test_reminder_toggle_shows_its_state(login_browser, scheme):
     toggle = page.get_by_role("button", name="In-app reminders", exact=True)
 
     def colors():
+        # The layout switch shows what a pressed and an unpressed toggle look like.
         return page.evaluate(
-            """() => ({
-                toggle: getComputedStyle(document.querySelector("#toggle-reminders")).backgroundColor,
-                surface: getComputedStyle(document.querySelector("#task-editor")).backgroundColor,
-                pressed: getComputedStyle(document.querySelector("#show-work")).backgroundColor,
-            })"""
+            """() => {
+                const read = selector => {
+                    const style = getComputedStyle(document.querySelector(selector));
+                    return [style.backgroundColor, style.color];
+                };
+                return {
+                    toggle: read("#toggle-reminders"),
+                    pressed: read("#schedule-list[aria-pressed=true]"),
+                    unpressed: read("#schedule-week-toggle[aria-pressed=false]"),
+                    surface: read("#task-editor"),
+                };
+            }"""
         )
 
     off = colors()
     assert toggle.get_attribute("aria-pressed") == "false"
-    assert off["toggle"] == off["surface"] != off["pressed"]
+    assert off["toggle"] == off["unpressed"] != off["pressed"]
+    assert off["pressed"][0] != off["surface"][0]
     toggle.click()
     page.wait_for_function(
         "() => document.querySelector('#toggle-reminders').getAttribute('aria-pressed') === 'true'"
     )
     on = colors()
-    assert on["toggle"] == on["pressed"] != on["surface"]
+    assert on["toggle"] == on["pressed"] != on["unpressed"]
 
 
 def hold_next_list(page, origin):

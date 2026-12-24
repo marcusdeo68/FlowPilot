@@ -14,10 +14,12 @@ beside a message that names the task. The owner approved this on 2026-12-22.
   **Complete task** there too.
 - The message is "Completed: Water the plants", then the next date for a repeating task, or
   where the task went when the default list hides it (0105a).
-- The completed row **stays in its place**, struck through and marked Completed, until the
-  person pauses for about two seconds. Then the list reloads and closes the gap. So the circles
-  someone is already aiming at do not move, and several tasks can be ticked off in a row.
-- The message and Undo float at the bottom of the page, so they move no row either.
+- The completed strip **stays in its place**, struck through with a tick on a green holder,
+  until the person pauses for about two seconds. Then the list reloads and closes the gap. So
+  the circles someone is already aiming at do not move, and several tasks can be ticked off in
+  a row. A late strip on Today slides back into line at once, because it is no longer late.
+- The message and Undo float over the foot of the board, in the colors of the rail. They move
+  no strip, and stay clear of the rail and the details panel.
 - **Undo completion** reopens the last completed task, also after its row has left the list. As
   in [0066](0066-reopen-finished-tasks.md) it returns to **open**, even if it was active: the
   earlier status is in the history, not on the task, and one press on **Start task** restores
@@ -44,7 +46,8 @@ reopens "Call Dana". Each task's history has one new event, `status_changed` fro
 3. **Press** (`pressCircle` in `workspace.js`). The circle sends the transition and marks only
    itself as saving. The other circles keep working, so several requests can run at once; `held`
    counts them. Everything else that changes work waits, as before.
-4. **Answer** (`holdRow`, `finishCircles`). The returned task replaces its own row in place.
+4. **Answer** (`holdRow`, `finishCircles`). The returned task replaces its own row in place,
+   with the same height and columns (`data-held`), so a long title cannot push the rows below.
    When the last request has its answer, the page shows the message and Undo for the last press.
 5. **Pause** (`holdStill`, `closeGaps`). After 2 s without a change the list reloads, or only
    regroups if no row has to leave. Focus, message, Undo and scroll position stay as they are.
@@ -58,6 +61,7 @@ reopens "Call Dana". Each task's history has one new event, `status_changed` fro
 | Second press | Result |
 |---|---|
 | on the completed row's circle | nothing: it is a mark now, not a button |
+| on the title of a strip that slid back under the mouse, within 500 ms | ignored |
 | on another circle | completes that task, also while the first one saves |
 | on the same task's circle or its Undo within 500 ms, or in one double click | ignored |
 | a mouse or finger on any circle within 500 ms after the list closed its gaps | ignored; it was aimed at the row that stood there before |
@@ -85,6 +89,9 @@ list could not be loaded and offers Retry; Undo goes, as after any failed reload
   With the rows still, a press means what the person sees, and the guard shrinks to one task.
 - **A mark, not a "reopen" circle, on the held row.** A second click there is most likely a
   double click. Undo is the one clear way back.
+- **Same height, fixed in pixels.** The word "Completed" takes room that "Open" does not (0135
+  hides it), and a struck title is lighter. Either can add or remove a line. The word stays for
+  screen readers, and is shown again if the row is still listed after the pause.
 - **The message floats.** In the page flow it would push every row down on the first press.
 - **No timer on Undo.** It stays until the list reloads for another reason, as in 0066.
 
@@ -118,6 +125,10 @@ Every use of a task status, the audit table and the migrations were searched.
   place; one refusal among several presses; 403, 404, 409, 503, a lost answer and a failed
   reload; no circle for observers.
 - Four presses while none has its answer yet complete those four tasks.
+- Sixteen strips with one- and two-line titles, four of them late, keep their edges to the pixel
+  at 1440, 768 and 390 px while all are ticked off, and a double click on a late strip opens
+  nothing. The message is checked in all four palettes, light and dark, with axe, 44 px targets
+  and forced colors, and against the rail and the details panel.
 - The pace, stay-in-place and sign-out tests fail on the first version (5454f8e). With
   each part of the hold and the guard removed in a scratch copy, at least one test fails.
 
@@ -137,9 +148,7 @@ Every use of a task status, the audit table and the migrations were searched.
 
 ## Next
 
-The visual redesign (0135) restyles the message and the rows. **For that merge:** its
-`workspace.css` rule `:is([data-status="open"], [data-status="blocked"]) .row-action:hover::after`
-must lose `"open"`. That rule draws the "start" arrow, and an open task's circle now completes,
-so it needs the check mark on hover. `#task-notice.floating` must stay out of the page flow.
-
 **Cancel task** could use the same named message with Undo.
+
+This branch contains the strip board look ([0135](0135-strip-board.md)). Its hover arrow for "start"
+now shows on blocked tasks only; an open task's circle shows the tick, because it completes.
