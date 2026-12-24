@@ -24,7 +24,7 @@ added or removed. Starlette stays on 1.10.0.
   size limits, uses no proxy and follows no redirect. Idle connections that the server
   closed are now noticed when they are reused, not on every request.
 - **anthropic** keeps API version `2026-10-21` and sends the same request. A dropped
-  response is no longer retried when the response said not to retry. `_no_long_waits` says
+  response is no longer retried when the response said not to retry. `_no_long_waits` (`_limit_retries` since 0145) says
   so when Anthropic asks for a long wait, so that case now costs one request, not two.
 - **FastAPI** adds lifespan dependencies and `Annotated` items in `dependencies=`.
   FlowPilot uses neither.

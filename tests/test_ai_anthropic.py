@@ -3,6 +3,7 @@
 import json
 import socket
 import time
+import traceback
 from datetime import date
 from decimal import Decimal
 
@@ -326,3 +327,140 @@ def test_refusal_and_truncation_pass_through_for_parse_reply():
     client, _ = client_with(lambda _: httpx2.Response(200, json=message([], stop_reason="refusal")))
     reply = client.complete(request())
     assert reply.stop_reason == "refusal" and reply.tool_calls == []
+
+
+# A 200 whose body is not a usable message (FP-093) ------------------------------------------
+
+JSON = "application/json"
+ANSWER = [
+    {
+        "type": "tool_use",
+        "id": "t",
+        "name": TOOL_NAME,
+        "input": {"abstain": False, "candidates": [{"title": MARKER}]},
+    }
+]
+WHOLE = json.dumps(message(ANSWER)).encode()
+
+
+def altered(**fields):
+    return json.dumps(message(ANSWER) | fields).encode()
+
+
+def tokens(value):
+    return altered(usage={"input_tokens": value, "output_tokens": 97})
+
+
+BAD_BODIES = {
+    "not JSON": (f"<html>{MARKER}</html>".encode(), JSON),
+    "empty": (b"", JSON),
+    "empty without a type": (b"", None),
+    "truncated": (WHOLE[: WHOLE.index(b"MARKER") + 12], JSON),
+    "a web page": (f"<html>{MARKER}</html>".encode(), "text/html; charset=utf-8"),
+    "not UTF-8": (b'{"id": "' + MARKER.encode() + b"\xff\xfe", JSON),
+    "nested too deeply": (b"[" * 200_000, JSON),
+    "null": (b"null", JSON),
+    "a list": (json.dumps([MARKER]).encode(), JSON),
+    "a string": (json.dumps(MARKER).encode(), JSON),
+    "a number": (b"7", JSON),
+    "an empty object": (b"{}", JSON),
+    "an error object": (json.dumps({"type": "error", "error": {"message": MARKER}}).encode(), JSON),
+    "content is null": (altered(content=None), JSON),
+    "content is text": (altered(content=MARKER), JSON),
+    "wrong role": (altered(role="user"), JSON),
+    "wrong type": (altered(type="error"), JSON),
+    "bad stop reason": (altered(stop_reason=[]), JSON),
+    "broken block": (altered(content=[None, *ANSWER]), JSON),
+    "missing type": (altered(content=[{}]), JSON),
+    "bad tool name": (altered(content=[ANSWER[0] | {"name": None}]), JSON),
+    "bad tool input": (altered(content=[ANSWER[0] | {"input": []}]), JSON),
+    "bad output count": (altered(usage={"input_tokens": 1, "output_tokens": True}), JSON),
+    "no usage": (altered(usage=None), JSON),
+    # Settlement stores and prices these, so they must be counts the table can hold.
+    "tokens as text": (tokens(MARKER), JSON),
+    "no token count": (tokens(None), JSON),
+    "negative tokens": (tokens(-1), JSON),
+    "a fraction of a token": (tokens(1.5), JSON),
+    "a boolean token count": (tokens(True), JSON),
+    "more tokens than the column holds": (tokens(2**31), JSON),
+}
+
+
+def bad_body(name):
+    body, content_type = BAD_BODIES[name]
+    headers = {} if content_type is None else {"content-type": content_type}
+    return client_with(lambda _: httpx2.Response(200, content=body, headers=headers))
+
+
+@pytest.mark.parametrize("name", BAD_BODIES)
+def test_a_bad_200_body_is_one_failed_attempt_without_its_text(name, caplog):
+    caplog.set_level("DEBUG")
+    client, seen = bad_body(name)
+    with pytest.raises(ModelFailed) as caught:
+        client.complete(request())
+    assert caught.value.reason == "bad_response" and caught.value.outcome == "provider_error"
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__
+    # The provider may have billed this answer, so it is not asked for again.
+    assert len(seen) == 1
+    shown = "".join(traceback.format_exception(caught.value)) + caplog.text
+    assert MARKER not in shown and KEY not in shown
+
+
+@pytest.mark.parametrize("content_type", [None, "text/plain"])
+def test_a_good_message_counts_whatever_its_content_type(content_type):
+    headers = {} if content_type is None else {"content-type": content_type}
+    client, _ = client_with(lambda _: httpx2.Response(200, content=WHOLE, headers=headers))
+    reply = client.complete(request())
+    assert reply.tool_calls == [(TOOL_NAME, ANSWER[0]["input"])]
+    assert (reply.input_tokens, reply.output_tokens) == (812, 97)
+
+
+def test_a_bad_body_after_a_retry_is_still_a_failure():
+    responses = iter(
+        [
+            httpx2.Response(529, json={}, headers={"retry-after-ms": "1"}),
+            httpx2.Response(200, content=b"", headers={"content-type": JSON}),
+        ]
+    )
+    client, seen = client_with(lambda _: next(responses))
+    with pytest.raises(ModelFailed) as caught:
+        client.complete(request())
+    assert caught.value.reason == "bad_response" and len(seen) == 2
+
+
+class CutOff(httpx2.SyncByteStream):
+    """The start of a good answer, then a broken connection."""
+
+    def __init__(self, error):
+        self.error = error
+
+    def __iter__(self):
+        yield WHOLE[:40]
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (lambda: {"stream": CutOff(httpx2.RemoteProtocolError(MARKER))}, "connection"),
+        (lambda: {"stream": CutOff(httpx2.ReadError(MARKER))}, "connection"),
+        (lambda: {"stream": CutOff(httpx2.ReadTimeout(MARKER))}, "timeout"),
+        (
+            lambda: {
+                "stream": httpx2.ByteStream(b"\x1f\x8b" + MARKER.encode()),
+                "headers": {"content-encoding": "gzip"},
+            },
+            "connection",
+        ),
+    ],
+    ids=["closed early", "read error", "stalled", "corrupt gzip"],
+)
+def test_an_answer_that_breaks_off_is_not_asked_for_again(answer, reason, caplog):
+    caplog.set_level("DEBUG")
+    # The SDK reads the body itself and would retry, although a 200 may already be billed.
+    client, seen = client_with(lambda _: httpx2.Response(200, **answer()))
+    with pytest.raises(ModelUnavailable) as caught:
+        client.complete(request())
+    assert caught.value.reason == reason and len(seen) == 1
+    shown = "".join(traceback.format_exception(caught.value)) + caplog.text
+    assert MARKER not in shown and KEY not in shown
