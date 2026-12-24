@@ -7,6 +7,7 @@ import time
 
 import pytest
 import uvicorn
+from browser_routing import keep_interception_on
 from flowpilot_api.main import app
 
 pytestmark = pytest.mark.browser
@@ -43,6 +44,7 @@ def page(chromium, tmp_path, monkeypatch):
         context = chromium.new_context(
             viewport={"width": 1280, "height": 900}, timezone_id="America/Los_Angeles"
         )
+        keep_interception_on(context)
         tab = context.new_page()
         tab.goto(f"http://127.0.0.1:{port}")
         tab.get_by_text("No tasks yet. Add one to get started.", exact=True).wait_for()

@@ -2,6 +2,7 @@
 
 import json
 import re
+from urllib.parse import urlsplit
 
 import pytest
 import test_login_browser as lb
@@ -146,16 +147,40 @@ def test_sign_out_forgets_the_place_and_another_tab_stops_saving(login_browser):
     page, context, origin, provider, _, _ = login_browser
     two_workspaces(page, origin, provider)
     stale = context.new_page()
+    # Sign-out ends this tab's session too. Any answer that reaches it afterwards is a 401,
+    # which hides the workspace, so a choice made there would prove nothing. Hold them all.
+    needed, held = ("session", "me", "workspaces"), []
+
+    def hold(route):
+        name = urlsplit(route.request.url).path.removeprefix("/api/v2/")
+        background = route.request.resource_type == "fetch" and name not in needed
+        held.append(route) if background else route.continue_()
+
+    stale.route("**/api/v2/**", hold)
     stale.goto(origin + "/api/v2/workspace")
     lb.wait_for_workspace_list(stale)
+    # Added after the page's own listener, so the page has heard of it once this is set.
+    stale.evaluate(
+        """() => addEventListener("storage", event => {
+            if (event.newValue === null) window.heardSignOut = true;
+        })"""
+    )
     assert places(page)
     page.get_by_role("button", name="Sign out", exact=True).click()
     expect(page.get_by_text("You are signed out.", exact=True)).to_be_visible()
     assert places(page) == {}
     # The other tab learns of the sign-out and does not write the place back.
+    stale.wait_for_function("() => window.heardSignOut")
     lb.open_work_tools(stale)
     stale.get_by_label("Priority filter", exact=True).select_option("low")
     stale.wait_for_timeout(500)
+    assert places(stale) == {}
+    # Then its answers arrive: it says that the session ended, and still writes nothing.
+    assert held
+    for route in held:
+        route.continue_()
+    expect(stale.locator("#session-status")).to_contain_text("Your session is unavailable.")
+    expect(stale.locator("#workspace")).to_be_hidden()
     assert places(stale) == {}
 
 

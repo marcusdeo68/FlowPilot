@@ -981,3 +981,10 @@ Read [0138](implementation/0138-event-times.md). In a browser console, format
 `America/Los_Angeles` and then `America/Phoenix`. Explain why comparing the zone names would
 give the wrong answer for one of them. Then format `2026-11-01T08:30:00Z` and
 `2026-11-01T09:30:00Z` in Los Angeles, and say why the page adds "PDT" or "PST" that day.
+
+## A route that starts too late
+
+Read [0148](implementation/0148-browser-test-races.md). In `tests/browser_routing.py`, comment
+out the `context.route` line and run
+`test_a_new_route_catches_the_next_request_of_a_busy_page`. Say who sent the 401 and why the
+test's 503 did not arrive. Then explain why a longer timeout could not make this test pass.
