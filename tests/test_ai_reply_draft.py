@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+import test_ai_anthropic as adapter
 import test_gmail_connections as gc
 import test_gmail_drafts as td
 from alembic import command
@@ -337,6 +338,20 @@ def test_an_abstention_changes_nothing(env, ready, blank):
     response = ask(ready, blank)
     assert response.status_code == 409 and "nothing to reply to" in response.text
     assert reply_row(env)["body"] == "" and usage(env)[-1]["outcome"] == "abstained"
+
+
+def test_bad_model_response_leaves_the_reply_untouched(env, ready, blank, caplog):
+    before = reply_row(env)
+    provider, seen = adapter.bad_body("not JSON")
+    env.model.respond = provider.complete
+    response = ask(ready, blank)
+    assert reply_row(env) == before and env.drafts.creates == 0
+    [row] = rows(env, "SELECT * FROM ai_usage")
+    assert response.status_code == 502 and len(seen) == 1
+    assert adapter.MARKER not in response.text + caplog.text
+    assert row["settled_at"] is not None and row["outcome"] == "provider_error"
+    assert row["input_tokens"] is None and row["output_tokens"] is None
+    assert row["cost_microusd"] == row["reserved_microusd"] > 0
 
 
 def test_an_outage_changes_nothing(env, ready, blank):

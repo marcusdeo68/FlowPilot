@@ -1,5 +1,11 @@
 # Learning guide for the current foundation
 
+## Checking a successful HTTP response
+
+Compare the HTML and missing content type cases in `tests/test_ai_anthropic.py`.
+Which one can still provide reliable token counts? Trace how [0145](implementation/0145-ai-bad-answer.md)
+decides what to charge when those counts are unknown.
+
 ## Revealing controls on demand
 
 In Work items, open Filters & search using the keyboard and select High
