@@ -106,5 +106,5 @@ ordering with an immediate 422. It failed on `5fa0a65`.
 
 ## Next increment
 
-FP-078: clear the pending reopen when the person picks a view or filter
-themselves.
+FP-078, clearing the pending reopen when the person picks a view or filter
+themselves, was fixed in [0136](0136-reopen-precedence.md).

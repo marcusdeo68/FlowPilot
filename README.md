@@ -142,6 +142,10 @@ Chromium on 2026-12-02 for the
   3.11 and 3.12. Separate jobs run the PostgreSQL 17 integration tests, the
   Playwright Chromium workflows, and a hosted container-image rehearsal
   ([workflow](.github/workflows/ci.yml)).
+- After `uv.lock` moves to a new Playwright version, sync the `dev` and `browser`
+  extras, then download its browsers for the local browser tests:
+  `python -m playwright install chromium firefox webkit`. `PLAYWRIGHT_BROWSERS_PATH`
+  must name the same folder when you install and when you test.
 - 1,079 tests passed in the independent audit of `e0e6d50`
   ([tracker](docs/STATUS.md)). The suites cover unit and HTTP behavior, real
   PostgreSQL, and Playwright Chromium workflows, including phone widths and an

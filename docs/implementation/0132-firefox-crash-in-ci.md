@@ -67,9 +67,9 @@ have the bug; 163, not yet released on 2026-12-22, has the fix. A person's own F
 - Seven other `to_have_js_property` checks remain, all in tests that run only on Chromium, which
   does not have the bug. A rule against them was not added: other calls can also read from the
   page's world, and the reload test catches the crash itself.
-- Do not use `to_have_js_property` in a test that runs on Firefox until the tests use Playwright
-  1.66 (#112). Its Firefox 162 build did not crash in 63 browsers.
+- Tests may use `to_have_js_property` on Firefox again since #112 moved them to Playwright 1.66.0,
+  whose Firefox 162 build carries the fix. It did not crash in 63 browsers.
 
 ## Next
 
-Close FP-090 after 40 clean `browser-engine-smoke` runs.
+None. FP-090 closed with #112. Reopen it if "Page crashed" appears again.
