@@ -6,6 +6,19 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0127](implementation/0127-reply-page.md) adds the page for replies: a **Gmail drafts**
+  connection panel, and a **Reply** section on an imported email to write (or let the AI
+  write), approve and save a Gmail draft. Nothing is sent. It is hidden while
+  `FLOWPILOT_GMAIL_DRAFTS` is off, which it still is. No API or migration change. Open
+  verification gaps: never run against real Gmail or a real model, and the owner has not
+  approved the connection notice. The #143 audit found that one double-click or held key
+  could approve and save, or agree to the AI notice and send the email, that a connection
+  panel stuck after staying on the page, and that a signed-out page kept the recipient and
+  subject; all are fixed with tests. Its second audit and CI found that a second click could
+  take the focus off the state text, that a mouse left lying after the page scrolled could
+  agree to the other AI notice, that a click delivered late could still save, and that a
+  disconnection was lost if a failed save read the connection again; fixed with tests.
+  It now has the 0135 look, with the email beside the reply on wide screens.
 - [0150](implementation/0150-all-day-events.md) keeps the date of an all-day Google Calendar
   event (FP-096). It reads "All day" with the same date in every time zone, and has no
   start-time reminder. Migration 0038 adds two nullable date columns; events imported
@@ -67,8 +80,8 @@ verification for each revision. Update this file when an item's state changes.
   reply drafts and the AI features against the real providers, the owner's steps, and how to
   switch off safely. No live check was run and every switch is unchanged. It found
   FP-087 (startup does not check that Gmail drafts uses its own Google project) and FP-088
-  (nor that the owner approved the drafts notice), both fixed in 0129. Reply checks wait
-  for the page.
+  (nor that the owner approved the drafts notice), both fixed in 0129. Reply checks use
+  the page from 0127.
 - [0124](implementation/0124-railway-measurement.md) adds `measure_railway`, which times
   public requests without process startup. On 2026-12-21 the first request after idle took
   9.3 s and later ones 0.2 s; App Sleeping is on in the Railway config. Usage was $0.42
@@ -150,13 +163,13 @@ verification for each revision. Update this file when an item's state changes.
 - [0121b](implementation/0121b-ai-reply-drafts.md) lets the AI write the first text of an
   empty reply, which the person still edits and approves (decision 0065, migration 0034).
   Off unless `FLOWPILOT_AI_REPLIES=1`; hosted mode refuses it unless the owner approved its
-  notice (version 2 was, on 2026-12-19, in 0121c). Tested with a fake model only; no page yet.
+  notice (version 2 was, on 2026-12-19, in 0121c). Tested with a fake model only; the page is 0127.
 - [0122](implementation/0122-reply-draft-safety.md) fixes FP-083 and FP-084: Check Gmail
   also looks outside the email's thread, and the 90-day cleanup keeps an email while its
   reply is saving or uncertain.
 - [0121a](implementation/0121a-gmail-reply-drafts.md) saves a reply the person approved
   as a draft in their Gmail, through a separate Gmail drafts connection (decision 0064,
-  migration 0032). Nothing is sent. Off unless `FLOWPILOT_GMAIL_DRAFTS=1`; no page yet.
+  migration 0032). Nothing is sent. Off unless `FLOWPILOT_GMAIL_DRAFTS=1`; the page is 0127.
   Open verification gaps: never run against real Gmail, including whether Gmail keeps the
   draft's Message-ID; the owner has not approved the connection notice yet.
 - [0120](implementation/0120-scheduled-cleanup.md) lets a weekly GitHub Actions job start

@@ -254,6 +254,7 @@ uv run --locked --extra dev python -m build
 node --check services/api/src/flowpilot_api/web/app.js
 node --check services/api/src/flowpilot_api/web/workspace.js
 node --check services/api/src/flowpilot_api/web/workspace-inbox.js
+node --check services/api/src/flowpilot_api/web/workspace-reply.js
 node --check services/api/src/flowpilot_api/web/workspace-notes.js
 node --check services/api/src/flowpilot_api/web/workspace-events.js
 node --check services/api/src/flowpilot_api/web/workspace-reminders.js

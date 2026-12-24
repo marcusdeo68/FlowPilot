@@ -4,7 +4,7 @@
 // unless the server reports it as available. Connecting leaves FlowPilot for the
 // provider's consent page and comes back through a confirmation page; the account is
 // shown with textContent only. An import runs only when the person clicks.
-function createWorkspaceConnection({ name, label, words, request, expired, target, imported, ended }) {
+function createWorkspaceConnection({ name, label, words, request, expired, target, imported, ended, changed }) {
   const path = "connections/" + name;
   const find = part => document.querySelector(`#${name}-${part}`);
   const panel = find("panel");
@@ -12,7 +12,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
   const state = find("state");
   const connect = find("connect");
   const disconnect = find("disconnect");
-  const importNow = find("import");
+  const importNow = find("import"); // Absent for a connection with nothing to import.
   const importStatus = find("import-status");
 
   let generation = 0;
@@ -33,8 +33,10 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
     connect.textContent = connected ? "Connect again" : "Connect " + label;
     connect.hidden = connected && current.status !== "expired";
     disconnect.hidden = !connected;
+    connect.disabled = disconnect.disabled = busy;
+    if (!importNow) return;
     importNow.hidden = !connected || current.status !== "active" || !target();
-    connect.disabled = disconnect.disabled = importNow.disabled = busy;
+    importNow.disabled = busy;
   }
 
   async function load() {
@@ -45,10 +47,12 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       current = result;
       panel.hidden = false;
       render();
+      changed?.(current);
     } catch (status) {
       if (version !== generation || expired(status)) return;
       // 404 means the feature is off; any other failure keeps the panel hidden too.
       panel.hidden = true;
+      if (status === 404) changed?.(undefined);
     }
   }
 
@@ -67,6 +71,17 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       }, detail => { problem = detail; });
       // Signed out or switched while waiting: do not leave for the provider.
       if (version !== generation) return;
+      // If the browser asks about unsaved text and the person stays, connecting is over.
+      // The timer waits behind that question; a person who leaves is gone before it ends.
+      window.addEventListener("beforeunload", event => {
+        if (!event.defaultPrevented) return;
+        setTimeout(() => {
+          if (version !== generation) return;
+          busy = false;
+          render();
+          if (document.activeElement === document.body) connect.focus();
+        }, 1000);
+      }, { once: true });
       window.location.assign(result.authorization_url);
     } catch (status) {
       if (version !== generation) return;
@@ -82,7 +97,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
     }
   });
 
-  importNow.addEventListener("click", async () => {
+  importNow?.addEventListener("click", async () => {
     const workspace = target();
     if (busy || !workspace) return;
     const version = generation;
@@ -124,7 +139,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
 
   disconnect.addEventListener("click", async () => {
     if (busy) return;
-    const version = generation;
+    const version = ++generation; // A read that is still running is out of date now.
     busy = true;
     render();
     state.textContent = "Disconnecting…";
@@ -134,6 +149,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       busy = false;
       current = { ...current, connected: false };
       render();
+      changed?.(current);
       importStatus.textContent = words.kept;
       state.textContent = result.revoked
         ? `${label} disconnected. ${words.company} no longer gives FlowPilot access.`
@@ -149,8 +165,9 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
   });
 
   return {
+    // While something runs, its own answer will show the connection as it is then.
     show() {
-      load();
+      if (!busy) load();
     },
     // The open workspace changed: importing may no longer be possible there.
     select() {
@@ -163,6 +180,7 @@ function createWorkspaceConnection({ name, label, words, request, expired, targe
       current = undefined;
       panel.hidden = true;
       state.textContent = disclosure.textContent = importStatus.textContent = "";
+      changed?.(undefined);
     },
   };
 }
@@ -192,6 +210,13 @@ const GMAIL_WORDS = {
     else if (result.stopped === "deadline") parts.push("Gmail was slow. Import again in a minute.");
     return parts.join(" ");
   },
+};
+
+// Saves approved replies only; there is nothing to import (0127).
+const GMAIL_DRAFT_WORDS = {
+  company: "Google",
+  checkAccess: "your Google Account's third-party connections",
+  kept: "Drafts already saved stay in Gmail. Replies you wrote stay in FlowPilot.",
 };
 
 const SLACK_WORDS = {

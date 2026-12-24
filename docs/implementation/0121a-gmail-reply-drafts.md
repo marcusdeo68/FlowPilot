@@ -7,7 +7,7 @@ Gmail.
 
 It is off unless both `FLOWPILOT_GMAIL=1` and `FLOWPILOT_GMAIL_DRAFTS=1`, and needs a
 second Google connection, **Gmail drafts**, from its own Google Cloud project (decision
-0064, migration 0032). This increment is the server and its API; the page comes later.
+0064, migration 0032). This increment is the server and its API; the page is [0127](0127-reply-page.md).
 Part 0121b will let the AI propose the reply's text.
 
 ## What the person does
@@ -122,7 +122,7 @@ deletion).
 - The reply body is limited to 5,000 characters so the request fits the 64 KB cap
   (0069).
 - In Google's testing mode, both Gmail connections expire after 7 days.
-- No page yet; the API is ready for one.
+- The page came later, in [0127](0127-reply-page.md).
 
 ## Next increment
 

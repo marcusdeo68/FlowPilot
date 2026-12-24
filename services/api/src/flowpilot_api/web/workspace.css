@@ -326,6 +326,14 @@ button, #sign-in {
 #work-panel:has(:is(#task-editor, #event-editor, #share-preview):not([hidden])) .status-actions button:first-child,
 #workspace:has(#show-calendar[aria-pressed=true]) #new-task,
 #inbox-panel:has(:is(#source-form, #proposal-actions):not([hidden])) #add-source,
+/* An open email can hold a suggestion and a reply. The suggestion comes first until the person
+   has started the reply; from then until it is saved the reply does. A question whether to
+   delete something has the only filled button. */
+#inbox-panel:has(#reply-panel:not([hidden]) .btn-primary:not([hidden])) #add-source,
+#inbox-panel:has(#reply-panel[data-state]:not([hidden], [data-state=saved])) :is(#add-source, #accept-proposal),
+#source-detail:has(#proposal-form:not([hidden]) > #proposal-actions:not([hidden])) #reply-panel:not([data-state]) .btn-primary,
+#inbox-panel:has(#source-form:not([hidden])) #source-detail .btn-primary,
+#inbox-panel:has(.btn-danger-solid) .btn-primary,
 #notes-panel:has(#note-editor:not([hidden])) #new-note,
 #feedback-panel:not([hidden]) ~ section .btn-primary {
   color: var(--fp-text); background: var(--fp-surface);
@@ -349,7 +357,7 @@ button, #sign-in {
 .btn-toggle { font-weight: 560; background: none; box-shadow: none; padding-inline: 14px; }
 .btn-toggle[aria-pressed=true] { color: var(--fp-button-text); background: var(--fp-button-bg); }
 .btn-icon { display: grid; place-items: center; width: var(--control); padding: 0; border: 0; background: none; box-shadow: none; }
-:disabled { cursor: not-allowed; opacity: .58; }
+:disabled, [aria-disabled=true] { cursor: not-allowed; opacity: .58; }
 /* These also say where you are and how urgent a row is, so an open editor does not fade them. */
 :is(#workspace-views [aria-pressed=true], .row-action):disabled { opacity: 1; }
 :focus-visible { outline: 3px solid var(--fp-focus); outline-offset: 2px; }
@@ -401,7 +409,7 @@ form .actions { margin-top: var(--ds-space-3); }
 
 /* A sheet: anything you read or fill in, laid on the board. */
 .filter-popover, #task-editor, #event-editor, #share-preview, #project-tools[open], #source-form, #note-editor,
-#source-detail, #ai-panel, #gmail-panel, #calendar-panel, #slack-panel, #grant-access, #access-profile,
+#source-detail, #ai-panel, #gmail-panel, #gmaildraft-panel, #ai-replies-panel, #calendar-panel, #slack-panel, #grant-access, #access-profile,
 #feedback-form, #data-actions, #ai-quality, #notes-items li,
 .preferences, #invitations-panel, .workspace-utilities > #create-workspace, #help,
 #workspace:has(#workspace-views[hidden]) .app-sidebar > section {
@@ -914,11 +922,11 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 #notes-items .actions + .actions, #notes-items .actions:has(> p) { padding: 10px 22px 10px; gap: 10px; }
 
 #inbox-panel > .work-toolbar, #notes-panel > .work-toolbar { margin-bottom: 14px; }
-:is(#ai-panel, #gmail-panel, #calendar-panel, #slack-panel, #notes-panel) > p, #grant-help { max-width: 72ch; }
-:is(#ai-panel, #gmail-panel, #calendar-panel, #slack-panel) > p { font-size: var(--small); color: var(--fp-muted); }
+:is(#ai-panel, #gmail-panel, #gmaildraft-panel, #ai-replies-panel, #calendar-panel, #slack-panel, #notes-panel) > p, #grant-help { max-width: 72ch; }
+:is(#ai-panel, #gmail-panel, #gmaildraft-panel, #ai-replies-panel, #calendar-panel, #slack-panel) > p { font-size: var(--small); color: var(--fp-muted); }
 #source-items { margin-block: 12px; }
 #source-items .chip { margin: 0; }
-#source-items time { min-width: 6rem; text-align: end; font-stretch: var(--ds-condensed); font-weight: 560; }
+#source-items time { min-width: 6rem; margin-inline-start: auto; text-align: end; font-stretch: var(--ds-condensed); font-weight: 560; }
 #source-items .chip[data-state="pending_review"] { background: var(--fp-tone-warn-bg); color: var(--fp-tone-warn-text); }
 #source-items .chip[data-state="accepted"] { background: var(--fp-tone-done-bg); color: var(--fp-tone-done-text); }
 #source-items li:has(.chip[data-state="pending_review"]) > .strip-holder { background: var(--fp-ask); }
@@ -938,6 +946,48 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 #preview-excerpt { font-weight: 430; line-height: 1.55; }
 #source-detail > .actions { margin-top: 12px; }
 #email-suggestions button { text-align: start; overflow-wrap: anywhere; }
+
+/* The reply is a letter on the same sheet as the email it answers: account, recipient and
+   subject on top, the text under them, its length and Save text at the foot. What the reply
+   is waiting for is a strip below, with the holder colors used everywhere else. */
+#reply-panel { max-width: 48rem; margin-top: 26px; padding-top: 20px; border-top: var(--line); }
+#reply-panel h4 { margin: 0; font-size: 1.375rem; line-height: 1.2; }
+#reply-notice { margin: 6px 0 0; }
+#reply-count, #reply-ai-disclosure { font-size: var(--small); color: var(--fp-muted); }
+#reply-fields, #reply-form { margin: 14px 0 0; border: 1px solid var(--fp-control-border); border-radius: 3px; }
+#reply-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+#reply-fields > * { margin: 0; padding: 8px 14px; }
+#reply-fields dd { padding-inline-start: 0; font-weight: 600; overflow-wrap: anywhere; }
+#reply-fields > :not(:nth-last-child(-n+2)) { border-bottom: var(--line); }
+#reply-fields + [hidden] + [hidden] + #reply-form { margin-top: -1px; border-start-start-radius: 0; border-start-end-radius: 0; }
+#reply-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+#reply-form label { grid-column: 1 / -1; margin: 10px 14px 0; }
+#reply-body { grid-column: 1 / -1; width: 100%; min-height: 13rem; padding: 6px 14px 12px; line-height: 1.55; border: 0; background: none; }
+#reply-body:focus-visible { outline-offset: -3px; }
+#reply-count { margin: 0; padding: 12px 14px; }
+#reply-save-text { margin: 8px 10px 11px 0; }
+#reply-to-warning, #reply-ai, #reply-other { margin: 10px 0 0; padding: 12px 14px; border-radius: 3px; background: var(--fp-surface-alt); }
+#reply-to-warning { color: var(--fp-tone-warn-text); background: var(--fp-tone-warn-bg); }
+:is(#reply-ai, #reply-other) p { margin: 0 0 10px; }
+#reply-other-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+#reply-state:not(:empty) {
+  margin: 14px 0 0; padding: 11px 14px 12px 24px; border-radius: 3px; font-weight: 620;
+  background: var(--fp-surface-alt); box-shadow: inset 10px 0 0 var(--fp-ask);
+}
+#reply-panel[data-state=saved] #reply-state { box-shadow: inset 10px 0 0 var(--fp-done); }
+#reply-panel[data-state=failed] #reply-state { box-shadow: inset 10px 0 0 var(--fp-late); }
+#reply-panel[data-state=saving] #reply-state { box-shadow: inset 10px 0 0 var(--fp-plain); }
+#reply-panel > .actions { margin-top: 14px; }
+#reply-status { margin-bottom: 0; }
+/* Room for both: the email stays in view while its answer is written. */
+@media (min-width: 76rem) {
+  #source-detail:has(> #reply-panel:not([hidden])) {
+    display: grid; column-gap: 32px; align-items: start;
+    grid-template: repeat(14, auto) 1fr / minmax(0, 1fr) minmax(0, 1.1fr);
+    > * { grid-column: 1; }
+    > #reply-panel { grid-area: 1 / 2 / -1; align-self: stretch; margin: 0; padding: 0 0 0 32px; border: 0; border-inline-start: var(--line); }
+  }
+}
 
 #access-profile { display: grid; gap: 2px 20px; margin-block: 0 16px; }
 #access-profile dd, #workspace-members strong, #access-history li { overflow-wrap: anywhere; }
@@ -1082,5 +1132,5 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   #month-grid { padding: 4px 3px 3px; gap: 3px; }
   #month-grid small { min-width: 18px; padding: 0 4px 1px; font-size: .75rem; }
   #source-detail { padding: var(--sheet); }
-  #source-items time { min-width: 0; margin-inline-start: auto; }
+  #source-items time { min-width: 0; }
 }
