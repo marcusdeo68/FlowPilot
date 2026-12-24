@@ -77,8 +77,10 @@ text are refused) and tests in `test_strip_board_browser.py` for the rail and th
 
 ## Validation
 
-The pull request's CI run is the record of totals. All pages were looked at in light and dark
-at 1440, 1024, 390 and 320 px with synthetic data.
+The pull request's CI run is the record of totals. Nineteen fixed pages were looked at in light
+and dark at 1440, 1024, 390 and 320 px with synthetic data. The busy, unavailable, invalid
+request and could not complete pages use the same page function and were not looked at. Of the
+workspace pages, a selection of the pictures was looked at.
 
 ## Limits
 
