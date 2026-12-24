@@ -215,6 +215,12 @@ def test_delete_keeps_sources_and_accepted_suggestion(workspace_client, setup):
 def test_work_item_foreign_keys_are_all_handled(pg):
     engine, _ = pg
     with engine.connect() as connection:
+        # Another test schema can have the same constraint name (FP-099).
+        connection.execute(
+            text("""CREATE TEMP TABLE unrelated (
+                n integer CONSTRAINT task_proposals_work_accepted CHECK (n > 0)
+            ) ON COMMIT DROP""")
+        )
         tables = set(
             connection.execute(
                 text("""SELECT c.conrelid::regclass::text FROM pg_constraint c
@@ -223,7 +229,8 @@ def test_work_item_foreign_keys_are_all_handled(pg):
         )
         check = connection.execute(
             text("""SELECT pg_get_constraintdef(oid) FROM pg_constraint
-            WHERE conname='task_proposals_work_accepted'""")
+            WHERE conrelid='task_proposals'::regclass
+              AND conname='task_proposals_work_accepted'""")
         ).scalar_one()
     # A new reference to work_items must be handled by delete_work.
     # The calendar ledger handles itself: ON DELETE SET NULL leaves a tombstone (0117).

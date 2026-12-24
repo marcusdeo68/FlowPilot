@@ -13,6 +13,18 @@ chose, and one endpoint leaves one rule to check.
 **No audit event:** Changing or clearing a name is not recorded, an exception to append-only
 audit events. A record of old names would outlive the person's choice to remove them, and
 history already records who did what by user ID.
+## 0069 - Rows are strips, and color means state
+
+The workspace looks like a strip board: each row is a strip with a colored holder, in a
+recessed bay. Holder color means late, due today, event or waiting for a decision, always
+with a word or icon as well. It never means a project, because project colors would compete
+with state and nobody chose them. This replaces decision 0052's accent per view and stripe
+under the header; its plain CSS, tokens and motion rules stay. Each view has one filled
+button. Archivo replaces Inter because its width axis covers wide headings and narrow dates
+in one same-origin file. Rejected: a card layout with a blue primary color (looks like
+every other app); sliding strips with animation (the motion rules stand; position is
+enough); a transform for the offset (it would capture the fixed details panel). See
+[0135](implementation/0135-strip-board.md).
 
 ## 0067 - Store how many AI candidates were skipped, as counts on the usage row
 

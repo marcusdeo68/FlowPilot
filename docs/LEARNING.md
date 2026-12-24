@@ -1,5 +1,17 @@
 # Learning guide for the current foundation
 
+## Checking a successful HTTP response
+
+Compare the HTML and missing content type cases in `tests/test_ai_anthropic.py`.
+Which one can still provide reliable token counts? Trace how [0145](implementation/0145-ai-bad-answer.md)
+decides what to charge when those counts are unknown.
+
+## Identifying a PostgreSQL constraint
+
+In [0146](implementation/0146-constraint-isolation.md), two tables have checks
+with the same name. Predict how many rows the query returns with and without
+the `conrelid` condition. Why would adding `LIMIT 1` make this test unreliable?
+
 ## Revealing controls on demand
 
 In Work items, open Filters & search using the keyboard and select High
@@ -949,6 +961,18 @@ Read [0140](implementation/0140-names.md). In `list_people` in `membership_servi
 `AND m.active` and predict which tests in `tests/test_display_names.py` fail. Put it back, then
 remove the `resolve_member` call instead and compare. Finally, run `unicodedata.normalize` on
 `"น้ำ"` with NFC and NFKC, and explain why a name is stored in one form but searched in the other.
+## A fixed panel inside a moving row
+
+Read [0135](implementation/0135-strip-board.md). In `workspace.css`, change the rule that
+slides late strips from `margin-inline` to `transform: translateX(...)`, open a late task on
+Today and see where its details panel goes. Then look up "containing block" for
+`position: fixed` and explain it.
+
+## A style allowed by its hash
+
+Read [0139](implementation/0139-sign-in-pages.md). Open `/api/v2/login`, and in the browser's
+console add a `<style>` element with `h1 { color: red }`. Read the message, then explain why
+the page's own style is applied and yours is not. What would `'unsafe-inline'` have allowed?
 
 ## Change one thing at a time
 

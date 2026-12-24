@@ -26,6 +26,7 @@ from flowpilot_api.login import (
     LoginConfig,
     TokenExchange,
 )
+from flowpilot_api.sign_in_page import STYLE
 from flowpilot_api.workspace_api import create_workspace_app
 from sqlalchemy import create_engine, text
 
@@ -36,9 +37,10 @@ CONFIG = LoginConfig(
 
 
 def assert_sign_in_csp(page, form_action):
-    style = re.search(r"<style>([^<]+)</style>", page.text)
-    assert style is not None
-    digest = base64.b64encode(hashlib.sha256(style.group(1).encode()).digest()).decode()
+    # The one style is the fixed text, so nothing from a request or provider can be in it.
+    assert re.findall(r"<style[^>]*>([^<]*)", page.text) == [STYLE]
+    assert " style=" not in page.text
+    digest = base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode()
     assert page.headers["content-security-policy"] == (
         f"default-src 'none'; form-action {form_action}; "
         f"base-uri 'none'; frame-ancestors 'none'; style-src 'sha256-{digest}'"
@@ -501,6 +503,7 @@ def test_exchange_or_strict_verification_failure_consumes_once(login_client, fai
         outcome["token"] = tokens[failure]
     response = complete(client, state)
     assert response.status_code == (503 if failure == "network" else 400)
+    assert_sign_in_csp(response, "'self'")
     assert client.cookies.get(COOKIE_NAME) is None and client.cookies.get(PENDING_COOKIE) is None
     client.cookies.set(PENDING_COOKIE, verifier, path=LOGIN_PATH)
     assert complete(client, state).status_code == 400 and len(calls) == 1
@@ -570,7 +573,13 @@ def test_completion_revalidates_origin_cookie_state_and_existing_session(login_c
         == 409
     )
     client.cookies.set(PENDING_COOKIE, verifier, path=LOGIN_PATH)
-    assert complete(client, state).status_code == 409
+    signed_in_already = complete(client, state)
+    assert_recovery_page(
+        signed_in_already,
+        409,
+        "Sign-in could not complete",
+        '<a href="/api/v2/workspace">Open FlowPilot</a>',
+    )
     assert client.cookies.get(COOKIE_NAME) == credential and len(calls) == 1
 
 
@@ -637,7 +646,7 @@ def test_login_start_limit_returns_busy_page_without_state(login_client, monkeyp
     assert busy.headers["content-type"].startswith("text/html")
     assert 3500 <= int(busy.headers["retry-after"]) <= 3600
     assert busy.headers["cache-control"] == "no-store"
-    assert "default-src 'none'" in busy.headers["content-security-policy"]
+    assert_sign_in_csp(busy, "'self'")
     assert "Sign-in is busy" in busy.text and "<form" not in busy.text
     assert "location" not in busy.headers and "set-cookie" not in busy.headers
     with engine.connect() as connection:
@@ -854,7 +863,7 @@ def test_unavailable_sign_in_storage_shows_the_unavailable_page(login_client, mo
     assert page.status_code == 503
     assert "Sign-in unavailable" in page.text and "location" not in page.headers
     assert page.headers["cache-control"] == "no-store"
-    assert "default-src 'none'" in page.headers["content-security-policy"]
+    assert_sign_in_csp(page, "'self'")
     assert client.cookies.get(PENDING_COOKIE) is None and calls == []
 
 
@@ -863,7 +872,8 @@ def assert_recovery_page(response, status, heading, link):
     assert response.status_code == status
     assert response.headers["content-type"].startswith("text/html")
     assert response.headers["cache-control"] == "no-store"
-    assert response.headers["content-security-policy"].startswith("default-src 'none'")
+    assert response.headers["referrer-policy"] == "strict-origin"
+    assert_sign_in_csp(response, "'self'")
     assert f"<h1>{heading}</h1>" in response.text
     assert link in response.text
     assert "detail" not in response.text and "location" not in response.headers

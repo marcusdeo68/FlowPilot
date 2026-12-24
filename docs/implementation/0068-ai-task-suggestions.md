@@ -207,7 +207,7 @@ date 4 December; **Accept and create task** creates a private task as before.
 
 ## Deviations from the plan
 
-- **No `temperature`.** The current SDK (anthropic 2.15) sends API version
+- **No `temperature`.** The SDK (anthropic 2.15 then, 2.20 since 0134) sends API version
   `2026-10-21`, which rejects any sampling parameter, and Claude Haiku 5.5
   rejects non-default sampling values on every API version. The forced tool,
   strict schema, and deterministic post-processing provide the repeatability.

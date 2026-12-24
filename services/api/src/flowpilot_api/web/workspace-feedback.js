@@ -71,12 +71,12 @@ function createWorkspaceFeedback({
     const parts = [categories[item.category] || "Other", new Date(item.created_at).toLocaleString()];
     if (item.screen && Object.hasOwn(screens, item.screen)) parts.push(`Screen: ${screens[item.screen]}`);
     meta.textContent = parts.join(" · ");
-    row.append(text, meta);
+    row.append(stripHolder("feedback"), text, meta);
     if (session?.can_write) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "Delete feedback";
-      remove.className = "btn-danger";
+      remove.className = "btn-quiet btn-danger";
       remove.addEventListener("click", () => void deleteEntry(item.id, row, remove));
       row.append(remove);
     }

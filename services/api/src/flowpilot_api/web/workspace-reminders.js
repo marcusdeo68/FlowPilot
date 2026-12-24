@@ -399,6 +399,7 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
           const button = document.createElement("button");
           button.type = "button";
           button.textContent = name;
+          button.className = "btn-quiet";
           button.setAttribute("aria-label", name + " " + item.title);
           button.dataset.reminderAction = name;
           button.addEventListener("click", () => {
@@ -406,7 +407,10 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
           });
           actions.append(button);
         }
-        row.append(title, label, actions);
+        const event = item.key.startsWith("event:");
+        // Yellow means due today; a heads-up for a later day is not (0090).
+        const tone = event ? "event" : item.key.endsWith(":before") ? "" : "due";
+        row.append(stripHolder(event ? "calendar" : "work", tone), title, label, actions);
         return row;
       }));
       if (oldIndex >= 0 && action && next.length) {

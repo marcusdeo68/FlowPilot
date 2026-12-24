@@ -8,6 +8,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+import test_ai_anthropic as adapter
 from alembic import command
 from fastapi.testclient import TestClient
 from flowpilot_api import ai_anthropic, delete_ai_data, purge_expired, retention
@@ -450,6 +451,22 @@ def test_repeated_request_id_returns_409_without_a_second_call(ai_client):
 
 
 # Model failures ---------------------------------------------------------------------------------
+
+
+def test_bad_model_response_creates_no_suggestions(ai_client, caplog):
+    client, workspace, _, _, sign, model, engine = ai_client
+    consent(client, sign)
+    provider, seen = adapter.bad_body("not JSON")
+    model.respond = provider.complete
+    response = suggest(client, workspace, sign)
+    assert scalar(engine, "SELECT count(*) FROM source_items") == 0
+    assert scalar(engine, "SELECT count(*) FROM task_proposals") == 0
+    [row] = usage_rows(engine)
+    assert response.status_code == 502 and len(seen) == 1
+    assert adapter.MARKER not in response.text + caplog.text
+    assert row["settled_at"] is not None and row["outcome"] == "provider_error"
+    assert row["input_tokens"] is None and row["output_tokens"] is None
+    assert row["cost_microusd"] == row["reserved_microusd"] > 0
 
 
 @pytest.mark.parametrize(

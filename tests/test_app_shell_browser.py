@@ -59,26 +59,43 @@ def test_wide_screens_put_the_switcher_and_views_beside_the_workspace(login_brow
         expect(icons.nth(index)).to_have_attribute("aria-hidden", "true")
 
 
-def test_the_pressed_view_shows_its_icon_and_the_panel_takes_its_accent(login_browser):
+def test_the_open_view_is_a_tab_in_the_strip_color(login_browser):
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
     lb.create_workspace_in_browser(page, origin, "Accent workspace")
+    # Colors change over 150 ms, which would make the reads below race the switch.
+    page.emulate_media(reduced_motion="reduce")
     read = """() => {
         const css = (s, p) => getComputedStyle(document.querySelector(s))[p];
+        const tab = name => ({
+            icon: css("#show-" + name + " .icon", "color"),
+            text: css("#show-" + name, "color"),
+            fill: css("#show-" + name, "backgroundColor"),
+        });
         return {
-            pressedIcon: css("#show-work .icon", "color"),
-            pressedText: css("#show-work", "color"),
-            idleIcon: css("#show-notes .icon", "color"),
-            workTop: css("#work-panel", "borderTopColor"),
-            todayIcon: css("#show-today .icon", "color"),
+            work: tab("work"), today: tab("today"), notes: tab("notes"),
+            strip: css("#task-editor", "backgroundColor"),
+            ink: css("#task-editor", "color"),
+            // The tab runs into the board, so nothing separates it from the page it opens.
+            gap: document.querySelector("#show-work").getBoundingClientRect().right
+                - document.querySelector(".app-content").getBoundingClientRect().left,
         };
     }"""
     before = page.evaluate(read)
-    assert before["pressedIcon"] == before["pressedText"]
-    assert before["idleIcon"] != before["pressedIcon"]
+    open_tab = {"icon": before["ink"], "text": before["ink"], "fill": before["strip"]}
+    assert before["work"] == open_tab
+    assert abs(before["gap"]) < 1
+    assert before["today"] == before["notes"]
+    assert before["today"]["fill"] != open_tab["fill"]
+    assert before["today"]["icon"] != open_tab["icon"]
     mobile.view(page, "Today")
+    # The pointer is still on the tab it opened, which must look open all the same.
+    assert page.evaluate("document.querySelector('#show-today').matches(':hover')")
+    assert page.evaluate(read)["today"] == open_tab
+    page.mouse.move(700, 850)
     after = page.evaluate(read)
-    assert after["workTop"] == before["todayIcon"] != before["workTop"]
+    assert after["today"] == open_tab
+    assert after["work"] == before["today"]
     events, reviews = today_summary_boxes(page)
     assert abs(events["y"] - reviews["y"]) < 1
     assert events["right"] <= reviews["x"]
@@ -196,7 +213,7 @@ def test_rail_search_and_project_switch_preserve_workspace_boundaries(login_brow
     page.reload()
     expect(page.locator("#work-items > li")).to_have_count(2)
     page.evaluate("document.fonts.ready")
-    assert page.evaluate("document.fonts.check('500 14px Inter')")
+    assert page.evaluate("document.fonts.check('500 14px Archivo')")
     assert box(page, "#app-sidebar")["width"] == 240
     page.get_by_role("button", name="Collapse sidebar").click()
     expect(page.locator("#app-sidebar")).to_be_hidden()

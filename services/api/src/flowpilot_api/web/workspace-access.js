@@ -71,7 +71,7 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     const own = member.user_id === context.id;
     title.textContent = member.user_id + (own ? " (you)" : "");
     detail.textContent = describe(member.role, member.active);
-    row.append(title, detail);
+    row.append(stripHolder("access"), title, detail);
     if (!context.canWrite) return row;
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -91,7 +91,7 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.textContent = member.active ? "Remove access" : "Reactivate access";
-    toggle.className = member.active ? "btn-danger" : "btn-secondary";
+    toggle.className = member.active ? "btn-quiet btn-danger" : "btn-quiet";
     toggle.addEventListener("click", () => {
       if (own && member.active && !window.confirm("Remove your own access to this workspace?")) return;
       updateMember(member, member.role, !member.active);
@@ -121,12 +121,12 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     const row = document.createElement("li");
     const detail = document.createElement("span");
     detail.textContent = `${invitation.recipient_id} · ${labels[invitation.role]} · Expires ${new Date(invitation.expires_at).toLocaleString()}`;
-    row.append(detail);
+    row.append(stripHolder("mail"), detail);
     if (context.canWrite) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = "Revoke invitation";
-      button.className = "btn-danger";
+      button.className = "btn-quiet btn-danger";
       button.addEventListener("click", () => void write(
         "/invitations/" + encodeURIComponent(invitation.id) + "/revoke", "POST",
         { expected_version: invitation.version }, "Invitation revoked.",
