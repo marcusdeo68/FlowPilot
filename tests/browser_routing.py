@@ -9,6 +9,7 @@ def keep_interception_on(context):
     page.route() returns, and what the page sends in between goes to the real server. A route
     that matches nothing switches it on before the page opens, and nothing switches it off.
 
-    Do not use it where the test checks CORS: Playwright then answers preflights itself.
+    Do not use it where the test checks CORS, because Playwright then answers preflights itself,
+    or reads the browser's own headers: all_headers() then leaves out Sec-Fetch-*.
     """
     context.route("**/flowpilot-test-never-requested", lambda route: route.abort())

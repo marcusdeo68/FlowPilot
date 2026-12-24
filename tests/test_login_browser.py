@@ -56,6 +56,7 @@ def login_browser(
     login_browser_provider_logout,
     login_browser_context,
     login_browser_engine,
+    login_browser_interception,
 ):
     if os.environ.get("FLOWPILOT_BROWSER_TESTS") != "1":
         pytest.skip(
@@ -219,7 +220,7 @@ def login_browser(
             browser = browser_type.launch(headless=login_browser_headless)
             try:
                 context = browser.new_context(ignore_https_errors=True, **login_browser_context)
-                if login_browser_engine == "chromium":  # The smoke tests add no routes.
+                if login_browser_interception:
                     keep_interception_on(context)
                 page = context.new_page()
                 page.set_default_timeout(10000)
@@ -263,6 +264,7 @@ def go_to_provider(page, provider):
     assert query["scope"] == ["flowpilot:read flowpilot:write"]
 
 
+@pytest.mark.parametrize("login_browser_interception", [False], ids=["own-headers"])
 def test_cross_site_login_continues_into_session_reload_write_logout(login_browser):
     page, context, origin, provider, _, calls = login_browser
     go_to_provider(page, provider)
@@ -337,6 +339,7 @@ def test_cross_site_login_continues_into_session_reload_write_logout(login_brows
     assert not any(cookie["name"] == COOKIE_NAME for cookie in context.cookies())
 
 
+@pytest.mark.parametrize("login_browser_interception", [False], ids=["own-headers"])
 def test_cross_site_callback_cannot_replace_session_hidden_by_strict_cookie(login_browser):
     page, context, origin, provider, sign, calls = login_browser
     go_to_provider(page, provider)

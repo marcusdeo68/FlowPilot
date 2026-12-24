@@ -22,7 +22,7 @@ after the sign-out was a 401, so the tab correctly hid its workspace, and the cl
 
 - `keep_interception_on(context)` in `tests/browser_routing.py` installs one route that matches
   nothing before the context opens a page. The shared fixtures call it for Chromium, as do the
-  tests that open a second person's browser and add routes there.
+  tests that open a second person's browser and add routes there. No assertion was changed for it.
 - `test_sign_out_forgets_the_place_and_another_tab_stops_saving` now fixes the order. It holds
   the second tab's background answers, waits until that tab has heard of the sign-out, and makes
   the choice. Then it lets the answers through and checks that the tab says the session ended,
@@ -35,6 +35,11 @@ after the sign-out was a 401, so the tab correctly hid its workspace, and the cl
   lines in `tests/` that use `times=1` without touching them.
 - **`tests/test_session_browser.py` does not use it.** That file checks cross-site requests, and
   Playwright answers CORS preflights itself while a route is installed.
+- **The two cross-site sign-in tests opt out** through the `login_browser_interception` fixture.
+  They read the browser's own headers, and Playwright's `all_headers()` leaves out `Sec-Fetch-*`
+  while a route is installed. The server still receives them: a comparison of links, form posts
+  with a redirect, `fetch` and a cross-site `no-cors` post gave the same `Sec-Fetch-*`, `Origin`,
+  `Referer` and cookie headers with and without a route. Its checks are tested as before.
 - **The late 401 is tested, not avoided.** It is what a person with two tabs can meet.
 
 ## Example
