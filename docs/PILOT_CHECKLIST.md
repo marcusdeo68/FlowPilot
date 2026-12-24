@@ -106,7 +106,7 @@ secrets or personal details here.
 
 - [ ] `python -m flowpilot_api.check_railway <url>` passes all public checks.
 - [ ] Sign in as test user 1 and check:
-  - the header shows their ID;
+  - the sidebar shows their name, or their sign-in ID if they have not added one;
   - the session survives 20 idle minutes;
   - **Sign out** asks for a password on the next sign-in.
 - [ ] Test user 2 cannot see user 1's work.
@@ -183,7 +183,10 @@ secrets or personal details here.
 > and page path. FlowPilot stores what you enter (tasks (including checklist
 > steps and repeat settings), events, notes, and sources) and each workspace's history, which is kept while the workspace
 > exists. It also keeps an account record that links a random FlowPilot user ID
-> to your Auth0 account, and your workspace memberships and invitations. It also
+> to your Auth0 account, and your workspace memberships and invitations. If you
+> add your name under **Invitations**, FlowPilot keeps it until you change or
+> clear it, or your account is removed. It can be any name you like. FlowPilot
+> does not take it from Auth0. It also
 > keeps sign-in records: sign-in attempts for at least 7 days after they expire,
 > and sessions for at least 30 days after they end. They are removed at the
 > next cleanup after that. It also keeps feedback you send, until you delete it
@@ -254,8 +257,13 @@ secrets or personal details here.
 > you used last, without any titles, so FlowPilot reopens there. Sign out
 > removes it.
 >
-> **Who can see it.** I run the database and can technically read it, so
-> please don't add anything sensitive.
+> **Who can see it.** People who are in a shared workspace with you can see
+> your name, if you added one, and your FlowPilot user ID. People you have only
+> exchanged an invitation with cannot see your name. If you leave or are
+> removed, people there no longer see your name, only your user ID beside things
+> you did. The workspace's owners also still see your user ID in the list of
+> members, marked as inactive. FlowPilot does not check names. I run the
+> database and can technically read it, so please don't add anything sensitive.
 >
 > **Your controls.** In **Your data** you can:
 > - download a copy;
@@ -265,6 +273,9 @@ secrets or personal details here.
 >   the workspace;
 > - delete a workspace where you are the only member. This removes everything
 >   in it except a small record of its ID, who deleted it, and when.
+>
+> Under **Invitations**, you can change or clear your name at any time.
+> FlowPilot does not keep your earlier names.
 >
 > In **Notes**, you can also permanently delete a note after archiving it.
 > Copies you sent to **Private inbox** stay there. In **Work items**, you can

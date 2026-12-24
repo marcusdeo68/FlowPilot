@@ -1,9 +1,15 @@
 "use strict";
 
-function createWorkspaceAccess({ request, expired, lockNavigation, deny, refreshContext }) {
+function createWorkspaceAccess({ request, expired, lockNavigation, deny, changeName, refreshContext }) {
   const profile = document.querySelector("#access-profile");
   const ownRole = document.querySelector("#access-role");
   const ownId = document.querySelector("#access-user-id");
+  const ownNameText = document.querySelector("#access-name");
+  const ownAccount = document.querySelector("#access-account");
+  const changeNameButton = document.querySelector("#change-name");
+  const peoplePanel = document.querySelector("#access-people");
+  const people = document.querySelector("#workspace-people");
+  const peopleLimit = document.querySelector("#people-limit");
   const admin = document.querySelector("#access-admin");
   const roster = document.querySelector("#workspace-members");
   const history = document.querySelector("#access-history");
@@ -23,6 +29,8 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     membership_changed: "Membership changed",
   };
   let context;
+  // User ID to name or null, for the active members only (0140).
+  let names = new Map();
   let generation = 0;
   let saving = false;
 
@@ -33,29 +41,35 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     lockNavigation(value);
   }
 
-  function clearAdmin() {
-    admin.hidden = form.hidden = true;
+  function clearLists() {
+    names = new Map();
+    peoplePanel.hidden = admin.hidden = form.hidden = true;
+    people.replaceChildren();
     roster.replaceChildren();
     history.replaceChildren();
     outgoing.replaceChildren();
     form.reset();
   }
 
+  function clearProfile() {
+    profile.hidden = refresh.hidden = true;
+    ownRole.textContent = ownId.textContent = ownNameText.textContent = ownAccount.textContent = "";
+  }
+
   function clear() {
     generation += 1;
     context = undefined;
-    profile.hidden = refresh.hidden = true;
-    ownRole.textContent = ownId.textContent = status.textContent = feedback.textContent = "";
-    clearAdmin();
+    clearProfile();
+    status.textContent = feedback.textContent = "";
+    clearLists();
     setSaving(false);
   }
 
   function unavailable() {
     generation += 1;
     context = undefined;
-    profile.hidden = refresh.hidden = true;
-    ownRole.textContent = ownId.textContent = "";
-    clearAdmin();
+    clearProfile();
+    clearLists();
     deny();
     status.textContent = "Access details are unavailable. Refresh workspaces to check your role.";
   }
@@ -64,25 +78,62 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     return labels[role] + " · " + (active ? "Active" : "Inactive");
   }
 
-  function renderMember(member) {
+  // A name is whatever its owner typed. It is plain text in an element of its own, so it can
+  // neither reorder nor stand in for the ID, which always follows it.
+  function isolate(name) {
+    const text = document.createElement("bdi");
+    text.textContent = name;
+    return text;
+  }
+
+  function idCode(id, whole = false) {
+    const code = document.createElement("code");
+    code.textContent = "ID " + (whole ? id : id.slice(0, 8));
+    return code;
+  }
+
+  // Someone who left has no entry, so only the ID remains.
+  function describePerson(id) {
+    return names.get(id) ? [isolate(names.get(id)), " ", idCode(id)] : [idCode(id)];
+  }
+
+  // For controls: the ID comes first, because a name could be made to read like another.
+  function spoken(id) {
+    return "ID " + id + (names.get(id) ? ", " + names.get(id) : "");
+  }
+
+  function personRow(id, whole) {
     const row = document.createElement("li");
-    const title = document.createElement("strong");
+    row.append(stripHolder("access"));
+    if (names.has(id)) {
+      const title = document.createElement("strong");
+      title.append(names.get(id) ? isolate(names.get(id)) : "No name yet");
+      if (id === context.id) title.append(" (you)");
+      row.append(title);
+    }
+    row.append(idCode(id, whole));
+    return row;
+  }
+
+  function renderMember(member) {
+    const row = personRow(member.user_id, true);
     const detail = document.createElement("span");
     const own = member.user_id === context.id;
-    title.textContent = member.user_id + (own ? " (you)" : "");
+    detail.className = "person-role";
     detail.textContent = describe(member.role, member.active);
-    row.append(stripHolder("access"), title, detail);
+    row.append(detail);
     if (!context.canWrite) return row;
     const actions = document.createElement("div");
     actions.className = "actions";
     if (member.active) {
       const role = document.createElement("select");
-      role.setAttribute("aria-label", "Role for " + member.user_id);
+      role.setAttribute("aria-label", "Role for " + spoken(member.user_id));
       role.append(...Object.entries(labels).map(([value, label]) => new Option(label, value)));
       role.value = member.role;
       const change = document.createElement("button");
       change.type = "button";
       change.textContent = "Save role";
+      change.setAttribute("aria-label", "Save role for " + spoken(member.user_id));
       change.disabled = true;
       role.addEventListener("change", () => { change.disabled = role.value === member.role; });
       change.addEventListener("click", () => updateMember(member, role.value, true));
@@ -91,6 +142,7 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.textContent = member.active ? "Remove access" : "Reactivate access";
+    toggle.setAttribute("aria-label", toggle.textContent + " for " + spoken(member.user_id));
     toggle.className = member.active ? "btn-quiet btn-danger" : "btn-quiet";
     toggle.addEventListener("click", () => {
       if (own && member.active && !window.confirm("Remove your own access to this workspace?")) return;
@@ -107,10 +159,11 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     const details = document.createElement("span");
     const when = document.createElement("time");
     name.textContent = operationLabels[change.operation];
-    details.textContent = `${change.target_id} · ${describe(change.to_role, change.to_active)} · version ${change.membership_version}`;
-    if (change.from_role) details.textContent += ` · previously ${describe(change.from_role, change.from_active)}`;
+    details.append(...describePerson(change.target_id),
+      ` · ${describe(change.to_role, change.to_active)} · version ${change.membership_version}`);
+    if (change.from_role) details.append(` · previously ${describe(change.from_role, change.from_active)}`);
     const actor = document.createElement("span");
-    actor.textContent = "Changed by " + change.actor_id;
+    actor.append("Changed by ", ...describePerson(change.actor_id));
     when.dateTime = change.created_at;
     when.textContent = new Date(change.created_at).toLocaleString();
     row.append(name, details, actor, when);
@@ -137,20 +190,32 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
   }
 
   async function load(message = "") {
-    if (context?.role !== "owner" || saving) return;
+    if (!context?.role || saving) return;
     const version = ++generation;
     const path = context.path;
-    clearAdmin();
+    const owner = context.role === "owner";
+    clearLists();
     refresh.disabled = true;
     feedback.textContent = message;
     status.textContent = "Loading access details…";
     try {
-      const [members, changes, invitations] = await Promise.all([
-        request(path + "/members?limit=100"),
-        request(path + "/membership-history?limit=20"),
-        request(path + "/invitations?limit=20"),
+      const [present, members, changes, invitations] = await Promise.all([
+        request(path + "/people?limit=100"),
+        ...owner ? [
+          request(path + "/members?limit=100"),
+          request(path + "/membership-history?limit=20"),
+          request(path + "/invitations?limit=20"),
+        ] : [],
       ]);
       if (version !== generation) return;
+      names = new Map(present.map(person => [person.user_id, person.display_name]));
+      status.textContent = "";
+      if (!owner) {
+        people.replaceChildren(...present.map(person => personRow(person.user_id, false)));
+        peopleLimit.hidden = present.length < 100;
+        peoplePanel.hidden = false;
+        return;
+      }
       roster.replaceChildren(...members.map(renderMember));
       history.replaceChildren(...changes.map(renderChange));
       outgoing.replaceChildren(...invitations.map(renderInvitation));
@@ -159,7 +224,6 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
       historyLimit.hidden = changes.length < 20;
       form.hidden = !context.canWrite;
       admin.hidden = false;
-      status.textContent = "";
     } catch (failure) {
       if (version !== generation || expired(failure)) return;
       if (failure === 403 || failure === 404) unavailable();
@@ -224,7 +288,10 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
     }, message, member.user_id === context?.id);
   }
 
+  function showName(name) { ownNameText.textContent = name || "Not set"; }
+
   refresh.addEventListener("click", () => void load());
+  changeNameButton.addEventListener("click", changeName);
   form.addEventListener("submit", event => {
     event.preventDefault();
     const id = grantId.value.trim();
@@ -246,9 +313,17 @@ function createWorkspaceAccess({ request, expired, lockNavigation, deny, refresh
       profile.hidden = false;
       ownRole.textContent = labels[current.role];
       ownId.textContent = current.id;
-      refresh.hidden = current.role !== "owner";
+      ownAccount.textContent = current.account;
+      showName(current.name);
+      changeNameButton.hidden = !current.canWrite;
+      refresh.hidden = false;
       void load();
     },
     showFeedback(message) { feedback.textContent = message; },
+    renamed(name) {
+      if (profile.hidden) return;
+      showName(name);
+      void load();
+    },
   };
 }

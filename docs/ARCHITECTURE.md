@@ -108,6 +108,11 @@ origin/audience binding, absolute expiry and atomic lifecycle audit.
 services continue to recheck stored permissions. It does not connect the dashboard
 or configure a login provider. See [0012](implementation/0012-browser-sessions.md).
 
+Increment 0140 adds `users.display_name`, one optional name per account.
+`display_names.py` decides what a name may be. `MembershipService.list_people` is the only
+query that returns other people's names; it requires the reader and each listed person to
+be active members. See [0140](implementation/0140-names.md).
+
 Increment 0008 adds `MembershipService` and a shared stored-membership resolver.
 Workspace creation establishes the verified caller as owner with an atomic audit.
 Role/active-state changes lock the workspace before actor/target memberships and

@@ -75,6 +75,7 @@ from flowpilot_api.membership_service import (
 )
 from flowpilot_api.my_data import ExportConflict, ExportTooLarge, MyDataService
 from flowpilot_api.my_data_routes import my_data_routes
+from flowpilot_api.name_routes import name_routes
 from flowpilot_api.notes import NoteNotFound, NotesService
 from flowpilot_api.notes_routes import notes_routes
 from flowpilot_api.proposal_routes import proposal_routes
@@ -1102,6 +1103,7 @@ def create_workspace_app(
     ):
         return service.history(user.principal, workspace_id, work_id)
 
+    app.include_router(name_routes(memberships, read_identity, write_identity))
     proposals = ProposalService(engine)
     app.include_router(proposal_routes(proposals, read_identity, write_identity))
     app.include_router(notes_routes(NotesService(engine), proposals, read_identity, write_identity))

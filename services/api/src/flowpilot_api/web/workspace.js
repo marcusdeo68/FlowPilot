@@ -175,6 +175,7 @@ let workQuery = "";
 let quickWorkView;
 let dueFilterDate = "";
 let ownId;
+let ownName = "";
 let editingTask;
 let taskOpener;
 let loadedTitle;
@@ -349,6 +350,7 @@ const access = createWorkspaceAccess({
     syncWorkControls();
   },
   deny: clearWorkspaceWriteHint,
+  changeName() { invitations.editName(); },
   async refreshContext(message, member) {
     const option = select.selectedOptions[0];
     if (member?.active) {
@@ -409,6 +411,10 @@ const invitations = createWorkspaceInvitations({
     invitations.show(id, session.can_write);
     loadSelectedWorkspaceView();
   },
+  named(name) {
+    showOwnName(name);
+    access.renamed(ownName);
+  },
   async refreshWorkspace(preferred, message) {
     const version = sessionVersion;
     const loading = loadWorkspaces(undefined, preferred);
@@ -421,6 +427,11 @@ const invitations = createWorkspaceInvitations({
     if (loaded === false) invitations.reload();
   },
 });
+
+function showOwnName(name) {
+  ownName = name ?? "";
+  if (session) accountSubject.textContent = ownName || session.subject;
+}
 
 // Anything is imported into the open workspace, and only with write access to it.
 const importTarget = () => (canWriteWork() && select.value ? select.value : undefined);
@@ -553,6 +564,7 @@ function clearSession() {
   reminders.clear();
   session = undefined;
   ownId = undefined;
+  ownName = "";
   placePending = false;
   workspaceSelectionBusy = false;
   noWorkspaces = true;
@@ -672,6 +684,8 @@ function loadSelectedWorkspaceView(review) {
     if (session && select.value) {
       access.show({
         id: ownId,
+        name: ownName,
+        account: session.subject,
         role: select.selectedOptions[0]?.dataset.role,
         canWrite: session.can_write,
         path: "workspaces/" + encodeURIComponent(select.value),
@@ -2165,6 +2179,7 @@ async function loadWorkspaces(created, preferredId, restore = false) {
         const profile = await request("me");
         if (version !== sessionVersion) return;
         ownId = profile.id;
+        showOwnName(profile.display_name);
       } catch (status) {
         if (version !== sessionVersion || expired(status)) return;
         unregistered = status === 404;
@@ -2226,7 +2241,7 @@ async function loadWorkspaces(created, preferredId, restore = false) {
     if (noWorkspaces) workspaceView = "work";
     else if (reopen) restorePlace(reopen);
     syncWorkspaceNavigation();
-    invitations.show(ownId, session.can_write, unregistered);
+    invitations.show(ownId, session.can_write, unregistered, ownName);
     loadSelectedWorkspaceView();
     return true;
   } catch (status) {

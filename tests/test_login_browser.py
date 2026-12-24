@@ -3587,7 +3587,7 @@ def test_workspace_access_invitation_role_lifecycle_and_last_owner_conflict(logi
             panel.get_by_label("Access role", exact=True).select_option("observer")
             panel.get_by_role("button", name="Send invitation", exact=True).click()
             expect(outgoing.get_by_role("listitem")).to_contain_text(teammate_id)
-            expect(roster.get_by_text(teammate_id, exact=True)).to_have_count(0)
+            expect(roster.get_by_text(teammate_id)).to_have_count(0)
             recipient.get_by_role("button", name="Refresh invitations", exact=True).click()
             expect(incoming.get_by_text("Test access management", exact=True)).to_be_visible()
             expect(incoming.get_by_role("listitem")).to_contain_text("Observer")

@@ -129,6 +129,11 @@ a title to open it.
    waiting: choose **Go to invitations**, then **Accept invitation**.
 3. Switch between workspaces with the **Workspace** selector.
 
+To add a name, type it in **Your name (optional)** under **Invitations** and choose
+**Save name**. **Remove name** clears it, and **About your name** explains who can see it.
+**Workspace access** lists the people in a workspace. Two people can use the same name, so
+check the ID beside it.
+
 ### Your data
 
 Open **Settings**, then **Your data**. Choose **Download my data** for a copy of what you can
@@ -373,6 +378,11 @@ To delete a person's account data:
    ```
    Expect `Deleted N Gmail drafts connection(s), M pending connection(s), K
    connection event(s) and I reply draft record(s).`
+10. Delete the name they chose for shared workspaces:
+    ```
+    python -m flowpilot_api.delete_name --subject 'auth0|<user id from Auth0>'
+    ```
+    Expect `Deleted N name(s).`
 
 Their FlowPilot user ID remains, because shared items still point to it.
 
