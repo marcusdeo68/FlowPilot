@@ -2278,7 +2278,7 @@ def test_workspace_browser_today_events_render_retry_and_clear_on_workspace_chan
     open_workspace(page, origin, provider)
     workspace_id = create_workspace_in_browser(page, origin, "Workspace for Today events")
     base = f"/api/v2/workspaces/{workspace_id}"
-    path = base + "/work-events?limit=5"
+    path = base + "/work-events?limit=5&local_date=" + page.evaluate("() => localDate()")
     seed_browser_work(page, workspace_id, ["Overdue next to events"], due_date="2020-01-02")
     csrf = json.loads(fetch(page, "/api/v2/session")["text"])["csrf_token"]
     now = datetime.now(UTC).replace(microsecond=0)
