@@ -95,7 +95,7 @@ def test_download_and_leave_workspace(login_browser, pg):
         page.get_by_role("button", name="Confirm leaving", exact=True).click()
     assert left.value.status == 200
     selector = page.get_by_label("Workspace", exact=True)
-    expect(page.locator("#workspace-status")).to_contain_text("You left the workspace")
+    expect(page.locator("#workspace-outcome")).to_contain_text("You left the workspace")
     expect(selector).to_be_focused()
     expect(selector.locator(f'option[value="{team}"]')).to_have_count(0)
     expect(selector).to_have_value(own)
@@ -157,7 +157,7 @@ def test_sole_owner_deletes_workspace_after_typing_its_name(login_browser, pg):
     with page.expect_response(lambda r: r.url.endswith("/delete")) as deleted:
         delete.click()
     assert deleted.value.status == 204
-    expect(page.locator("#workspace-status")).to_contain_text("The workspace was deleted.")
+    expect(page.locator("#workspace-outcome")).to_contain_text("The workspace was deleted.")
     expect(page.locator("#first-run")).to_be_visible()
     with pg[0].connect() as connection:
         assert (
@@ -278,7 +278,7 @@ def test_answered_removal_moves_focus_only_when_it_was_lost(login_browser, pg, a
     url = f"{origin}/api/v2/workspaces/{workspace}/{action}"
     page.route(url, lambda route: held.append(route))
     selector, help_link = page.locator("#workspace-select"), page.locator("#open-help")
-    status = page.locator("#workspace-status")
+    status = page.locator("#workspace-outcome")
 
     def answer(code, *, moved=False):
         lb.open_navigation(page)
@@ -353,7 +353,7 @@ def test_removal_moves_focus_from_a_menu_button_that_goes_away(
     expect(menu).to_be_focused()
     route.continue_()
     message = "The workspace was deleted." if action == "delete" else "You left the workspace."
-    expect(page.locator("#workspace-status")).to_contain_text(message)
+    expect(page.locator("#workspace-outcome")).to_contain_text(message)
     expect(menu).to_be_hidden()
     expect(page.locator("#workspace-name")).to_be_focused()
 
@@ -374,7 +374,7 @@ def test_removal_keeps_focus_on_help_when_the_account_menu_moves(login_browser, 
         page.route(listing, lambda route: route.fulfill(status=503))
     page.locator("#open-help").focus()
     route.continue_()
-    expect(page.locator("#workspace-status")).to_contain_text("The workspace was deleted.")
+    expect(page.locator("#workspace-outcome")).to_contain_text("The workspace was deleted.")
     expect(page.locator("header #open-help")).to_be_focused()
 
 

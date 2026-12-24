@@ -228,7 +228,7 @@ def test_leaving_an_accepted_workspace_clears_the_accepted_message(login_browser
     page.get_by_role("button", name="Your data", exact=True).click()
     page.get_by_role("button", name="Leave workspace…", exact=True).click()
     page.get_by_role("button", name="Confirm leaving", exact=True).click()
-    expect(page.locator("#workspace-status")).to_contain_text("You left the workspace")
+    expect(page.locator("#workspace-outcome")).to_contain_text("You left the workspace")
     expect(feedback).to_have_text("")
 
 
@@ -280,7 +280,7 @@ def test_invitations_wait_while_a_workspace_is_deleted_or_left(login_browser, pg
     if answer == "confirmed":
         held[0].continue_()
         message = "The workspace was deleted." if action == "delete" else "You left the workspace."
-        expect(page.locator("#workspace-status")).to_contain_text(message)
+        expect(page.locator("#workspace-outcome")).to_contain_text(message)
         expect(selector).to_be_focused()
         expect(selector.locator(f'option[value="{gone}"]')).to_have_count(0)
     else:
