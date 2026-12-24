@@ -63,8 +63,8 @@ main::before, main::after {
 main::before { bottom: calc(100% + 8px); }
 main::after { top: calc(100% + 11px); }
 h1 { margin: 0; font-size: 2.125rem; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; }
-p { margin: 12px 0 0; }
-form { margin: 0; }
+p { margin: 14px 0 0; }
+form { margin: 8px 0 0; }
 button, p > a {
   display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 46px; margin-top: 12px; padding: 8px 22px;
   font: inherit; font-weight: 650; text-align: center; text-decoration-line: none; cursor: pointer;

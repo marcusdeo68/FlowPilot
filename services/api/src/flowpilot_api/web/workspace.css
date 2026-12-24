@@ -460,7 +460,8 @@ main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::after {
 }
 main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::before { bottom: calc(100% + 8px); }
 main:has(> #workspace[hidden]):has(> .actions > :not([hidden]))::after { top: calc(100% + 11px); }
-main:has(> #workspace[hidden]) > .actions { margin-top: 20px; }
+main:has(> #workspace[hidden]) > .actions { margin-top: 20px; gap: 8px 20px; }
+#about-flowpilot, #session-status { color: var(--fp-text); font-size: 1.0625rem; }
 #help { margin-block: 28px 48px; padding: 32px 36px; }
 #help h2 { margin-top: 32px; }
 
@@ -511,7 +512,7 @@ details:not([open]) > :not(summary) { display: none !important; }
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px;
   margin-bottom: 8px; padding: 6px 12px 0; border-radius: var(--ds-radius-md);
 }
-#invitation-notice p { flex: 1 1 9rem; margin: 0 0 4px; font-size: var(--small); line-height: 1.35; }
+#invitation-notice p { flex: 1 1 9rem; margin: 0; font-size: var(--small); line-height: 1.35; }
 #invitation-notice button { color: inherit; font-size: var(--small); }
 .app-sidebar:has(#workspace-views:not([hidden])) #invitation-notice { background: var(--fp-header-raised); }
 
@@ -702,9 +703,13 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   .work-entry > summary > span { border: 0; line-height: 1.6; }
   .work-entry > summary > span:empty { display: none; }
   /* The project takes what the other facts leave, so the date stays on their line. */
-  .row-project { flex: 1 1 0; min-width: 2.5rem; }
+  .row-project { flex: 1 1 0; }
   .row-project > span { display: block; white-space: nowrap; text-overflow: ellipsis; line-height: inherit; }
   .work-entry > summary > .row-date { margin-inline-start: auto; }
+}
+/* The narrowest phones have no room for a project beside a status, a priority and a date. */
+@container (max-width: 20rem) {
+  #work-items > li:not([data-status="open"], [data-priority="normal"]) .row-project { order: 1; flex-basis: 100%; }
 }
 /* Today puts what is late out of line. A bay slides out three strips at most. */
 #workspace:has(#show-today[aria-pressed=true]) #work-items > li[data-due="late"]:nth-child(-n+3),
@@ -998,11 +1003,17 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   #task-editor[data-mode=edit] .task-options-grid { grid-template-columns: minmax(0, 1fr); }
   #task-editor[data-mode=edit] #task-due-date { width: 100%; }
 }
-/* Help and Sign out stay in sight when the rail is taller than the screen. */
+/* Help and Sign out share a row, and stay in sight when the rail is taller than the screen.
+   An open panel needs that room, so they let go of the edge meanwhile. */
+@media (min-width: 60.01rem) {
+  #workspace-menu-panel > .account { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  #workspace-menu-panel > .account :is(button, a) { padding-inline: 12px 6px; }
+}
 @media (min-width: 40.01rem) and (min-height: 40rem) {
   .app-sidebar:has(#workspace-views:not([hidden])) > section { scroll-padding-block: 60px 120px; }
-  #workspace-menu-panel > .account {
-    position: sticky; z-index: 1; bottom: -12px; margin-bottom: -12px; padding-bottom: 12px; background: var(--fp-header-bg);
+  #workspace-menu-panel:not(:has(.workspace-utilities :is(details[open], [aria-expanded=true]))) > .account {
+    position: sticky; z-index: 1; bottom: -12px; margin-bottom: -12px; padding-bottom: 12px;
+    background: var(--fp-header-bg); box-shadow: 0 -2px 0 var(--fp-shadow);
   }
 }
 @media (max-width: 76rem) { :root { --gutter: 28px; --outer: 44px; } }
@@ -1028,9 +1039,8 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) #workspace-menu[aria-expanded=false] + .account,
   body:has(#workspace-menu[aria-expanded=false]):has(#workspace-views:not([hidden])) .app-sidebar > section:not(:has(#invitation-notice:not([hidden]))),
   #context-bar, #find-work kbd { display: none !important; }
-  .app-sidebar:has(#workspace-views:not([hidden])) > section { padding: 4px 12px 14px; }
-  #invitation-notice { margin-block: 2px 0; padding-block: 4px; }
-  #invitation-notice p { margin: 0; }
+  .app-sidebar:has(#workspace-views:not([hidden])) > section { padding: 4px 12px 4px; }
+  #invitation-notice { margin-block: 2px 8px; padding-block: 4px; }
   #workspace-views, #workspace-menu-panel > .account { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; }
   #workspace-menu-panel > .account #signed-in-account { order: -1; grid-column: 1 / -1; }
   .app-content > section { padding-block: 18px 32px; }
