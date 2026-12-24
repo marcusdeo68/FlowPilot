@@ -965,10 +965,10 @@ remove the `resolve_member` call instead and compare. Finally, run `unicodedata.
 ## A name that tries to move its neighbors
 
 Read [0149](implementation/0149-names-page.md). In `workspace-access.js`, change the `bdi` in
-`isolate` to a `span` and drop `code { direction: ltr; unicode-bidi: isolate; }` for the people
-lists in `workspace.css`. Predict where the ID and role go for a Hebrew name in Recent access
-changes, then run `test_a_typed_name_cannot_pass_for_an_id_a_role_or_markup`. Undo both and
-explain why plain text alone (`textContent`) was not enough.
+`isolate` to a `span`. One test in `tests/test_names_browser.py` plants a name with U+202E, which
+turns the text after it around. Predict what happens to the ID and role beside that name in
+Recent access changes, then run the test. Undo the change, and explain why plain text alone
+(`textContent`) was not enough.
 
 ## A fixed panel inside a moving row
 
