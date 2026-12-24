@@ -5,6 +5,7 @@ from uuid import UUID
 
 import pytest
 import test_login_browser as lb
+from browser_routing import keep_interception_on
 from flowpilot_api.access import Role
 from flowpilot_api.membership_service import MembershipService
 from flowpilot_api.work_service import Principal
@@ -86,6 +87,7 @@ def test_view_source_evidence_only_on_tasks_with_visible_evidence(login_browser,
     browser = context.browser
     assert browser is not None
     member_context = browser.new_context()
+    keep_interception_on(member_context)
     try:
         member = member_context.new_page()
         member.goto(origin + "/api/v2/test-login-browser")

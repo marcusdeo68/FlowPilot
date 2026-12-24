@@ -5,6 +5,7 @@ import json
 import pytest
 import test_login_browser as lb
 import test_mobile_accessibility_browser as mobile
+from browser_routing import keep_interception_on
 
 pytestmark = [pytest.mark.browser, pytest.mark.postgres]
 
@@ -332,6 +333,7 @@ def test_a_decided_invitation_does_not_return_when_the_reload_fails(login_browse
     browser = context.browser
     assert browser is not None
     recipient_context = browser.new_context()
+    keep_interception_on(recipient_context)
     try:
         recipient = recipient_context.new_page()
         recipient.goto(origin + "/api/v2/test-login-browser")
