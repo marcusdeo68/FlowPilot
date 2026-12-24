@@ -614,9 +614,10 @@ function canWriteWork() {
 }
 
 function syncWorkspaceNavigation() {
+  // The header shows only while these links are hidden, and focus can move only to what shows.
+  viewNav.hidden = noWorkspaces;
   placeRail();
   const today = workspaceView === "today";
-  viewNav.hidden = noWorkspaces;
   workPanel.hidden = noWorkspaces || (!today && workspaceView !== "work");
   inboxPanel.hidden = noWorkspaces || workspaceView !== "inbox";
   notesPanel.hidden = noWorkspaces || workspaceView !== "notes";
@@ -1934,11 +1935,12 @@ function clearDeniedFocus(status) {
 }
 
 // True when the focused control was removed, hidden or disabled, so focus fell
-// to the page or sits on a control nobody can use (0094, 0096).
+// to the page or sits on a control nobody can use (0094, 0096). checkVisibility() sees
+// what only CSS hides, such as Menu once no workspace is left (0147).
 function focusLost() {
   const focused = document.activeElement;
   return !focused || focused === document.body || !focused.isConnected
-    || Boolean(focused.closest("[hidden]")) || focused.matches(":disabled");
+    || Boolean(focused.closest("[hidden]")) || !focused.checkVisibility() || focused.matches(":disabled");
 }
 
 // A successful refresh may have replaced the row or excluded it from the view.
@@ -2521,7 +2523,11 @@ function placeRail() {
     shellHeader.prepend(brand);
   }
   const accountParent = noWorkspaces ? shellHeader : railPanel;
-  if (accountMenu.parentElement !== accountParent) accountParent.append(accountMenu);
+  if (accountMenu.parentElement !== accountParent) {
+    const focused = accountMenu.contains(document.activeElement) ? document.activeElement : undefined;
+    accountParent.append(accountMenu);
+    focused?.focus({ preventScroll: true });
+  }
   placeRailToggle();
   contextBar.hidden = searchButton.hidden = noWorkspaces;
   if (noWorkspaces) {

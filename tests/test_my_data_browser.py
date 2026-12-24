@@ -310,3 +310,91 @@ def test_answered_removal_moves_focus_only_when_it_was_lost(login_browser, pg, a
     expect(status).to_contain_text(message)
     expect(help_link).to_be_focused()
     assert len(held) == 6
+
+
+@pytest.mark.parametrize("action", ["delete", "leave"])
+@pytest.mark.parametrize("reload_fails", [False, True], ids=["none-left", "reload-fails"])
+def test_removal_moves_focus_from_a_menu_button_that_goes_away(
+    login_browser, pg, action, reload_fails
+):
+    """Without a workspace to show, only CSS hides **Menu**, and the name box is next."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    page.set_viewport_size({"width": 360, "height": 560})
+    if action == "leave":
+        team, own, _ = join_team(page, origin, provider, pg)
+        workspace = str(team)
+        if not reload_fails:  # Leave the shared workspace as the last one.
+            path = f"/api/v2/workspaces/{own}"
+            version = json.loads(lb.fetch(page, path + "/my-data")["text"])["membership_version"]
+            csrf = json.loads(lb.fetch(page, "/api/v2/session")["text"])["csrf_token"]
+            deleted = lb.fetch(
+                page,
+                path + "/delete",
+                method="POST",
+                headers={"Content-Type": "application/json", "X-CSRF-Token": csrf},
+                body=json.dumps({"expected_version": version, "confirm_name": "Own workspace"}),
+            )
+            assert deleted["status"] == 204
+            page.reload()
+            lb.wait_for_workspace_list(page)
+    else:
+        workspace = removable(page, origin, provider, pg, action)
+    held = []
+    url = f"{origin}/api/v2/workspaces/{workspace}/{action}"
+    page.route(url, lambda route: held.append(route))
+    route = press_and_hold(page, ready_to_remove(page, action), held, url)
+    if reload_fails:
+        listing = origin + "/api/v2/workspaces?limit=100"
+        page.route(listing, lambda route: route.fulfill(status=503))
+    menu = page.locator("#workspace-menu")
+    menu.focus()
+    expect(menu).to_be_focused()
+    route.continue_()
+    message = "The workspace was deleted." if action == "delete" else "You left the workspace."
+    expect(page.locator("#workspace-status")).to_contain_text(message)
+    expect(menu).to_be_hidden()
+    expect(page.locator("#workspace-name")).to_be_focused()
+
+
+@pytest.mark.parametrize("reload_fails", [False, True], ids=["none-left", "reload-fails"])
+def test_removal_keeps_focus_on_help_when_the_account_menu_moves(login_browser, pg, reload_fails):
+    """Without a workspace to show, the account menu moves from the sidebar to the header."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace = removable(page, origin, provider, pg, "delete")
+    held = []
+    url = f"{origin}/api/v2/workspaces/{workspace}/delete"
+    page.route(url, lambda route: held.append(route))
+    route = press_and_hold(page, ready_to_remove(page, "delete"), held, url)
+    if reload_fails:
+        listing = origin + "/api/v2/workspaces?limit=100"
+        page.route(listing, lambda route: route.fulfill(status=503))
+    page.locator("#open-help").focus()
+    route.continue_()
+    expect(page.locator("#workspace-status")).to_contain_text("The workspace was deleted.")
+    expect(page.locator("header #open-help")).to_be_focused()
+
+
+@pytest.mark.parametrize("action", ["delete", "leave"])
+def test_an_immediate_failure_does_not_leave_focus_on_the_button(login_browser, pg, action):
+    """The answer arrives before the browser has taken focus off the disabled button."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    removable(page, origin, provider, pg, action)
+    confirm = ready_to_remove(page, action)
+    page.evaluate(
+        """action => {
+            const send = window.fetch;
+            window.fetch = (url, options) => String(url).endsWith("/" + action)
+                ? Promise.resolve(new Response(null, {status: 503})) : send(url, options);
+        }""",
+        action,
+    )
+    confirm.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#data-feedback")).to_contain_text("Refresh workspaces to check.")
+    expect(page.locator("#refresh-workspaces")).to_be_focused()
