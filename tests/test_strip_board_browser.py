@@ -113,6 +113,8 @@ def test_each_view_has_one_filled_button(login_browser):
 
 
 def test_the_longest_project_name_never_widens_the_menu(login_browser):
+    from playwright.sync_api import expect
+
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
     workspace = lb.create_workspace_in_browser(page, origin, "Long names")
@@ -124,7 +126,9 @@ def test_the_longest_project_name_never_widens_the_menu(login_browser):
         page.reload()
         lb.wait_for_workspace_list(page)
         lb.open_navigation(page)
-        assert page.locator("#project-destinations button:visible").count() == 2
+        projects = page.locator("#project-destinations button")
+        expect(projects).to_have_count(2)
+        expect(projects.last).to_be_visible()
         mobile.assert_no_overflow(page, f"menu with long project names, {width}", width)
 
 
@@ -198,7 +202,7 @@ def test_the_deadline_list_says_today_and_overdue_in_words(login_browser):
         row = rows.filter(has_text=title)
         assert row.locator(".strip-holder").get_attribute("data-tone") == tone
         for candidate in ("Overdue", "Today"):
-            expect(row.get_by_text(candidate)).to_have_count(candidate == word)
+            expect(row.get_by_text(candidate)).to_have_count(int(candidate == word))
 
 
 def test_forced_colors_keep_what_is_on_and_which_day_is_today(login_browser):
@@ -230,7 +234,16 @@ def test_tab_order_follows_the_eye_in_the_rail_and_the_toolbar(login_browser):
 
     page, _, origin, provider, _, _ = login_browser
     lb.open_workspace(page, origin, provider)
-    lb.create_workspace_in_browser(page, origin, "Order")
+    workspace = lb.create_workspace_in_browser(page, origin, "Order")
+    created = api(
+        page,
+        f"/api/v2/workspaces/{workspace}/work",
+        {"item": {"kind": "task", "title": "Wait for the key", "due_date": None}},
+    )
+    for target in ("active", "blocked"):
+        move = {"expected_version": created["version"], "target": target}
+        path = f"/api/v2/workspaces/{workspace}/work/{created['id']}/transitions"
+        created = api(page, path, move)
 
     def reading_order(selector):
         """The names in document order, and again sorted as they are read on screen."""
@@ -252,6 +265,8 @@ def test_tab_order_follows_the_eye_in_the_rail_and_the_toolbar(login_browser):
             ("Today", ["new-task", "open-blocked-tasks"]),
         ):
             mobile.view(page, view)
+            for name in names:
+                expect(page.locator("#" + name)).to_be_visible()
             document, read = reading_order(".work-create button")
             assert document == read == names, (width, view)
 
