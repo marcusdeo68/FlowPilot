@@ -1269,7 +1269,7 @@ def test_workspace_browser_prioritizes_and_completes_due_tasks(login_browser):
     completed = click_status("Complete task")
     assert completed["data"]["status"] == "completed" and completed["version"] == 5
     expect(page.get_by_text("Could not load work items.", exact=True)).to_be_visible()
-    expect(page.get_by_text("Task status updated.", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"Completed: {urgent}", exact=True)).to_be_visible()
     page.get_by_role("button", name="Retry work list", exact=True).click()
     expect(page.get_by_text(titles[0], exact=True)).to_be_visible()
     expect(row).to_have_count(0)

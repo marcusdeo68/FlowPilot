@@ -655,10 +655,11 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   border-inline-start: 2.25px solid; border-bottom: 2.25px solid; transform: translateY(-1px) rotate(-45deg);
 }
 #work-items .row-action:enabled:hover { color: var(--fp-surface); background: var(--fp-text); }
-:is([data-status="open"], [data-status="blocked"]) .row-action:hover::after {
+[data-status="blocked"] .row-action:hover::after {
   width: 0; height: 0; transform: translateX(1px); border: 4px solid;
   border-block-color: var(--fp-text); border-right: none; border-left-width: 6px;
 }
+#work-items .row-action[data-saving] { color: var(--fp-surface); background: var(--fp-text); }
 #work-items .row-action:focus-visible { z-index: 1; outline-offset: 0; }
 
 .work-entry > summary {
@@ -695,13 +696,13 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 /* Nothing to say, no box. "Open" and "Normal" are the usual case, so only a screen reader
    hears them; the title takes their space. */
 .work-entry > summary > span:empty { visibility: hidden; }
-[data-status="open"] .work-entry > summary > .row-status,
+:is([data-status="open"], [data-held="open"]) .work-entry > summary > .row-status,
 [data-priority="normal"] .work-entry > summary > .row-priority {
   position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;
 }
-[data-status="open"] .work-entry > summary strong { grid-column-end: 3; }
-[data-status="open"][data-priority="normal"] .work-entry > summary strong { grid-column-end: 4; }
+:is([data-status="open"], [data-held="open"]) .work-entry > summary strong { grid-column-end: 3; }
+:is([data-status="open"], [data-held="open"])[data-priority="normal"] .work-entry > summary strong { grid-column-end: 4; }
 :is([data-status="completed"], [data-status="canceled"]) .work-entry > summary strong { text-decoration-line: line-through; font-weight: 500; }
 #work-items > li:has(.work-entry[open]) > :is(.work-entry, .row-action, .row-symbol) { box-shadow: 0 0 0 2px var(--fp-text); }
 @media (hover: hover) {
@@ -726,6 +727,41 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 /* Today puts what is late out of line. A bay slides out three strips at most. */
 #workspace:has(#show-today[aria-pressed=true]) #work-items > li[data-due="late"]:nth-child(-n+3),
 #today-review-items > li:nth-child(-n+3) { margin-inline: var(--slide) calc(0px - var(--slide)); }
+
+/* A strip done with its circle waits in line until the person pauses (0142). It keeps the
+   height and the columns it had, so no other strip moves; the tick and the line say it is done. */
+#work-items > li[data-held] { grid-template-rows: auto 1fr; }
+#work-items > li[data-held]:has(.work-entry[open]) { height: auto !important; }
+[data-held] .work-entry:not([open]) { overflow: hidden; }
+
+/* What a circle did, with Undo: a piece of the rail over the foot of the board. It floats,
+   so it moves no strip either. */
+#task-notice.floating {
+  position: fixed; z-index: 2; inset: auto 0 16px; margin-inline: auto; flex-wrap: nowrap;
+  width: min(36rem, calc(100% - 24px)); padding: 8px 8px 8px 16px; color: var(--fp-header-text);
+  background: var(--fp-header-bg); border: 1px solid var(--fp-header-muted); border-radius: var(--ds-radius-lg);
+}
+#task-notice.floating #task-feedback {
+  flex: 1; margin: 0; color: inherit; font-size: .9375rem; display: -webkit-box;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+}
+#task-notice.floating #task-feedback[data-tone=error] { color: var(--fp-header-alert); }
+#task-notice.floating #undo-task-status {
+  flex: none; align-self: end; color: inherit; background: var(--fp-header-raised);
+  border-color: var(--fp-header-muted); box-shadow: none;
+}
+#task-notice.floating #undo-task-status:enabled:hover { border-color: var(--fp-header-text); }
+#task-notice.floating #undo-task-status:focus-visible { outline-color: var(--fp-header-focus); }
+/* Undo keeps its room while hidden, so a second click on it reaches nothing underneath. */
+#task-notice.floating #undo-task-status[hidden] { display: block !important; visibility: hidden; }
+.app-content:has(#task-notice.floating) { padding-block-end: 7rem; }
+html:has(#task-notice.floating) { scroll-padding-block-end: 7rem; }
+/* Beside the rail, never over its buttons. */
+@media (min-width: 40.01rem) {
+  #workspace:not(.rail-closed) #task-notice.floating {
+    inset-inline-start: var(--rail); width: min(36rem, calc(100% - var(--rail) - 32px));
+  }
+}
 
 /* The open item. Beside the list on a wide screen, inside its strip on a narrow one. */
 .entry-inspector { padding: 14px 16px 18px; border-top: var(--line); }
@@ -759,6 +795,9 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   .work-entry[open] .entry-inspector {
     position: fixed; inset: 0 0 0 auto; width: 22rem; z-index: 3; overflow-y: auto;
     padding: 18px 24px 32px; border: 0; background: var(--fp-surface); box-shadow: -3px 0 0 var(--fp-edge);
+  }
+  .app-content:has(.work-entry[open]) #task-notice.floating {
+    inset-inline-end: 22rem; width: min(36rem, calc(100% - var(--rail) - 22rem - 32px));
   }
   .entry-inspector .inspector-title {
     display: block; margin: 4px 0 16px; font-size: 1.5rem; line-height: 1.15; font-weight: 700; font-stretch: 104%; letter-spacing: -.015em;

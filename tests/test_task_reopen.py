@@ -42,7 +42,9 @@ def test_finished_tasks_only_reopen_to_open(final):
 
 
 def test_other_moves_are_unchanged():
-    assert not can_change_work_status(Task(title="Synthetic"), "completed")
+    # Open to completed is allowed since 0142; blocked to completed is not.
+    assert can_change_work_status(Task(title="Synthetic"), "completed")
+    assert not can_change_work_status(Task(title="Synthetic", status="blocked"), "completed")
     assert not can_change_work_status(Task(title="Synthetic"), "open")
     assert not can_change_work_status(Task(title="Synthetic", status="active"), "open")
     assert not can_change_work_status(Task(title="Synthetic", status="blocked"), "open")
@@ -93,7 +95,7 @@ def test_reopen_bumps_version_and_records_history(workspace_client, final):
     # Open to open is not a move, and the finished version is stale.
     assert move(client, workspace, member, body, "open").status_code == 409
     assert move(client, workspace, member, finished, "open").status_code == 409
-    assert move(client, workspace, member, body, "completed").status_code == 409
+    assert move(client, workspace, member, body, "blocked").status_code == 409
     # The reopened task works like any open task.
     started = move(client, workspace, member, body, "active")
     assert started.status_code == 200 and started.json()["data"]["status"] == "active"

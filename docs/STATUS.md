@@ -6,6 +6,13 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0142](implementation/0142-one-click-complete.md) lets the circle complete an open or active
+  task in one press, with "Completed: (title)" and Undo beside it (decision 0068). The server
+  now allows open to completed; a blocked task is still resumed first. Completed rows keep
+  their place until a pause of about 3 s, and a mouse or finger press counts only on a circle
+  that stood in that place for the last half second, whatever moved it. Audits refused
+  sign-off at 5454f8e (moving rows, dropped key presses) and 0360bb6 (rows moved by reminders,
+  Undo and other reloads); both are fixed and await a new audit. No migration.
 - [0148](implementation/0148-browser-test-races.md) removes two timing faults from the browser
   tests: a new route that missed the next request (FP-097), and a second tab still loading
   at sign-out (FP-100). Tests only.
@@ -841,9 +848,8 @@ verification for each revision. Update this file when an item's state changes.
   after a failed list reload, so the user reopens from the Completed filter;
   browser tests do not cover Undo on sign-out or workspace switch (the code
   clears it there); a member's reopen can clear a creator's rule (documented
-  in SECURITY). Known limits: completing still
-  needs **Start task** first, and Undo covers only the latest completion on the
-  page.
+  in SECURITY). Known limits: completing needed **Start task** first (until 0142),
+  and Undo covers only the latest completion on the page.
 
 - [0065](implementation/0065-pilot-feedback.md) adds in-app pilot feedback. A
   **Feedback** button in the header (also on first run, with no workspace)

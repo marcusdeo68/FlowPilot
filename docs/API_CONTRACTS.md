@@ -121,10 +121,12 @@ It returns the updated stored work or 409 for a stale version. See
 [increment 0018](implementation/0018-manual-task-editing.md).
 
 A transition body is `{"target":"active","expected_version":1}`. Task moves:
-open to active or canceled; active to completed, blocked, or canceled; blocked
-to active or canceled; and completed or canceled to open (reopen, from
+open to active, completed (from
+[0142](implementation/0142-one-click-complete.md)), or canceled; active to
+completed, blocked, or canceled; blocked to active or canceled; and completed or
+canceled to open (reopen, from
 [0066](implementation/0066-reopen-finished-tasks.md)). Any other task move,
-including open to completed, returns 409. A scheduled event can only be
+including blocked to completed, returns 409. A scheduled event can only be
 canceled; commitments keep their own state rules. Sharing uses
 `{"expected_version":1}`. Linking evidence uses `source_id`, `visibility`
 (`private`, `summary_shared`, or `excerpt_shared`), and `expected_version`.

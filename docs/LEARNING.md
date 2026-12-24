@@ -935,6 +935,15 @@ with `outcome='proposed'` and `proposed=0`, and name the CHECK that refuses it. 
 `_CANDIDATES` in `ai_quality.py` to treat NULL counts as zero and work out what happens to
 the duplicate rate in the weeks after this release.
 
+## One press, one change
+
+Read [0142](implementation/0142-one-click-complete.md). In a scratch copy of `workspace.js`,
+set `HOLD_MS` to 0 and run `tests/test_one_click_complete_browser.py -k "ticking or stay"`.
+Which task was completed by mistake, and why does a test that looks up each circle again just
+before pressing it not notice? Then make `wasSettled` always return true, run
+`tests/test_circle_aim_browser.py -k neighbor`, and explain why the page notes where the circles
+were instead of listing what can move them.
+
 ## One task list at two widths
 
 Read [0125](implementation/0125-workspace-shell.md). Open a project on a

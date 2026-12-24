@@ -13,6 +13,23 @@ every other app); sliding strips with animation (the motion rules stand; positio
 enough); a transform for the offset (it would capture the fixed details panel). See
 [0135](implementation/0135-strip-board.md).
 
+## 0068 - An open task can be completed directly; a blocked one is resumed first
+
+**Decision:** The task moves gain open to completed (0142), with the same roles, version
+check, history and repeat rules as completing an active task. Blocked to completed stays
+refused. The circle in the lists completes open and active tasks and resumes blocked ones.
+The owner approved this on 2026-12-22.
+
+**Why:** For most small tasks "started" carries no information, and the circle means "done"
+in other task lists. Blocked does carry information: something is in the way. Resuming first
+keeps that meaning, and the history shows when the task was unblocked.
+
+**Trade-off:** One press now finishes a task, so a slip costs more. Undo sits beside the
+message, and a completed row keeps its place until the person pauses. Other things can still
+move rows, so a mouse or finger press counts only on a circle that has been in that place for
+half a second. The list is briefly behind the server, and some presses do nothing, in exchange. Undo
+returns the task to open, not to active (0032).
+
 ## 0067 - Store how many AI candidates were skipped, as counts on the usage row
 
 **Decision:** A settled note or email AI request records four counts on its `ai_usage`

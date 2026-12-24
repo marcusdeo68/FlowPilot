@@ -1,6 +1,6 @@
 "use strict";
 
-function createWorkspaceReminders({ request, expired, localDate, ownId = () => undefined }) {
+function createWorkspaceReminders({ request, expired, localDate, ownId = () => undefined, busy = () => false }) {
   const sidebarSettings = document.querySelector("#sidebar-settings");
   const workspaceMenu = document.querySelector("#workspace-menu");
   const toggle = document.querySelector("#toggle-reminders");
@@ -479,6 +479,11 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
     if (!workspace || !state?.enabled || (document.hidden && !woken) || pending) return;
     if (session.expires_at * 1000 <= Date.now()) {
       expired(401);
+      return;
+    }
+    if (!woken && busy()) {
+      clearTimeout(timer);
+      timer = setTimeout(poll, 500);
       return;
     }
     const version = generation;
