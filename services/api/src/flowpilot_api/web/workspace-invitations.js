@@ -1,6 +1,6 @@
 "use strict";
 
-function createWorkspaceInvitations({ request, expired, lockNavigation, registered, refreshWorkspace }) {
+function createWorkspaceInvitations({ request, expired, lockNavigation, registered, named, refreshWorkspace }) {
   const profile = document.querySelector("#invitation-profile");
   const userId = document.querySelector("#invitation-user-id");
   const register = document.querySelector("#register-profile");
@@ -18,7 +18,15 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
   const invitationTools = document.querySelector("#invitation-tools");
   const invitationToggle = invitationTools.querySelector("summary");
   const desktop = matchMedia("(min-width: 40.01rem)");
+  const nameForm = document.querySelector("#name-form");
+  const nameInput = document.querySelector("#display-name");
+  const removeName = document.querySelector("#remove-name");
+  const nameFeedback = document.querySelector("#name-feedback");
   const pageLimit = 20;
+  // The caller's own name as the server has it (0149), and the request that changes it.
+  let savedName = "";
+  let nameVersion = 0;
+  let savingName = false;
   let copyVersion = 0;
   const labels = { owner: "Owner", member: "Member", observer: "Observer" };
   let canWrite = false;
@@ -46,7 +54,54 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
       : count ? `You have ${quantity} pending invitations to shared workspaces.` : "";
   }
 
+  function showName(name) {
+    // Keep what someone is typing; follow the saved name otherwise.
+    if (nameInput.value === savedName) nameInput.value = name;
+    savedName = name;
+    removeName.hidden = !name;
+  }
+
+  function reportName(message, invalid = false) {
+    nameFeedback.textContent = message;
+    if (invalid) nameInput.setAttribute("aria-invalid", "true");
+    else nameInput.removeAttribute("aria-invalid");
+  }
+
+  // null removes the name. The buttons stay enabled, so focus stays where it is.
+  async function saveName(name) {
+    if (!canWrite || savingName || nameForm.hidden) return;
+    const version = ++nameVersion;
+    const typed = nameInput.value;
+    savingName = true;
+    reportName("Saving name\u2026");
+    let detail;
+    try {
+      const { display_name: stored } = await request("me/name", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+      }, value => { detail = value; });
+      if (version !== nameVersion) return;
+      savingName = false;
+      if (nameInput.value === typed) nameInput.value = savedName;
+      if (!stored && document.activeElement === removeName) nameInput.focus();
+      showName(stored ?? "");
+      reportName(stored ? "Name saved." : "Name removed.");
+      named(stored);
+    } catch (failure) {
+      if (version !== nameVersion || expired(failure)) return;
+      savingName = false;
+      // The server's text is fixed and never repeats what was typed.
+      if (failure === 422 && typeof detail === "string") reportName(detail, true);
+      else reportName("Could not confirm that your name was " + (name === null ? "removed" : "saved") + ". Try again.");
+    }
+  }
+
   function clear() {
+    nameVersion += 1;
+    savingName = false;
+    nameForm.hidden = true;
+    nameInput.value = savedName;
+    showName("");
+    reportName("");
     showNotice(0);
     generation += 1;
     copyVersion += 1;
@@ -168,6 +223,16 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     }
   });
 
+  nameForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (name || savedName) void saveName(name || null);
+    else reportName("Enter a name first.");
+  });
+  removeName.addEventListener("click", () => {
+    nameInput.value = savedName;
+    void saveName(null);
+  });
   refresh.addEventListener("click", () => void load());
   goTo.addEventListener("click", revealInvitations);
   invitationTools.addEventListener("keydown", event => {
@@ -176,19 +241,30 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     invitationTools.open = false;
     invitationToggle.focus();
   });
+  // Closing the panel moves the rail, so a mouse press closes it only after its click has
+  // landed. Otherwise the button would slide from under the pointer and ignore the click.
+  let pressing = false;
+  document.addEventListener("mousedown", () => { pressing = true; }, true);
+  document.addEventListener("mouseup", () => { pressing = false; }, true);
+  function closeAfterLeaving() {
+    if (!invitationTools.contains(document.activeElement)) invitationTools.open = false;
+  }
   invitationTools.addEventListener("focusout", event => {
     // Leave the sidebar footer reachable after tabbing out of the invitation details.
     // Refresh workspaces keeps them open: they stay on screen through a reload.
     if (desktop.matches && event.relatedTarget && !invitationTools.contains(event.relatedTarget)
       && event.relatedTarget.id !== "refresh-workspaces") {
-      invitationTools.open = false;
+      if (pressing) document.addEventListener("click", closeAfterLeaving, { once: true });
+      else invitationTools.open = false;
     }
   });
   return {
     clear,
-    show(id, write, unregistered = false) {
+    show(id, write, unregistered = false, name = "") {
       canWrite = write;
       if (id) {
+        nameForm.hidden = !write;
+        showName(name);
         userId.textContent = id;
         profile.hidden = refresh.hidden = false;
         register.hidden = true;
@@ -203,5 +279,9 @@ function createWorkspaceInvitations({ request, expired, lockNavigation, register
     },
     showFeedback(message) { feedback.textContent = message; },
     reload() { void load(); },
+    editName() {
+      revealInvitations();
+      nameInput.focus();
+    },
   };
 }

@@ -129,6 +129,11 @@ a title to open it.
    waiting: choose **Go to invitations**, then **Accept invitation**.
 3. Switch between workspaces with the **Workspace** selector.
 
+To add a name, type it in **Your name (optional)** under **Invitations** and choose
+**Save name**. **Remove name** clears it, and **About your name** explains who can see it.
+**Workspace access** lists the people in a workspace. Two people can use the same name, so
+check the ID beside it.
+
 ### Your data
 
 Open **Settings**, then **Your data**. Choose **Download my data** for a copy of what you can

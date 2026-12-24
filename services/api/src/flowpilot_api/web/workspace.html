@@ -190,6 +190,23 @@
       <section id="invitations-panel" aria-labelledby="invitations-heading">
         <h2 id="invitations-heading" tabindex="-1">Invitations</h2>
         <div id="invitation-profile" hidden>
+          <form id="name-form" aria-labelledby="name-label">
+            <label id="name-label" for="display-name">Your name (optional)</label>
+            <input id="display-name" dir="auto" maxlength="400" autocomplete="off" spellcheck="false" aria-describedby="name-hint name-feedback">
+            <p id="name-hint">People who are in a shared workspace with you can see your name, if you added one, and your FlowPilot user ID.</p>
+            <div class="actions">
+              <button id="save-name" type="submit">Save name</button>
+              <button id="remove-name" class="btn-quiet" type="button" hidden>Remove name</button>
+            </div>
+            <p id="name-feedback" role="status"></p>
+            <!-- The owner approved these words on 2026-12-22 (0149). Do not reword them. -->
+            <details id="name-notice">
+              <summary>About your name</summary>
+              <p>If you add your name under <strong>Invitations</strong>, FlowPilot keeps it until you change or clear it, or your account is removed. It can be any name you like. FlowPilot does not take it from Auth0.</p>
+              <p><strong>Who can see it.</strong> People who are in a shared workspace with you can see your name, if you added one, and your FlowPilot user ID. People you have only exchanged an invitation with cannot see your name. If you leave or are removed, people there no longer see your name, only your user ID beside things you did. The workspace's owners also still see your user ID in the list of members, marked as inactive. FlowPilot does not check names. I run the database and can technically read it, so please don't add anything sensitive.</p>
+              <p>Under <strong>Invitations</strong>, you can change or clear your name at any time. FlowPilot does not keep your earlier names.</p>
+            </details>
+          </form>
           <span>Your registered user ID </span><code id="invitation-user-id"></code>
           <p id="invitation-id-help">To join a shared workspace, send this ID to its owner. It only lets them offer you an invitation; you decide whether to accept.</p>
           <button id="copy-user-id" type="button" aria-describedby="invitation-id-help">Copy user ID</button>
@@ -316,10 +333,17 @@
         <h2 id="access-heading">Workspace access</h2>
         <dl id="access-profile" hidden>
           <dt>Your role</dt><dd id="access-role"></dd>
+          <dt>Your name</dt><dd><bdi id="access-name"></bdi> <button id="change-name" class="btn-quiet" type="button">Change name</button></dd>
           <dt>Your registered user ID</dt><dd id="access-user-id"></dd>
+          <dt>Your sign-in account</dt><dd><bdi id="access-account"></bdi></dd>
         </dl>
         <p id="access-status" role="status"></p>
         <button id="refresh-access" class="btn-quiet" type="button" hidden>Refresh access details</button>
+        <div id="access-people" hidden>
+          <h3>People</h3>
+          <p id="people-limit" hidden>Showing up to 100 people.</p>
+          <ul id="workspace-people" class="strips" aria-label="People"></ul>
+        </div>
         <div id="access-admin" hidden>
           <form id="grant-access" aria-labelledby="grant-access-heading" hidden>
             <h3 id="grant-access-heading">Invite user</h3>

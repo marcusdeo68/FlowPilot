@@ -102,11 +102,11 @@ fails while there are two heads.
 The migration adds one nullable column and a check, so existing accounts start without a
 name. The downgrade refuses while any name exists.
 
-## Privacy notice: proposed words, NOT YET APPROVED
+## Privacy notice
 
-The owner has not approved this text. The published notice, its copy in
-[PILOT_CHECKLIST](../PILOT_CHECKLIST.md) and Help are unchanged. It describes the page that
-comes next, so it must be approved and sent before that page is deployed.
+The owner approved the first three paragraphs on 2026-12-22. They are in
+[PILOT_CHECKLIST](../PILOT_CHECKLIST.md) and on the page ([0149](0149-names-page.md)). People in
+the pilot must get the notice before either part is deployed.
 
 **What FlowPilot stores.** After "…and your workspace memberships and invitations.", add:
 
@@ -119,15 +119,18 @@ comes next, so it must be approved and sent before that page is deployed.
 > **Who can see it.** People who are in a shared workspace with you can see your name, if you
 > added one, and your FlowPilot user ID. People you have only exchanged an invitation with
 > cannot see your name. If you leave or are removed, people there no longer see your name,
-> only your user ID beside things you did. FlowPilot does not check names. I run the database
-> and can technically read it, so please don't add anything sensitive.
+> only your user ID beside things you did. The workspace's owners also still see your user ID
+> in the list of members, marked as inactive. FlowPilot does not check names. I run the
+> database and can technically read it, so please don't add anything sensitive.
 
 **Your controls.** Add after the list:
 
 > Under **Invitations**, you can change or clear your name at any time. FlowPilot does not
 > keep your earlier names.
 
-**Help.** Replace the end of the paragraph, from "end your sessions", with:
+**Help. NOT YET APPROVED**, so the published notice does not have it: the notice does not yet
+say that removing an account deletes the name. Replace the end of the paragraph, from "end your
+sessions", with:
 
 > end your sessions, and delete your name, any feedback you sent, and your AI suggestion
 > settings and usage records. Your account record and random user ID remain, attached to the
@@ -157,14 +160,10 @@ were left to CI, because no page changed.
 
 ## Limitations
 
-- There is no page yet, so a name can be set only through the API.
 - `/people` returns at most 100 people, like the other lists, and has no paging.
 - An owner who reactivates a removed person sees only the ID code.
 - Clearing a name cannot recall what someone already read or copied.
 
 ## Next
 
-The page (PR B), after the redesign: a form under **Invitations**, names with ID codes in
-**Workspace access**, and Help. It should put each name in its own element with
-`dir="auto"`, and the real ID code in another, labelled and isolated from the name, so a
-right-to-left name cannot reorder it. Tall accents must not cover the next row.
+The page: [0149](0149-names-page.md).
