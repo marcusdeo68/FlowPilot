@@ -208,12 +208,12 @@ def test_message_names_the_task_and_what_comes_next(login_browser):
 
 @pytest.mark.parametrize(
     ("delay", "gaps"),
-    # Slow: the list comes back after about 600 ms, just before an impatient second click.
+    # Slow: the answer comes after about 300 ms, just before an impatient second click.
     [(0, (0, 50, 120, 200, 300, 400)), (250, (0, 300, 600, 700, 800, 900))],
     ids=["fast", "slow"],
 )
 def test_second_click_in_the_same_place_changes_nothing(login_browser, delay, gaps):
-    """Rows move up under a resting mouse. Real clicks at several gaps, one completion each."""
+    """Real clicks at several gaps, one completion each, on the held row or while it saves."""
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
@@ -230,7 +230,7 @@ def test_second_click_in_the_same_place_changes_nothing(login_browser, delay, ga
         wait_for_titles(page, titles)
         expect(page.locator("#task-feedback")).to_have_text(f"Completed: {done}")
         page.wait_for_timeout(SETTLED)
-        # The next row, or Undo, is where the first circle was; neither was pressed.
+        # The gap closed after the pause, so the next row is there now; it was not pressed.
         assert sent == ["completed"], (gap, sent)
         sent.clear()
         wait_for_titles(page, titles)
@@ -243,36 +243,183 @@ def test_second_click_in_the_same_place_changes_nothing(login_browser, delay, ga
     assert sent == ["completed"]
 
 
-def test_slow_double_click_and_presses_elsewhere(login_browser):
+@pytest.mark.parametrize("cadence", [300, 600, 800])
+def test_ticking_down_the_list_completes_what_was_aimed_at(login_browser, cadence):
+    """Press where each circle was first drawn, at a steady pace, whatever the network does."""
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    titles = [f"T{n:02d}" for n in range(1, 15)]
+    workspace = today_tasks(page, origin, provider, "Steady pace", titles)
+    sent = record_moves(page)
+    for delay in (0, 100, 250):
+        slow_requests(page, delay)
+        spots = [center(circle(page, title)) for title in titles[:4]]
+        for spot in spots:
+            page.mouse.click(*spot)
+            page.wait_for_timeout(cadence)
+        expect(page.locator("#task-feedback")).to_have_text(f"Completed: {titles[3]}")
+        slow_requests(page, 0)
+        assert sent == ["completed"] * 4, delay
+        found = statuses(page, workspace)
+        assert [title for title in titles if found[title] == "completed"] == titles[:4], delay
+        sent.clear()
+        titles = titles[4:]
+        wait_for_titles(page, titles)
+        page.wait_for_timeout(SETTLED)
+
+
+def test_completed_rows_stay_until_a_pause(login_browser):
     from playwright.sync_api import expect
 
     page, _, origin, provider, _, _ = login_browser
     titles = ["First", "Second", "Third", "Fourth"]
-    today_tasks(page, origin, provider, "Counted clicks", ["Zeroth", *titles])
-    # The message and Undo now take their space, so later rows move exactly into place.
-    circle(page, "Zeroth").click()
-    wait_for_titles(page, titles)
-    page.wait_for_timeout(SETTLED)
+    today_tasks(page, origin, provider, "Held rows", titles)
     sent = record_moves(page)
-    x, y = center(circle(page, "First"))
-    page.mouse.click(x, y)
-    wait_for_titles(page, titles[1:])
+    places = [center(circle(page, title)) for title in titles]
+    page.mouse.click(*places[1])
+    second = row(page, "Second")
+    expect(second.locator(".row-status")).to_have_text("completed")
+    expect(page.locator("#task-feedback")).to_have_text("Completed: Second")
+    expect(undo_button(page)).to_be_visible()
+    # Nothing moved, neither for the row nor for the message.
+    assert [center(circle(page, t)) for t in ("First", "Third", "Fourth")] == [
+        places[0],
+        places[2],
+        places[3],
+    ]
+    # The held row has a mark, not a button: pressing it does nothing.
+    expect(second.locator(".row-action")).to_have_count(0)
+    page.mouse.click(*places[1])
+    # Someone reading a task keeps the list still for as long as its details are open.
+    lb.open_entry(row(page, "Fourth"))
+    page.wait_for_timeout(3000)
+    wait_for_titles(page, titles)
+    page.keyboard.press("Escape")
+    expect(row(page, "Fourth").locator("summary").first).to_be_focused()
+    wait_for_titles(page, ["First", "Third", "Fourth"])
+    # The list closed the gap by itself: focus, message and Undo are as they were.
+    expect(row(page, "Fourth").locator("summary").first).to_be_focused()
+    expect(page.locator("#task-feedback")).to_have_text("Completed: Second")
+    expect(undo_button(page)).to_be_enabled()
     page.wait_for_timeout(SETTLED)
-    assert center(circle(page, "Second")) == (x, y)
-    # The system counts this as the second half of a slow double click.
-    page.mouse.down(click_count=2)
-    page.mouse.up(click_count=2)
-    page.wait_for_timeout(100)
-    assert sent == ["completed"]
-    wait_for_titles(page, titles[1:])
-    # A press on another circle counts at once, however quickly it follows.
-    circle(page, "Second").click()
-    wait_for_titles(page, ["Third", "Fourth"])
-    fourth = center(circle(page, "Fourth"))
-    page.mouse.click(*fourth)
-    wait_for_titles(page, ["Third"])
+    # A click that was on its way when the gap closed was aimed at the row before.
+    circle(page, "First").click()
+    page.wait_for_function("() => document.querySelectorAll('#work-items > li').length === 2")
+    page.mouse.click(*places[0])
+    page.wait_for_timeout(SETTLED)
+    assert sent == ["completed", "completed"]
+    page.mouse.click(*places[0])
+    expect(row(page, "Third").locator(".row-status")).to_have_text("completed")
     assert sent == ["completed"] * 3
-    expect(page.locator("#task-feedback")).to_have_text("Completed: Fourth")
+
+
+def test_held_rows_by_filter_group_and_load_more(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    lb.open_workspace(page, origin, provider)
+    workspace = lb.create_workspace_in_browser(page, origin, "Held filters")
+    names = [f"Item {n:02d}" for n in range(25)]
+    lb.seed_browser_work(page, workspace, names)
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    rows = page.locator("#work-items > li")
+    expect(rows).to_have_count(20)
+    # Newest first, so the last row is the one the next page continues from.
+    circle(page, "Item 05").click()
+    expect(row(page, "Item 05").locator(".row-status")).to_have_text("completed")
+    page.get_by_role("button", name="Load more", exact=True).click()
+    expect(rows).to_have_count(24)
+    expect(row(page, "Item 05")).to_have_count(0)
+    expect(undo_button(page)).to_be_visible()
+
+    # Grouped by status, a completed row changes group only after the pause.
+    lb.open_work_tools(page)
+    page.get_by_label("Task status", exact=True).select_option("")
+    expect(rows).to_have_count(20)
+    page.locator("#work-group").select_option("status")
+    first = page.locator(".row-action").first
+    place = center(first)
+    label = first.get_attribute("aria-label").removeprefix("Complete task: ")
+    first.click()
+    expect(row(page, label).locator(".row-status")).to_have_text("completed")
+    assert center(row(page, label).locator(".row-symbol")) == place
+    # Groups follow the list's order, so this row now leads the completed group.
+    expect(row(page, label).locator(".group-label")).to_have_text("completed (2)")
+
+    # Choosing a view ends the hold at once, and no late reload disturbs the new list.
+    page.get_by_role("combobox", name="Work view").select_option("events")
+    expect(undo_button(page)).to_be_hidden()
+    expect(page.get_by_text("No events yet.", exact=True)).to_be_visible()
+    lists = []
+    page.on("request", lambda r: lists.append(r.url) if "/work-page" in r.url else None)
+    page.wait_for_timeout(2500)
+    assert lists == []
+
+
+def test_one_refusal_among_quick_presses(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, (one, two) = seeded(
+        page, origin, provider, "Mixed answers", task("Passes"), task("Conflicts")
+    )
+    # The page shows version 1 of both; one of them then changes elsewhere.
+    wait_for_titles(page, ["Conflicts", "Passes"])
+    move(page, workspace, two, "active")
+    slow_requests(page, 300)
+    circle(page, "Passes").click()
+    circle(page, "Conflicts").click()
+    expect(page.locator("#task-feedback")).to_have_text(
+        "This task changed. Refresh the work list to see its current status."
+    )
+    expect(row(page, "Passes").locator(".row-status")).to_have_text("completed")
+    expect(row(page, "Conflicts").locator(".row-status")).to_have_text("open")
+    expect(undo_button(page)).to_be_hidden()
+    page.wait_for_timeout(2500)
+    # The rows wait for the refresh the message names.
+    expect(page.locator("#work-items > li")).to_have_count(2)
+    page.get_by_role("button", name="Retry work list", exact=True).click()
+    wait_for_titles(page, ["Conflicts"])
+    expect(row(page, "Conflicts").locator(".row-status")).to_have_text("active")
+
+
+def test_other_controls_work_while_a_completion_saves(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    today_tasks(page, origin, provider, "Sign out meanwhile", ["Alpha", "Beta"])
+    slow_requests(page, 1500)
+    circle(page, "Alpha").focus()
+    page.keyboard.press("Enter")
+    sign_out = page.get_by_role("button", name="Sign out", exact=True)
+    sign_out.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#work-items > li")).to_have_count(0)
+    expect(sign_out).to_be_hidden()
+    page.wait_for_timeout(2500)
+    expect(undo_button(page)).to_be_hidden()
+
+
+def test_observer_sees_no_circle(login_browser, pg):
+    from playwright.sync_api import expect
+    from sqlalchemy import text
+
+    page, _, origin, provider, _, _ = login_browser
+    workspace, (plan,) = seeded(page, origin, provider, "Observer rows", task("Read the plan"))
+    expect(circle(page, "Read the plan")).to_be_visible()
+    api(page, f"/api/v2/workspaces/{workspace}/work/{plan['id']}/share", {"expected_version": 1})
+    with pg[0].begin() as connection:
+        connection.execute(
+            text("UPDATE memberships SET role='observer' WHERE workspace_id=CAST(:ws AS uuid)"),
+            {"ws": workspace},
+        )
+    page.reload()
+    lb.wait_for_workspace_list(page)
+    expect(row(page, "Read the plan")).to_be_visible()
+    expect(page.locator(".row-action")).to_have_count(0)
+    expect(row(page, "Read the plan").locator(".row-symbol")).to_have_count(1)
 
 
 def test_double_click_on_undo_or_a_blocked_circle_acts_once(login_browser):
@@ -281,9 +428,12 @@ def test_double_click_on_undo_or_a_blocked_circle_acts_once(login_browser):
     page, _, origin, provider, _, _ = login_browser
     workspace = today_tasks(page, origin, provider, "Undo twice", ["Alpha", "Beta"])
     sent = record_moves(page)
-    for gap in (0, 120, 300):
+    for gap, closed in ((0, True), (120, True), (300, True), (0, False), (200, False)):
         circle(page, "Alpha").click()
-        wait_for_titles(page, ["Beta"])
+        if closed:
+            wait_for_titles(page, ["Beta"])
+        else:
+            expect(undo_button(page)).to_be_focused()
         x, y = center(undo_button(page))
         page.mouse.click(x, y)
         page.wait_for_timeout(gap)
@@ -304,6 +454,10 @@ def test_double_click_on_undo_or_a_blocked_circle_acts_once(login_browser):
     expect(row(page, "Beta").locator(".row-status")).to_have_text("active")
     page.mouse.click(x, y)
     page.wait_for_timeout(SETTLED)
+    # The system counts this as the second half of a slow double click.
+    page.mouse.down(click_count=2)
+    page.mouse.up(click_count=2)
+    page.wait_for_timeout(100)
     # Resumed, and not completed by the second half of the double click.
     assert sent == ["active"]
     expect(circle(page, "Beta")).to_be_visible()
@@ -369,8 +523,9 @@ def test_keyboard_undo_works_while_the_list_still_reloads(login_browser):
     sent = record_moves(page)
     circle(page, "Alpha").press("Enter")
     expect(undo_button(page)).to_be_focused()
-    page.wait_for_timeout(SETTLED)
+    # After the pause the list closes the gap. Undo keeps the focus and works meanwhile.
     expect(page.get_by_text("Loading work items\u2026", exact=True)).to_be_visible()
+    expect(undo_button(page)).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.locator("#task-feedback")).to_have_text("Task reopened.")
     wait_for_titles(page, ["Alpha", "Beta"])
@@ -431,7 +586,6 @@ def test_refused_or_uncertain_completion_says_so(login_browser, answer):
     retry = page.get_by_role("button", name="Retry work list", exact=True)
     expect(retry).to_be_focused()
     expect(undo_button(page)).to_be_hidden()
-    assert page.evaluate("quickPress === undefined")  # Retry works at once.
     if answer in (403, 404):
         expect(page.locator("#work-items > li")).to_have_count(0)
     else:

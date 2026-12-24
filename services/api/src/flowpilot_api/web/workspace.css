@@ -640,6 +640,23 @@ body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) main > p:not(:
   transform: translateY(-1px) rotate(-45deg); width: 7px; height: 3px;
 }
 #work-items .row-action:hover::after { color: var(--primary-ink); }
+#work-items .row-action[data-saving]:disabled { opacity: 1; color: var(--fp-accent); }
+[data-status="completed"] .work-entry > summary strong { color: var(--fp-muted); }
+/* The message after a circle or Undo floats, so it moves no row (0142). */
+#task-notice.floating {
+  position: fixed; z-index: 2; inset: auto 0 16px; margin-inline: auto; flex-wrap: nowrap;
+  width: min(36rem, calc(100% - 32px)); padding: 8px 8px 8px 16px; background: var(--fp-surface);
+  border: 1px solid var(--fp-control-border); border-radius: var(--ds-radius-lg);
+}
+#task-notice.floating #task-feedback {
+  flex: 1; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+#task-notice.floating #undo-task-status { flex: none; align-self: end; }
+/* Undo keeps its room while hidden, so a second click on it reaches nothing underneath. */
+#task-notice.floating #undo-task-status[hidden] { display: block; visibility: hidden; }
+.app-content:has(#task-notice.floating) { padding-block-end: 7rem; }
+html:has(#task-notice.floating) { scroll-padding-block-end: 7rem; }
 [data-status="blocked"] .row-action:hover::after {
   width: 0; height: 0; transform: translateX(1px); border: 4px solid;
   border-block-color: var(--fp-accent); border-right: none; border-left-width: 6px;

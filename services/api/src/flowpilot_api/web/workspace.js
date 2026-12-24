@@ -146,6 +146,7 @@ const saveTask = document.querySelector("#save-task");
 const cancelTask = document.querySelector("#cancel-task");
 const taskFeedback = document.querySelector("#task-feedback");
 const undoTaskStatus = document.querySelector("#undo-task-status");
+const taskNotice = undoTaskStatus.parentElement;
 const loginEnabled = document.body.dataset.loginEnabled === "true";
 const taskTransitions = JSON.parse(document.body.dataset.taskTransitions);
 // The 409 detail for a new rule on a task whose series already continued (0066).
@@ -183,8 +184,15 @@ let taskUpdate;
 let deleteConfirm;
 // The last completion, so "Undo completion" can reopen it: { workspace, id, version, hadRepeat }.
 let undoState;
-// The last press on a row's circle or on Undo (0142).
+// Changes made with the circles while their rows stay in place (0142):
+// { saving, last, result, failed, reload, timer }.
+let held;
+// The last press on a circle, or on the Undo after it: { id, keyboard, at }.
 let quickPress;
+// When the list last closed the gaps by itself.
+let gapsClosedAt = -Infinity;
+// Set while the list closes its gaps, so the message and Undo stay as they are.
+let keepNotice = false;
 let workspaceView = "work";
 // Schedule's layout (0067): "list" or "week". Kept for this tab only; reset on sign-out.
 let scheduleLayout = "list";
@@ -531,6 +539,8 @@ function closeTaskEditor() {
 function clearWork() {
   workVersion += 1;
   workFocusPending = false;
+  clearTimeout(held?.timer);
+  held = undefined;
   nextCursor = undefined;
   loadingDueMore = false;
   items.replaceChildren();
@@ -806,8 +816,9 @@ function syncWorkControls() {
   openDueTasks.disabled = navigationLocked || workspaceSelectionBusy;
   openBlockedTasks.disabled = navigationLocked || workspaceSelectionBusy;
   // An open delete confirmation locks the list like an open editor.
-  newTask.disabled = Boolean(taskUpdate) || checklist.blocked() || editorOpen || projectSaving
-    || loadingDueMore || Boolean(deleteConfirm);
+  const rowsLocked = checklist.blocked() || editorOpen || projectSaving || loadingDueMore
+    || Boolean(deleteConfirm);
+  newTask.disabled = Boolean(taskUpdate) || rowsLocked;
   undoTaskStatus.disabled = newTask.disabled || navigationLocked;
   events.disableCreate(newTask.disabled || workspaceSelectionBusy);
   retryWork.inert = eventLocked || sharingLocked;
@@ -816,6 +827,11 @@ function syncWorkControls() {
   for (const button of items.querySelectorAll("button")) {
     if (deleteConfirm?.group.contains(button)) {
       button.disabled = taskUpdate === "pending";
+      continue;
+    }
+    // While one circle saves, the other circles keep working.
+    if (held?.saving && button.matches(".row-action")) {
+      button.disabled = rowsLocked || held.failed !== undefined || "saving" in button.dataset;
       continue;
     }
     button.disabled = newTask.disabled || Boolean(button.closest(".event-actions") && events.paused())
@@ -829,6 +845,8 @@ function syncWorkControls() {
 function openTaskEditor(task, opener = newTask) {
   if (!canWriteWork() || newTask.disabled || (!task && newTask.hidden)) return;
   closeTaskEditor();
+  // The editor's own messages belong above it.
+  floatNotice(false);
   editingTask = task;
   taskEditor.dataset.mode = task ? "edit" : "create";
   taskOpener = opener;
@@ -852,49 +870,191 @@ function openTaskEditor(task, opener = newTask) {
   taskTitle.focus();
 }
 
-// One press changes one task (0142). A press on a row's circle or on Undo moves the rows,
-// so a second press of the same kind in the same place would reach another task or take
-// the first change back. It is ignored while the change and its reload run, for a moment
-// after the page shows the result, and as part of a double click. A press anywhere else
-// always counts.
+// The circles (0142). A task done with its circle keeps its place, shown as completed, so
+// the circles a person is already aiming at do not move. The list reloads and closes the
+// gaps after HOLD_MS without a change, or when anything else reloads it.
+const HOLD_MS = 2000;
+// A second press this soon was aimed at what the page showed before.
 const SAME_PRESS_MS = 500;
-const SAME_PRESS_PX = 24;
 
-function startQuickPress(event) {
-  // Keyboards and most assistive technology send a click without a count or a position.
-  quickPress = {
-    keyboard: !event.detail, x: event.clientX, y: event.clientY, settled: performance.now(),
-  };
+function tooSoon(event, since) {
+  return event.timeStamp - since < SAME_PRESS_MS;
 }
 
-// The rows moved, or focus did: from now a new press is aimed at what the page shows.
-function settleQuickPress() {
-  if (quickPress) quickPress.settled = performance.now();
-}
-
-document.addEventListener("click", event => {
-  if (!quickPress) return;
-  const keyboard = !event.detail;
-  const same = keyboard === quickPress.keyboard && (keyboard
-    || Math.hypot(event.clientX - quickPress.x, event.clientY - quickPress.y) <= SAME_PRESS_PX);
-  // Undo holds the keyboard focus while the list reloads, so the keyboard need not wait.
-  if (same && (taskUpdate === "pending" || (workFocusPending && !keyboard) || event.detail > 1
-    || event.timeStamp - quickPress.settled < SAME_PRESS_MS)) {
-    event.preventDefault();
-    event.stopPropagation();
-  } else {
-    quickPress = undefined;
-  }
-}, true);
-
-// Holding Enter down is one press too: focus moves to Undo while the key still repeats.
+// Holding Enter down is one press: focus moves to Undo while the key still repeats.
 document.addEventListener("keydown", event => {
   if (event.repeat && event.key === "Enter"
     && event.target.closest?.(".row-action, #undo-task-status")) event.preventDefault();
 }, true);
 
-// quick: pressed on the row's circle, so the details stay shut and focus stays on the row.
-async function changeTaskStatus(item, target, row, quick = false) {
+// The message and Undo float over the page, so showing them moves no row.
+function floatNotice(on) {
+  taskNotice.classList.toggle("floating", on);
+}
+
+function requestTransition(workspaceId, id, version, target) {
+  const path = "workspaces/" + encodeURIComponent(workspaceId) + "/work/"
+    + encodeURIComponent(id) + "/transitions";
+  return request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
+    body: JSON.stringify({ expected_version: version, target }),
+  });
+}
+
+async function pressCircle(event, item, target, row) {
+  const circle = event.currentTarget;
+  // The same task again (resumed, then completed by one double click), or a mouse aimed at
+  // a row that has just moved. Keyboards and most assistive technology send no click count.
+  if (quickPress?.id === item.id && (event.detail > 1 || tooSoon(event, quickPress.at))) return;
+  if (event.detail && tooSoon(event, gapsClosedAt)) return;
+  if (!canWriteWork() || (taskUpdate && !held?.saving) || circle.disabled || !row.isConnected) return;
+  quickPress = { id: item.id, keyboard: !event.detail, at: performance.now() };
+  const batch = held ??= { saving: 0, reload: false };
+  clearTimeout(batch.timer);
+  batch.saving += 1;
+  batch.last = item.id;
+  circle.dataset.saving = "";
+  taskUpdate = "pending";
+  hideUndo();
+  floatNotice(true);
+  syncWorkControls();
+  taskFeedback.textContent = "Updating task\u2026";
+  const workspaceId = select.value;
+  try {
+    const updated = await requestTransition(workspaceId, item.id, item.version, target);
+    // Another list, view, workspace or person replaced these rows.
+    if (held !== batch) return;
+    holdRow(row, updated);
+    batch.reload ||= Boolean(updated.next_occurrence) || isDueView()
+      || !statusShown(updated.data.status, selectedTaskStatus());
+    if (batch.last === item.id) batch.result = { item, target, updated, workspaceId };
+  } catch (status) {
+    if (held !== batch || expired(status)) return;
+    if (status === 403 || status === 404) {
+      clearDeniedWork(status);
+      taskFeedback.textContent = "You no longer have permission to update this task.";
+      return;
+    }
+    batch.failed = status;
+  }
+  batch.saving -= 1;
+  if (batch.saving) syncWorkControls();
+  else finishCircles(batch);
+}
+
+// Swap in the changed task without moving any other row.
+function holdRow(row, updated) {
+  const today = workspaceView === "today" ? localDate()
+    : quickWorkView?.kind === "due" ? quickWorkView.from : undefined;
+  const fresh = renderItem(updated, today, row.dataset.order);
+  const label = row.querySelector(".group-label");
+  if (label) fresh.prepend(label);
+  row.replaceWith(fresh);
+}
+
+// Every pressed circle has its answer.
+function finishCircles(batch) {
+  if (batch.failed !== undefined) {
+    // As after any refused change, the rows stay locked until the list is refreshed.
+    taskUpdate = "refresh";
+    syncWorkControls();
+    taskFeedback.textContent = unconfirmedMessage(batch.failed);
+    retryWork.hidden = false;
+    focusRetryWork();
+    return;
+  }
+  const { item, target, updated, workspaceId } = batch.result;
+  taskUpdate = undefined;
+  syncWorkControls();
+  taskFeedback.textContent = statusMessage(item, target, updated);
+  quickPress.at = performance.now();
+  if (target === "completed") {
+    showUndo({
+      workspace: workspaceId, id: item.id, version: updated.version, hadRepeat: Boolean(item.repeat),
+      quick: true,
+    });
+  } else {
+    focusWorkResult(item.id, true);
+  }
+  holdStill();
+}
+
+function holdStill() {
+  held ??= { saving: 0, reload: false };
+  clearTimeout(held.timer);
+  held.timer = setTimeout(closeGaps, HOLD_MS);
+}
+
+// The person paused: show the list as the server has it, without taking away what they use.
+function closeGaps() {
+  const batch = held;
+  if (!batch) return;
+  if (taskUpdate || !taskEditor.hidden || newTask.disabled || more.disabled
+    || items.querySelector("details[open]")) {
+    holdStill();
+    return;
+  }
+  const hadFocus = focusLost() ? undefined : document.activeElement;
+  const id = hadFocus?.closest("#work-items > li")?.dataset.workId;
+  const control = hadFocus?.matches(".row-action") ? ".row-action" : "summary";
+  const restore = () => {
+    // Undo pressed while the list reloads places focus itself when it settles.
+    if (!hadFocus || !focusLost() || taskUpdate === "pending") return;
+    const row = id && Array.from(items.children).find(child => child.dataset.workId === id);
+    const found = row && (row.querySelector(control) ?? row.querySelector("summary"));
+    (found || workHeading).focus({ preventScroll: true });
+  };
+  if (!batch.reload) {
+    held = undefined;
+    if (!undoState) floatNotice(false);
+    groupWorkRows();
+    gapsClosedAt = performance.now();
+    restore();
+    return;
+  }
+  void reloadHeldList(restore).then(() => { gapsClosedAt = performance.now(); });
+}
+
+async function reloadHeldList(restore) {
+  // Keep the page's height, so nothing below the list jumps and the scroll position stays.
+  items.style.minHeight = items.offsetHeight + "px";
+  keepNotice = Boolean(undoState);
+  const loaded = loadWork(false, taskFeedback.textContent, "", "", restore);
+  keepNotice = false;
+  await loaded;
+  items.style.minHeight = "";
+}
+
+function unconfirmedMessage(status) {
+  return status === 409
+    ? "This task changed. Refresh the work list to see its current status."
+    : "Could not confirm the update. Refresh the work list before trying again.";
+}
+
+// What a saved change did, and where the task went if this list hides it.
+function statusMessage(item, target, updated) {
+  let message = target === "completed" ? "Completed: " + item.data.title.trim() : "Task status updated.";
+  const addSentence = text => {
+    message += (/[.!?\u2026]$/.test(message) ? " " : ". ") + text;
+  };
+  if (updated.next_occurrence) {
+    addSentence("The next one is due " + updated.next_occurrence.data.due_date + ".");
+  } else if (target === "open") {
+    message = reopenedMessage(Boolean(item.repeat), updated);
+  }
+  // Only the default list hides work a person did not filter out themselves, and a
+  // repeating task's next occurrence stays on screen, so only then add the hint.
+  const { status } = updated.data;
+  const filter = selectedTaskStatus();
+  if (filter === DEFAULT_TASK_STATUS && !statusShown(status, filter) && !updated.next_occurrence) {
+    addSentence("To see it, choose Any status or " + status[0].toUpperCase() + status.slice(1)
+      + " in Task status.");
+  }
+  return message;
+}
+
+async function changeTaskStatus(item, target, row) {
   if (!canWriteWork() || taskUpdate || checklist.blocked() || !taskEditor.hidden || !row.isConnected) {
     return;
   }
@@ -906,50 +1066,27 @@ async function changeTaskStatus(item, target, row, quick = false) {
   syncWorkControls();
   taskFeedback.textContent = "Updating task…";
   const workspaceId = select.value;
-  const path = "workspaces/" + encodeURIComponent(workspaceId) + "/work/"
-    + encodeURIComponent(item.id) + "/transitions";
   try {
-    const updated = await request(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
-      body: JSON.stringify({ expected_version: item.version, target }),
-    });
+    const updated = await requestTransition(workspaceId, item.id, item.version, target);
     if (!row.isConnected) return;
     const completed = target === "completed";
-    let message = completed ? "Completed: " + item.data.title.trim() : "Task status updated.";
-    const addSentence = text => {
-      message += (/[.!?\u2026]$/.test(message) ? " " : ". ") + text;
-    };
-    if (updated.next_occurrence) {
-      addSentence("The next one is due " + updated.next_occurrence.data.due_date + ".");
-    } else if (target === "open") {
-      message = reopenedMessage(Boolean(item.repeat), updated);
-    }
+    const message = statusMessage(item, target, updated);
     // Reloading clears the work list, its pending state, and every checklist panel.
-    const filter = selectedTaskStatus();
-    const leaves = !statusShown(updated.data.status, filter);
-    // Only the default list hides work a person did not filter out themselves, and a
-    // repeating task's next occurrence stays on screen, so only then add the hint.
-    if (leaves && filter === DEFAULT_TASK_STATUS && !updated.next_occurrence) {
-      const status = updated.data.status;
-      addSentence("To see it, choose Any status or " + status[0].toUpperCase() + status.slice(1)
-        + " in Task status.");
-    }
+    const leaves = !statusShown(updated.data.status, selectedTaskStatus());
     if (updated.next_occurrence || isDueView() || leaves) {
-      void loadWork(false, message, "", "", () => focusWorkResult(item.id, quick));
+      void loadWork(false, message, "", "", () => focusWorkResult(item.id));
     } else {
       row.replaceWith(renderItem(updated, undefined, row.dataset.order));
       groupWorkRows();
       taskUpdate = undefined;
       syncWorkControls();
       taskFeedback.textContent = message;
-      if (!completed) focusWorkResult(item.id, quick);
+      if (!completed) focusWorkResult(item.id);
     }
     // Show Undo after any reload: loadWork clears the list (and Undo) before its first await.
     if (completed) {
       showUndo({
         workspace: workspaceId, id: item.id, version: updated.version, hadRepeat: Boolean(item.repeat),
-        quick,
       });
     }
   } catch (status) {
@@ -961,9 +1098,7 @@ async function changeTaskStatus(item, target, row, quick = false) {
     } else {
       taskUpdate = "refresh";
       syncWorkControls();
-      taskFeedback.textContent = status === 409
-        ? "This task changed. Refresh the work list to see its current status."
-        : "Could not confirm the update. Refresh the work list before trying again.";
+      taskFeedback.textContent = unconfirmedMessage(status);
     }
     retryWork.hidden = false;
     focusRetryWork();
@@ -977,13 +1112,15 @@ function reopenedMessage(hadRepeat, updated) {
 }
 
 function hideUndo() {
+  if (keepNotice) return;
+  floatNotice(false);
   undoState = undefined;
   undoTaskStatus.hidden = true;
 }
 
 function showUndo(state) {
-  settleQuickPress();
   undoState = state;
+  floatNotice(true);
   undoTaskStatus.hidden = false;
   syncWorkControls();
   // The pressed circle or "Complete task" button left with its row; keep keyboard focus nearby.
@@ -1002,18 +1139,29 @@ async function reopenTask() {
   taskUpdate = "pending";
   syncWorkControls();
   taskFeedback.textContent = "Reopening task…";
-  const path = "workspaces/" + encodeURIComponent(state.workspace) + "/work/"
-    + encodeURIComponent(state.id) + "/transitions";
   try {
-    const updated = await request(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
-      body: JSON.stringify({ expected_version: state.version, target: "open" }),
-    });
+    const updated = await requestTransition(state.workspace, state.id, state.version, "open");
     // Clearing the list, switching workspace or view, or signing out drops undoState.
     if (undoState !== state) return;
+    const row = held && Array.from(items.children).find(child => child.dataset.workId === state.id);
+    if (row) {
+      // Its row is still in place: reopen it there, and let the list settle as before.
+      holdRow(row, updated);
+      hideUndo();
+      floatNotice(true);
+      taskUpdate = undefined;
+      syncWorkControls();
+      taskFeedback.textContent = reopenedMessage(state.hadRepeat, updated);
+      if (quickPress) quickPress.at = performance.now();
+      focusWorkResult(state.id, true);
+      holdStill();
+      return;
+    }
     void loadWork(false, reopenedMessage(state.hadRepeat, updated), "", "",
       () => focusWorkResult(state.id, state.quick));
+    // Leave the message where Undo was, so a second click there reaches no row.
+    floatNotice(true);
+    holdStill();
   } catch (status) {
     if (undoState !== state || expired(status)) return;
     if (status === 403 || status === 404) {
@@ -1024,9 +1172,7 @@ async function reopenTask() {
     hideUndo();
     taskUpdate = "refresh";
     syncWorkControls();
-    taskFeedback.textContent = status === 409
-      ? "This task changed. Refresh the work list to see its current status."
-      : "Could not confirm the update. Refresh the work list before trying again.";
+    taskFeedback.textContent = unconfirmedMessage(status);
     retryWork.hidden = false;
     focusRetryWork();
   }
@@ -1246,10 +1392,7 @@ function renderItem(item, today, order = 0) {
     const verb = advance === "completed" ? "Complete task" : "Resume";
     quick.setAttribute("aria-label", verb + ": " + item.data.title);
     quick.title = verb;
-    quick.addEventListener("click", event => {
-      startQuickPress(event);
-      void changeTaskStatus(item, advance, row, true);
-    });
+    quick.addEventListener("click", event => void pressCircle(event, item, advance, row));
     row.append(quick);
   } else {
     const mark = document.createElement("span");
@@ -1740,7 +1883,8 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   if (!append) {
     rememberPlace();
     clearWork();
-    taskFeedback.textContent = savedMessage;
+    // Setting the same text again would make a screen reader repeat it.
+    if (taskFeedback.textContent !== savedMessage) taskFeedback.textContent = savedMessage;
     events.showFeedback(eventMessage);
     sharing.showFeedback(shareMessage);
   }
@@ -1977,7 +2121,6 @@ function focusLost() {
 // button; leave focus there, because that change places focus when it settles.
 // After a press on the circle, the details stay shut and focus goes to that circle (0142).
 function focusWorkResult(id, quick = false) {
-  settleQuickPress();
   if (!focusLost() || taskUpdate === "pending") return;
   const row = id ? Array.from(items.children).find(child => child.dataset.workId === id) : undefined;
   const entry = row?.querySelector(".work-entry");
@@ -1996,7 +2139,6 @@ function focusWorkResult(id, quick = false) {
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
-  quickPress = undefined;
   if (!focusLost()) return;
   const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
   const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
@@ -2007,8 +2149,6 @@ function focusAfterDenied() {
 // A conflict or an unconfirmed change keeps the row but disables its buttons
 // until the list reloads; Retry work list is the step the message names (0096).
 function focusRetryWork() {
-  // Nothing moved into place, and Retry is safe: the next press always counts.
-  quickPress = undefined;
   if (focusLost()) retryWork.focus();
 }
 
@@ -2932,7 +3072,11 @@ clearWorkSearch.addEventListener("click", () => {
   workSearchTitle.focus();
   void loadWork();
 });
-more.addEventListener("click", () => loadWork(true));
+more.addEventListener("click", async () => {
+  // The next page continues from a row that may have just been completed: refresh first.
+  if (held?.reload) await reloadHeldList(() => more.focus());
+  void loadWork(true);
+});
 retryWork.addEventListener("click", () => {
   if (isAgendaView()) {
     loadWorkView();
@@ -2942,7 +3086,9 @@ retryWork.addEventListener("click", () => {
   }
 });
 undoTaskStatus.addEventListener("click", event => {
-  startQuickPress(event);
+  // The page moved the focus here, so a second quick Enter was meant for the circle.
+  if (!event.detail && quickPress?.keyboard && tooSoon(event, quickPress.at)) return;
+  if (undoState) quickPress = { id: undoState.id, keyboard: !event.detail, at: performance.now() };
   void reopenTask();
 });
 refreshWorkspaces.addEventListener("click", () => loadWorkspaces());
