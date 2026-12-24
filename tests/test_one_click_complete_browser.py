@@ -270,6 +270,34 @@ def test_ticking_down_the_list_completes_what_was_aimed_at(login_browser, cadenc
         page.wait_for_timeout(SETTLED)
 
 
+def test_circles_work_while_earlier_ones_still_save(login_browser):
+    from playwright.sync_api import expect
+
+    page, _, origin, provider, _, _ = login_browser
+    titles = [f"T{n}" for n in range(1, 7)]
+    workspace = today_tasks(page, origin, provider, "Slow answers", titles)
+    sent = record_moves(page)
+    spots = [center(circle(page, title)) for title in titles[:4]]
+    slow_requests(page, 1200)
+    for spot in spots:
+        page.mouse.click(*spot)
+        page.wait_for_timeout(150)
+    # All four were pressed before the first answer.
+    expect(page.locator(".row-action[data-saving]")).to_have_count(4)
+    assert sent == []
+    expect(page.locator("#task-feedback")).to_have_text("Completed: T4")
+    slow_requests(page, 0)
+    expect(undo_button(page)).to_be_focused()
+    assert sent == ["completed"] * 4
+    # Undo covers the last one.
+    page.wait_for_timeout(SETTLED)
+    undo_button(page).click()
+    expect(page.locator("#task-feedback")).to_have_text("Task reopened.")
+    wait_for_titles(page, ["T4", "T5", "T6"])
+    found = statuses(page, workspace)
+    assert [title for title in titles if found[title] == "completed"] == ["T1", "T2", "T3"]
+
+
 def test_completed_rows_stay_until_a_pause(login_browser):
     from playwright.sync_api import expect
 
@@ -446,8 +474,9 @@ def test_one_refusal_among_quick_presses(login_browser):
     wait_for_titles(page, ["Conflicts", "Passes"])
     move(page, workspace, two, "active")
     slow_requests(page, 300)
-    circle(page, "Passes").click()
-    circle(page, "Conflicts").click()
+    # Pressed by place, so the second press does not wait for the first answer.
+    for place in [center(circle(page, title)) for title in ("Passes", "Conflicts")]:
+        page.mouse.click(*place)
     expect(page.locator("#task-feedback")).to_have_text(
         "This task changed. Refresh the work list to see its current status."
     )

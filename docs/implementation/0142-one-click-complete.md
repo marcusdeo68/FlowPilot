@@ -117,7 +117,9 @@ Every use of a task status, the audit table and the migrations were searched.
   Enter and Space; taps at 360 px with the longest title and axe; a repeating task undone in
   place; one refusal among several presses; 403, 404, 409, 503, a lost answer and a failed
   reload; no circle for observers.
-- The pace, stay-in-place and sign-out tests fail on the first version (5454f8e).
+- Four presses while none has its answer yet complete those four tasks.
+- The pace, stay-in-place and sign-out tests fail on the first version (5454f8e). With
+  each part of the hold and the guard removed in a scratch copy, at least one test fails.
 
 ## Limitations
 
