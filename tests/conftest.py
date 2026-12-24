@@ -56,6 +56,12 @@ def login_browser_engine():
     return "chromium"
 
 
+@pytest.fixture
+def login_browser_interception(login_browser_engine):
+    """False for a test that reads the browser's own headers (0148)."""
+    return login_browser_engine == "chromium"  # The smoke tests add no routes.
+
+
 @pytest.fixture(scope="session")
 def token_tools():
     import time
