@@ -276,9 +276,9 @@ def test_deleting_the_last_workspace_reports_a_failed_reload(login_browser):
     held = hold_next_list(page, origin)
     page.get_by_role("button", name="Delete workspace permanently").click()
     wait_for(page, held).fulfill(status=503, json={"detail": "Unavailable"})
-    expect(page.locator("#workspace-status")).to_have_text(
-        "The workspace was deleted. Could not load workspaces."
-    )
+    expect(page.locator("#workspace-outcome")).to_have_text("The workspace was deleted.")
+    expect(page.locator("#workspace-status")).to_have_text("Could not load workspaces.")
+    expect(page.locator("#workspace-status")).to_be_visible()
     expect(views(page)).to_be_hidden()
     expect(page.locator("#data-panel")).to_be_hidden()
 
@@ -408,10 +408,12 @@ def test_removing_your_own_access_reports_it_when_the_panel_hides(login_browser,
     route = wait_for(page, held)
     if reload == "failed":
         route.fulfill(status=503, json={"detail": "Unavailable"})
-        expected = "Access removed. Could not load workspaces."
+        expected = "Could not load workspaces."
     else:
         route.continue_()
-        expected = "Access removed."
+        expected = "Create your first workspace to get started."
+    expect(page.locator("#workspace-outcome")).to_have_text("Access removed.")
+    expect(page.locator("#workspace-outcome")).to_be_in_viewport()
     expect(page.locator("#workspace-status")).to_have_text(expected)
     expect(page.locator("#access-panel")).to_be_hidden()
     expect(views(page)).to_be_hidden()

@@ -49,6 +49,7 @@ const retrySession = document.querySelector("#retry-session");
 const workspace = document.querySelector("#workspace");
 const select = document.querySelector("#workspace-select");
 const workspaceStatus = document.querySelector("#workspace-status");
+const workspaceOutcome = document.querySelector("#workspace-outcome");
 const refreshWorkspaces = document.querySelector("#refresh-workspaces");
 const form = document.querySelector("#create-workspace");
 const newWorkspace = document.querySelector("#new-workspace");
@@ -362,14 +363,14 @@ const access = createWorkspaceAccess({
     const version = sessionVersion;
     const loading = loadWorkspaces();
     access.showFeedback(message);
-    const loaded = await loading;
+    await loading;
     if (version !== sessionVersion) return;
     access.showFeedback(message);
     // Losing the last workspace, or a failed reload, hides the access panel (0079).
-    // Report the change next to the workspace status instead, as Your data does.
+    // Report the change above the page instead, as Your data does.
     if (accessPanel.hidden) {
-      workspaceStatus.textContent = loaded ? message : `${message} Could not load workspaces.`;
       (select.disabled ? nameInput : select).focus();
+      showOutcome(message);
     }
   },
 });
@@ -383,18 +384,21 @@ const data = createWorkspaceData({
   },
   async workspaceRemoved(id, message) {
     const version = sessionVersion;
-    // An earlier "Invitation accepted." would sit next to the removal (2026-12-14 live check).
+    // An earlier "Invitation accepted." or "Workspace created." would contradict the removal
+    // (2026-12-14 live check, 0151).
     invitations.showFeedback("");
+    createStatus.textContent = "";
     for (const option of select.options) if (option.value === id) option.remove();
     workspaceView = "work";
     syncWorkspaceNavigation();
-    const loaded = await loadWorkspaces();
+    await loadWorkspaces();
     if (version !== sessionVersion) return;
-    // Keep a failed reload visible next to the confirmed removal.
-    workspaceStatus.textContent = loaded ? message : `${message} Could not load workspaces.`;
     // With no workspace left the select is disabled; focus the create form instead.
-    (select.disabled ? nameInput : select).focus();
+    if (focusLost()) reachable(select.disabled ? nameInput : select).focus();
+    showOutcome(message);
   },
+  focusLost,
+  focusRefresh: () => reachable(refreshWorkspaces).focus(),
 });
 
 const invitations = createWorkspaceInvitations({
@@ -579,7 +583,7 @@ function clearSession() {
   syncWorkControls();
   workView.value = "all";
   workView.disabled = true;
-  workspaceStatus.textContent = createStatus.textContent = "";
+  workspaceStatus.textContent = workspaceOutcome.textContent = createStatus.textContent = "";
   form.reset();
   workTools.open = false;
   document.querySelector("#project-tools").open = false;
@@ -610,15 +614,23 @@ function expired(status) {
   return true;
 }
 
+// Say that a workspace is gone above the page, which no menu or closed rail can hide (0151).
+// It stays until a list, view or filter is opened. Call it after moving focus, which can scroll.
+function showOutcome(message) {
+  workspaceOutcome.textContent = message;
+  workspaceOutcome.scrollIntoView({ block: "nearest" });
+}
+
 function canWriteWork() {
   const role = select.selectedOptions[0]?.dataset.role;
   return Boolean(session?.can_write && ownId && (role === "owner" || role === "member"));
 }
 
 function syncWorkspaceNavigation() {
+  // The header shows only while these links are hidden, and focus can move only to what shows.
+  viewNav.hidden = noWorkspaces;
   placeRail();
   const today = workspaceView === "today";
-  viewNav.hidden = noWorkspaces;
   workPanel.hidden = noWorkspaces || (!today && workspaceView !== "work");
   inboxPanel.hidden = noWorkspaces || workspaceView !== "inbox";
   notesPanel.hidden = noWorkspaces || workspaceView !== "notes";
@@ -638,6 +650,7 @@ function syncWorkspaceNavigation() {
 }
 
 function loadSelectedWorkspaceView(review) {
+  workspaceOutcome.textContent = "";
   gmail.select();
   calendar.select();
   slack.select();
@@ -1659,6 +1672,7 @@ function localDate(now = new Date()) {
 }
 
 function loadWorkView() {
+  workspaceOutcome.textContent = "";
   if (isAgendaView()) {
     rememberPlace();
     // Week layout replaces the event list and the deadline preview.
@@ -1944,11 +1958,12 @@ function clearDeniedFocus(status) {
 }
 
 // True when the focused control was removed, hidden or disabled, so focus fell
-// to the page or sits on a control nobody can use (0094, 0096).
+// to the page or sits on a control nobody can use (0094, 0096). checkVisibility() sees
+// what only CSS hides, such as Menu once no workspace is left (0147).
 function focusLost() {
   const focused = document.activeElement;
   return !focused || focused === document.body || !focused.isConnected
-    || Boolean(focused.closest("[hidden]")) || focused.matches(":disabled");
+    || Boolean(focused.closest("[hidden]")) || !focused.checkVisibility() || focused.matches(":disabled");
 }
 
 // A successful refresh may have replaced the row or excluded it from the view.
@@ -1968,15 +1983,20 @@ function focusWorkResult(id) {
   }
 }
 
+// The workspace controls sit in a menu on phones and in a rail that can be closed.
+// While either is shut, the button that opens it is the one a person can reach.
+function reachable(control) {
+  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
+  const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
+  return menuClosed ? workspaceMenu : railHidden ? railToggle : control;
+}
+
 // A denied change clears the list. If that removed or hid the focused control
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
   if (!focusLost()) return;
-  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
-  const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
-  const refreshControl = menuClosed ? workspaceMenu : railHidden ? railToggle : refreshWorkspaces;
-  (retryWork.hidden ? refreshControl : retryWork).focus();
+  (retryWork.hidden ? reachable(refreshWorkspaces) : retryWork).focus();
 }
 
 // A conflict or an unconfirmed change keeps the row but disables its buttons
@@ -2158,6 +2178,7 @@ async function loadWorkspaces(created, preferredId, restore = false) {
   clearWork();
   select.replaceChildren();
   syncWorkControls();
+  workspaceOutcome.textContent = "";
   workspaceStatus.textContent = "Loading workspaces…";
   try {
     const workspaces = await request("workspaces?limit=100");
@@ -2201,14 +2222,18 @@ async function loadWorkspaces(created, preferredId, restore = false) {
       projectVersion += 1;
       projectsWorkspace = "";
     }
-    if (workspaces.length === 100) {
+    // An accepted invitation names a workspace that was neither listed nor readable (FP-095).
+    const joinedMissing = Boolean(preferredId && !listed && !extra);
+    if (joinedMissing) {
+      workspaceStatus.textContent = "Could not open the workspace you joined. Refresh workspaces to try again.";
+    } else if (workspaces.length === 100) {
       workspaceStatus.textContent = "Showing the first 100 workspaces.";
     } else {
       workspaceStatus.textContent = options.length ? "" : "Create your first workspace to get started.";
     }
     // First run: suggest a private workspace name without overwriting typing. A focused
     // empty box means someone is about to type, so leave it empty (FP-065).
-    const firstWorkspace = !options.length && session.can_write;
+    const firstWorkspace = !options.length && session.can_write && !joinedMissing;
     firstRun.hidden = !firstWorkspace;
     if (firstWorkspace && !nameInput.value && document.activeElement !== nameInput) {
       nameInput.value = "My workspace";
@@ -2526,7 +2551,11 @@ function placeRail() {
     shellHeader.prepend(brand);
   }
   const accountParent = noWorkspaces ? shellHeader : railPanel;
-  if (accountMenu.parentElement !== accountParent) accountParent.append(accountMenu);
+  if (accountMenu.parentElement !== accountParent) {
+    const focused = accountMenu.contains(document.activeElement) ? document.activeElement : undefined;
+    accountParent.append(accountMenu);
+    focused?.focus({ preventScroll: true });
+  }
   placeRailToggle();
   contextBar.hidden = searchButton.hidden = noWorkspaces;
   if (noWorkspaces) {
@@ -2932,7 +2961,11 @@ retryWork.addEventListener("click", () => {
   }
 });
 undoTaskStatus.addEventListener("click", () => void reopenTask());
-refreshWorkspaces.addEventListener("click", () => loadWorkspaces());
+refreshWorkspaces.addEventListener("click", () => {
+  // An old "Invitation accepted." can contradict what the new list shows (FP-095).
+  invitations.showFeedback("");
+  void loadWorkspaces();
+});
 retrySession.addEventListener("click", start);
 signOut.addEventListener("click", endSession);
 resetSession.addEventListener("click", endSession);

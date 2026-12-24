@@ -561,6 +561,8 @@ details:not([open]) > :not(summary) { display: none !important; }
 #toolbar-search { margin-inline-start: auto; }
 
 .app-content, .app-sidebar { min-width: 0; }
+#workspace-outcome:not([data-tone]) { color: var(--fp-text); font-weight: 600; }
+#workspace:has(#workspace-views:not([hidden])) > #workspace-outcome:not(:empty) { margin: 16px var(--outer) 0 var(--gutter); }
 .app-content > section { padding: 26px var(--outer) 48px var(--gutter); }
 .app-content > section > h2 { margin-bottom: 20px; }
 .app-content > section > section { margin-block: 20px; }
@@ -580,8 +582,10 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 
 @media (min-width: 40.01rem) {
   body:has(#workspace:not([hidden]) #workspace-views:not([hidden])) > header { display: none; }
-  #workspace:has(#workspace-views:not([hidden])) { min-height: 100dvh; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
-  #workspace.rail-closed:has(#workspace-views:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  #workspace:has(#workspace-views:not([hidden])) { min-height: 100dvh; display: grid; grid-template: auto 1fr / var(--rail) minmax(0, 1fr); }
+  #workspace:not(.rail-closed):has(#workspace-views:not([hidden])) > .app-sidebar { grid-area: 1 / 1 / -1; }
+  #workspace.rail-closed:has(#workspace-views:not([hidden])) { grid-template: auto auto 1fr / minmax(0, 1fr); }
+  #workspace.rail-closed:has(#workspace-views:not([hidden])) > .app-content { grid-row: 3; }
   #workspace.rail-closed:has(#workspace-views:not([hidden])) .app-sidebar:not(:has(#invitation-notice:not([hidden]))),
   #workspace.rail-closed:has(#workspace-views:not([hidden])) :is(#workspace-menu-panel, .brand) { display: none; }
   .app-sidebar:has(#workspace-views:not([hidden])) { position: sticky; top: 0; align-self: start; }
@@ -601,7 +605,6 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   #workspace-menu-panel > .account { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
   #workspace-menu-panel > .account #signed-in-account { order: -1; grid-column: 1 / -1; padding-block: 8px 2px; }
   /* A closed rail leaves only a pending invitation notice, as a strip above the page. */
-  #workspace.rail-closed:has(#workspace-views:not([hidden])):has(#invitation-notice:not([hidden])) { grid-template-rows: auto 1fr; }
   #workspace.rail-closed .app-sidebar:has(#workspace-views:not([hidden])) { position: static; align-self: auto; }
   #workspace.rail-closed .app-sidebar:has(#workspace-views:not([hidden])) > section { height: auto; padding: 4px var(--gutter); }
   #workspace.rail-closed .app-sidebar #invitation-notice { margin: 0; padding: 4px 0 10px; background: none; }
