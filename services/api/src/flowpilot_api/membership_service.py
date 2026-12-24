@@ -215,7 +215,7 @@ class MembershipService:
             return self._own_profile(connection, principal)
 
     def set_name(self, principal: Principal, payload: NameChange) -> OwnProfile:
-        """Set or clear the caller's own name. Earlier names are not kept (decision 0069)."""
+        """Set or clear the caller's own name. Earlier names are not kept (decision 0070)."""
         with self.engine.begin() as connection:
             connection.execute(
                 text("""UPDATE users SET display_name=:name

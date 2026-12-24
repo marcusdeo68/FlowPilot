@@ -381,7 +381,7 @@ A person may type a name for their account. Only active members of the same work
 read it. People who left, were removed or only have an invitation cannot, and members no
 longer see the names of people who are gone. Names are not in work, history, invitation or membership
 responses, other people's exports, error texts, logs or AI requests, and changes are not
-recorded ([decision 0069](DECISIONS.md)).
+recorded ([decision 0070](DECISIONS.md)).
 
 A name is not proof of identity: it is not checked, and two people may use the same one or
 letters that look alike, or differ only in an invisible character. A page must show the real

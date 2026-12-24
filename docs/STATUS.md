@@ -7,7 +7,7 @@ verification for each revision. Update this file when an item's state changes.
 ## Current checkpoint
 
 - [0140](implementation/0140-names.md) lets a person choose a name that active members of
-  their shared workspaces can read (decision 0069, migration 0037). Server only: the page
+  their shared workspaces can read (decision 0070, migration 0037). Server only: the page
   comes next, and the owner has not approved the privacy notice text yet. The unmerged
   `0036b-title-search` has a migration on the same parent; whichever merges second must be
   re-pointed, never placed underneath a deployed one.

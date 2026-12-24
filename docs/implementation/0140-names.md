@@ -38,7 +38,7 @@ that requires `m.active`. That query is the only place that returns other people
   chose to write, and they can clear it. No sign-in scope changes.
 - **One endpoint for names.** Members, history, invitation and work responses are unchanged,
   so there is one rule to check instead of one in each response.
-- **No name history** ([decision 0069](../DECISIONS.md)). Old names would outlive the choice to
+- **No name history** ([decision 0070](../DECISIONS.md)). Old names would outlive the choice to
   remove them. History rows keep recording user IDs.
 - **Names prove nothing.** They are not unique and not checked. The page must show an ID code
   beside each name, and the server still acts only on full IDs.

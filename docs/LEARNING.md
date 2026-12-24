@@ -961,6 +961,7 @@ Read [0140](implementation/0140-names.md). In `list_people` in `membership_servi
 `AND m.active` and predict which tests in `tests/test_display_names.py` fail. Put it back, then
 remove the `resolve_member` call instead and compare. Finally, run `unicodedata.normalize` on
 `"น้ำ"` with NFC and NFKC, and explain why a name is stored in one form but searched in the other.
+
 ## A fixed panel inside a moving row
 
 Read [0135](implementation/0135-strip-board.md). In `workspace.css`, change the rule that

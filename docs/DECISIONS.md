@@ -1,6 +1,6 @@
 # Architecture decisions
 
-## 0069 - People choose the name others see, and FlowPilot keeps no name history
+## 0070 - People choose the name others see, and FlowPilot keeps no name history
 
 **Decision:** A person may type one optional name for their account. Only people who are
 active members of the same workspace right now can read it, through one endpoint. It is never
@@ -13,6 +13,7 @@ chose, and one endpoint leaves one rule to check.
 **No audit event:** Changing or clearing a name is not recorded, an exception to append-only
 audit events. A record of old names would outlive the person's choice to remove them, and
 history already records who did what by user ID.
+
 ## 0069 - Rows are strips, and color means state
 
 The workspace looks like a strip board: each row is a strip with a colored holder, in a
