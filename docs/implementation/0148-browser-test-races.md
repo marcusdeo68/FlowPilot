@@ -16,7 +16,7 @@ switches interception off, so the next route has to switch it on again.
 **FP-100.** The test signs out in one tab, then changes a filter in a second tab to show that
 it no longer saves the place. The second tab could still be loading. An answer that reached it
 after the sign-out was a 401, so the tab correctly hid its workspace, and the click on
-**More filters** waited for a control that would not come back.
+**Filters & search** waited for a control that would not come back.
 
 ## Changed behavior
 
