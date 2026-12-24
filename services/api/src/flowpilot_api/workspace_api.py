@@ -13,7 +13,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -151,6 +151,16 @@ def parse_calendar_date(value: str) -> date:
         raise HTTPException(422, "Use a valid local calendar date") from exc
 
 
+def viewer_date(
+    local_date: Annotated[str | None, Query(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")] = None,
+) -> date | None:
+    """The browser's calendar date, at most a day from the server's; it only filters."""
+    if local_date is None:
+        return None
+    today, day = datetime.now(UTC).date(), timedelta(days=1)
+    return min(max(parse_calendar_date(local_date), today - day), today + day)
+
+
 def parse_instant(value: str) -> datetime:
     """An ISO 8601 time that names its UTC offset; a time without one is ambiguous."""
     try:
@@ -168,6 +178,12 @@ class CreateWork(Command):
     project_id: UUID | None = None
     priority: TaskPriority = "normal"
     repeat: TaskRepeat | None = None
+
+    @model_validator(mode="after")
+    def no_all_day_dates(self) -> "CreateWork":
+        if isinstance(self.item, Event) and self.item.start_date is not None:
+            raise ValueError("All-day events come only from Google Calendar")
+        return self
 
 
 class CreateProject(Command):
@@ -803,14 +819,18 @@ def create_workspace_app(
     def work_events(
         workspace_id: UUID,
         user: Annotated[AccessIdentity, Depends(read_identity)],
+        local_date: Annotated[date | None, Depends(viewer_date)],
         limit: Annotated[int, Query(ge=1, le=100)] = 5,
     ):
-        return service.list_upcoming_events(user.principal, workspace_id, limit=limit)
+        return service.list_upcoming_events(
+            user.principal, workspace_id, limit=limit, local_date=local_date
+        )
 
     @app.get("/api/v2/workspaces/{workspace_id}/work-schedule", response_model=WorkPage)
     def work_schedule(
         workspace_id: UUID,
         user: Annotated[AccessIdentity, Depends(read_identity)],
+        local_date: Annotated[date | None, Depends(viewer_date)],
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         after: UUID | None = None,
         after_version: Annotated[int | None, Query(ge=1)] = None,
@@ -818,7 +838,9 @@ def create_workspace_app(
         if (after is None) != (after_version is None):
             raise HTTPException(422, "Supply both schedule cursor fields together")
         cursor = (after, after_version) if after is not None and after_version is not None else None
-        return service.list_schedule(user.principal, workspace_id, limit=limit, after=cursor)
+        return service.list_schedule(
+            user.principal, workspace_id, limit=limit, after=cursor, local_date=local_date
+        )
 
     @app.get("/api/v2/workspaces/{workspace_id}/work-week", response_model=WeekAgenda)
     def work_week(

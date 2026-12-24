@@ -79,6 +79,7 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
 
   // How an event looks on one local day: [dayStart, dayEnd) in milliseconds.
   function eventTimes(event, dayStart, dayEnd, format) {
+    if (event.start_date) return ["All day"];
     const starts = Date.parse(event.starts_at);
     const ends = Date.parse(event.ends_at);
     const startsToday = starts >= dayStart;
@@ -133,7 +134,10 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
       row.append(title);
       const entries = [];
       for (const item of page.events) {
-        if (Date.parse(item.data.starts_at) >= dayEnd || Date.parse(item.data.ends_at) <= dayStart) continue;
+        const { starts_at: starts, ends_at: ends, start_date: first, end_date: after } = item.data;
+        // An all-day event is matched by its dates (0150). ISO dates sort as text.
+        if (first ? first > key || after <= key
+          : Date.parse(starts) >= dayEnd || Date.parse(ends) <= dayStart) continue;
         const entry = document.createElement("li");
         const meta = document.createElement("span");
         meta.append("Event · ", ...eventTimes(item.data, dayStart, dayEnd, timeFormat));
@@ -180,7 +184,8 @@ function createWorkspaceWeek({ request, expired, context, denied, openItem, open
     const keys = [];
     if (page.more_tasks && page.tasks.length) keys.push(page.tasks.at(-1).data.due_date);
     if (page.more_events && page.events.length) {
-      keys.push(dateKey(new Date(page.events.at(-1).data.starts_at)));
+      const last = page.events.at(-1).data;
+      keys.push(last.start_date ?? dateKey(new Date(last.starts_at)));
     }
     if (!keys.length && (page.more_tasks || page.more_events)) keys.push(firstKey);
     if (!keys.length) return "";

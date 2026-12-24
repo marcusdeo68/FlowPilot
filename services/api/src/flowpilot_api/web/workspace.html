@@ -495,6 +495,9 @@
             <textarea id="event-title" required maxlength="200" rows="1"></textarea>
             <label for="event-description">Event description</label>
             <textarea id="event-description" maxlength="4000" rows="3"></textarea>
+            <p id="event-all-day" hidden>This event lasts all day. Its dates can't be
+              changed here.</p>
+            <div id="event-times">
             <label for="event-zone">Time zone</label>
             <input id="event-zone" required maxlength="100" spellcheck="false"
               aria-describedby="event-zone-help">
@@ -504,6 +507,7 @@
             <input id="event-start" type="datetime-local" step="any" required>
             <label for="event-end">End date and time</label>
             <input id="event-end" type="datetime-local" step="any" required>
+            </div>
           </fieldset>
           <div class="actions">
             <button id="save-event" class="btn-primary" type="submit">Create event</button>

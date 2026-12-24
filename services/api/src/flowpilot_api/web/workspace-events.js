@@ -14,6 +14,23 @@ function eventDate(date) {
   return date.toLocaleDateString(undefined, { ...eventDay, year });
 }
 
+// "Today" and "Tomorrow" are lowercase in the middle of a line.
+function inLine(date) {
+  return eventDate(date).replace(/^T(?=oday$|omorrow$)/, "t");
+}
+
+// "YYYY-MM-DD" as that day on the viewer's own calendar. An all-day event is a date, so no
+// time zone may move it (0150).
+function calendarDay(date, offset = 0) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(year, month - 1, day + offset, 12);
+}
+
+function drawAllDay(line, startDate, endDate) {
+  const days = [calendarDay(startDate), calendarDay(endDate, -1)].map(inLine);
+  line.replaceChildren("All day, " + [...new Set(days)].join(" to "));
+}
+
 // Not Intl's formatRange: when clocks go back, it shows 1:30 to 1:30 AM as "1:30 AM".
 function drawEventLine(line, startsAt, endsAt) {
   const starts = new Date(startsAt);
@@ -28,7 +45,7 @@ function drawEventLine(line, startsAt, endsAt) {
   // "9:21 to 9:51 AM" needs one AM. The text after the last digit is the part they share.
   const suffix = /\P{Nd}*$/u.exec(last)[0];
   if (sameDay && first.endsWith(suffix)) first = first.slice(0, first.length - suffix.length);
-  else if (!sameDay) last = eventDate(ends).replace(/^T(?=oday$|omorrow$)/, "t") + ", " + last;
+  else if (!sameDay) last = inLine(ends) + ", " + last;
   const [start, end] = [startsAt, endsAt].map(value => {
     const timestamp = document.createElement("time");
     timestamp.dateTime = value;
@@ -42,12 +59,16 @@ function drawEventLine(line, startsAt, endsAt) {
 function eventLine(event) {
   const line = document.createElement("span");
   line.className = "event-time";
-  drawEventLine(line, event.starts_at, event.ends_at);
+  if (event.start_date) {
+    Object.assign(line.dataset, { start: event.start_date, end: event.end_date });
+    drawAllDay(line, event.start_date, event.end_date);
+  } else drawEventLine(line, event.starts_at, event.ends_at);
   return line;
 }
 
 // The time in the event's own zone, or "" when the viewer's clock shows the same.
 function eventZoneNote(event) {
+  if (event.start_date) return "";
   let timeZone = event.time_zone;
   try {
     new Intl.DateTimeFormat(undefined, { timeZone });
@@ -88,7 +109,8 @@ setInterval(() => {
   if (day === eventLinesDrawn) return;
   eventLinesDrawn = day;
   for (const line of document.querySelectorAll(".event-time")) {
-    drawEventLine(line, ...Array.from(line.querySelectorAll("time"), timestamp => timestamp.dateTime));
+    if (line.dataset.start) drawAllDay(line, line.dataset.start, line.dataset.end);
+    else drawEventLine(line, ...Array.from(line.querySelectorAll("time"), timestamp => timestamp.dateTime));
   }
 }, 60_000);
 
@@ -103,6 +125,8 @@ function createWorkspaceEvents({
   const description = document.querySelector("#event-description");
   const zone = document.querySelector("#event-zone");
   const start = document.querySelector("#event-start");
+  const times = document.querySelector("#event-times");
+  const allDay = document.querySelector("#event-all-day");
   const end = document.querySelector("#event-end");
   const create = document.querySelector("#new-event");
   const save = document.querySelector("#save-event");
@@ -154,6 +178,9 @@ function createWorkspaceEvents({
       }
     }
     initial = { title: title.value, description: description.value, shown: readSchedule(), schedule };
+    // The server refuses new times for an all-day event, so only its text can be edited.
+    times.hidden = Boolean(item?.data.start_date);
+    allDay.hidden = !times.hidden;
     heading.textContent = item ? "Edit event" : "New private event";
     save.textContent = item ? "Save event changes" : "Create event";
     feedback.textContent = "";
