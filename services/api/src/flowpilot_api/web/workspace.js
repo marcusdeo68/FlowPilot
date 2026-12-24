@@ -391,8 +391,10 @@ const data = createWorkspaceData({
     // Keep a failed reload visible next to the confirmed removal.
     workspaceStatus.textContent = loaded ? message : `${message} Could not load workspaces.`;
     // With no workspace left the select is disabled; focus the create form instead.
-    (select.disabled ? nameInput : select).focus();
+    if (focusLost()) reachable(select.disabled ? nameInput : select).focus();
   },
+  focusLost,
+  focusRefresh: () => reachable(refreshWorkspaces).focus(),
 });
 
 const invitations = createWorkspaceInvitations({
@@ -1935,15 +1937,20 @@ function focusWorkResult(id) {
   }
 }
 
+// The workspace controls sit in a menu on phones and in a rail that can be closed.
+// While either is shut, the button that opens it is the one a person can reach.
+function reachable(control) {
+  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
+  const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
+  return menuClosed ? workspaceMenu : railHidden ? railToggle : control;
+}
+
 // A denied change clears the list. If that removed or hid the focused control
 // (a row button, Undo, a closed editor), focus the step the page offers next (0094).
 // Focus a person already moved elsewhere stays where it is.
 function focusAfterDenied() {
   if (!focusLost()) return;
-  const menuClosed = isPhone.matches && !viewNav.hidden && workspaceMenu.getAttribute("aria-expanded") === "false";
-  const railHidden = !isPhone.matches && workspace.classList.contains("rail-closed");
-  const refreshControl = menuClosed ? workspaceMenu : railHidden ? railToggle : refreshWorkspaces;
-  (retryWork.hidden ? refreshControl : retryWork).focus();
+  (retryWork.hidden ? reachable(refreshWorkspaces) : retryWork).focus();
 }
 
 // A conflict or an unconfirmed change keeps the row but disables its buttons
