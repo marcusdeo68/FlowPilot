@@ -864,6 +864,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .today-support > section { margin-top: 28px; }
 .today-support h3 { margin: 0 0 8px 2px; }
 .today-support ul:not(:empty) { margin-bottom: 8px; }
+.today-support .btn-quiet { margin-inline-end: 16px; }
 #today-event-items li span { flex-basis: 100%; }
 
 #note-editor, #notes-items { max-width: 62rem; }
@@ -977,6 +978,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 }
 /* Forced colors drop every fill and shadow, so what a fill said is said by an outline. */
 @media (forced-colors: active) {
+  .icon, .brand-mark { forced-color-adjust: auto; } /* Drawings keep their own color unless told. */
   :is(#month-grid button, .btn-toggle, #workspace-views button)[aria-pressed=true] { border: 4px solid; }
   #month-grid button[aria-current]:not(:focus-visible) { outline: 2px dashed; outline-offset: -8px; }
   #work-tools[open] > summary { border-width: 4px; }
@@ -991,6 +993,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 @media (min-width: 40.01rem) and (max-width: 60rem) {
   :root { --rail: 13rem; --gutter: 20px; --outer: 36px; --slide: 20px; }
   .app-sidebar .brand { padding-inline: 6px 44px; gap: 8px; font-size: 1.0625rem; }
+  .app-sidebar #workspace-select { padding-inline: 8px 2px; }
   .app-sidebar:has(#workspace-views:not([hidden])) .workspace-utilities { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
