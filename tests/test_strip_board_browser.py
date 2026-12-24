@@ -273,6 +273,8 @@ def test_tab_order_follows_the_eye_in_the_rail_and_the_toolbar(login_browser):
     page.set_viewport_size({"width": 1440, "height": 900})
     # The button moves with the rail, and keyboard focus stays on it.
     toggle = page.locator("#toggle-rail")
+    # After a resize the page moves it into the rail one frame later; hidden, it takes no focus.
+    expect(toggle).to_be_visible()
     toggle.focus()
     page.keyboard.press("Tab")
     expect(page.locator("#workspace-select")).to_be_focused()
