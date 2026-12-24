@@ -6,6 +6,9 @@ verification for each revision. Update this file when an item's state changes.
 
 ## Current checkpoint
 
+- [0151](implementation/0151-visible-outcomes.md) says at the top of the page that a workspace was
+  left, deleted or lost, so a phone or a collapsed sidebar shows it (FP-101). An accepted
+  workspace that cannot be opened is no longer called a first run (FP-095). Client only.
 - [0147](implementation/0147-removal-focus.md) keeps keyboard focus when **Delete workspace** or
   **Leave** fails or is not confirmed (FP-094). It goes to the step the message names, never
   back to the button that deletes, and stays put if the person has moved on. Client only.
@@ -1389,6 +1392,8 @@ Keep resolved entries so the reason for a fix remains discoverable.
 
 | ID | Resolution | Evidence |
 | --- | --- | --- |
+| FP-101 | On a phone or with the sidebar collapsed, "You left the workspace…", "The workspace was deleted." and "You no longer have access to that workspace." were written beside the hidden chooser, so nothing visible said what had happened. Found while building 0147; older than it. [0151](implementation/0151-visible-outcomes.md) shows them once at the top of the page until the person moves on. | `tests/test_visible_outcomes_browser.py`, at 390, 768 (collapsed) and 1440 px. The delete, leave and lost-access cases fail without the change. |
+| FP-095 | After an accepted invitation, an empty workspace list and a failed read of the joined workspace showed "Create your first workspace to get started." beside "Invitation accepted." [0151](implementation/0151-visible-outcomes.md) says that the joined workspace could not be opened and to refresh. | `tests/test_visible_outcomes_browser.py::test_an_accepted_workspace_that_cannot_be_opened_is_not_a_first_run` (both cases) fails without the change. |
 | FP-094 | When **Delete workspace** or **Leave** failed or was not confirmed, keyboard focus fell to the page body, because the pressed button is disabled while it waits. Recorded as a limitation of 0141. After a 403 on a phone or with the sidebar collapsed, it was sent to the hidden chooser and was lost too. [0147](implementation/0147-removal-focus.md) moves it to **Refresh workspaces**, the **Your data** heading (409) or the chooser (403), or to the button that opens them, and leaves focus the person has moved. | `tests/test_my_data_browser.py::test_unconfirmed_removal_keeps_keyboard_focus` and four more tests in that file: 17 cases, of which 11 fail without the fix. |
 | FP-093 | An HTML body returned as HTTP 200 raised a JSON decoding exception and gave the person a generic error. [0145](implementation/0145-ai-bad-answer.md) maps unreadable responses to a provider failure. An answer that breaks off part way was also asked for twice; the SDK no longer retries after a 200. | Reproduced on 7eef3e4. The adapter tests and both PostgreSQL `bad_model_response` cases pass locally, including no new proposals or Gmail writes. Recheck in CI. |
 | FP-099 | The work deletion test looked up a constraint by name across all schemas. A second copy caused `MultipleResultsFound` on 7eef3e4. [0146](implementation/0146-constraint-isolation.md) also matches the identity of the migrated table. | A temporary table reproduces the collision on a clean database. All ten work deletion tests passed after the fix. Separate probes confirmed that a missing or incorrect constraint still fails the test. |
