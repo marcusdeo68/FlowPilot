@@ -1,5 +1,11 @@
 # Learning guide for the current foundation
 
+## A date is not an instant
+
+Google ends a one-day event on December 23 at the date December 24. Using
+[0150](implementation/0150-all-day-events.md), write that event as two instants for London,
+then read them in Los Angeles. Which stored fact is lost if only the instants are kept?
+
 ## Checking a successful HTTP response
 
 Compare the HTML and missing content type cases in `tests/test_ai_anthropic.py`.

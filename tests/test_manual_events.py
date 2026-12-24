@@ -47,6 +47,8 @@ def test_manual_event_versions_audit_and_event_only_browsing(workspace_client):
         "time_zone": "America/New_York",
         "starts_at": "2030-06-15T03:30:00.123456Z",
         "ends_at": "2030-06-15T04:30:00Z",
+        "start_date": None,
+        "end_date": None,
     }
     shared = client.post(
         base + "/work",

@@ -1182,16 +1182,18 @@ function renderItem(item, today, order = 0) {
     projectCell.append(name);
   }
   const event = item.data.kind === "event";
+  const allDay = item.data.start_date;
   const day = item.data.due_date;
-  const date = event ? new Date(item.data.starts_at) : day ? new Date(day + "T12:00") : null;
+  const date = allDay ? calendarDay(allDay) : event ? new Date(item.data.starts_at) : day ? new Date(day + "T12:00") : null;
   if (date) {
     const current = localDate();
     const dayKey = localDate(date);
     const options = { month: "short", day: "numeric" };
     if (dayKey.slice(0, 4) !== current.slice(0, 4)) options.year = "numeric";
     const label = dayKey === current ? "Today" : date.toLocaleDateString(undefined, options);
-    const time = event ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
-    const when = column("date", event ? label + " " + time : label, event ? "Starts " + date.toLocaleString() : "Due " + day);
+    const time = allDay ? "all day" : event ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
+    const when = column("date", event ? label + " " + time : label, allDay ? eventLine(item.data).textContent
+      : event ? "Starts " + date.toLocaleString() : "Due " + day);
     if (!event && day <= current && !["canceled", "completed"].includes(item.data.status)) {
       row.dataset.due = day < current ? "late" : "today";
       if (day < current) {
@@ -1764,6 +1766,7 @@ async function loadWork(append = false, savedMessage = "", eventMessage = "", sh
   const query = { limit: today || quickDue ? 21 : 20 };
   if (sort) query.sort = sort;
   if (dueFrom) query.from_date = dueFrom;
+  if (schedule) query.local_date = localDate();
   if (eventsOnly && !schedule) query.kind = "event";
   if (visibility) query.visibility = visibility;
   if (taskStatus) query.task_status = taskStatus;
@@ -2057,7 +2060,7 @@ async function loadTodayEvents() {
   const version = eventVersion;
   eventsStatus.textContent = "Loading upcoming events…";
   try {
-    const path = "workspaces/" + encodeURIComponent(select.value) + "/work-events?limit=5";
+    const path = "workspaces/" + encodeURIComponent(select.value) + "/work-events?limit=5&local_date=" + localDate();
     const page = await request(path);
     if (version !== eventVersion) return;
     eventItems.append(...page.items.map(renderTodayEvent));

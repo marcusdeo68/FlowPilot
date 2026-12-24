@@ -2305,7 +2305,7 @@ def test_workspace_browser_today_events_render_retry_and_clear_on_workspace_chan
     open_workspace(page, origin, provider)
     workspace_id = create_workspace_in_browser(page, origin, "Workspace for Today events")
     base = f"/api/v2/workspaces/{workspace_id}"
-    path = base + "/work-events?limit=5"
+    path = base + "/work-events?limit=5&local_date=" + page.evaluate("() => localDate()")
     seed_browser_work(page, workspace_id, ["Overdue next to events"], due_date="2020-01-02")
     csrf = json.loads(fetch(page, "/api/v2/session")["text"])["csrf_token"]
     now = datetime.now(UTC).replace(microsecond=0)
@@ -2553,7 +2553,7 @@ def test_workspace_browser_schedule_pages_reloads_and_scopes_events(login_browse
             const originalFetch = window.fetch.bind(window);
             window.fetch = async (url, options) => {
                 const response = await originalFetch(url, options);
-                if (url !== path) return response;
+                if (!url.startsWith(path)) return response;
                 await new Promise(resolve => { window.releaseOldSchedule = resolve; });
                 const json = response.json.bind(response);
                 response.json = async () => {
@@ -2593,7 +2593,7 @@ def test_today_clears_all_lists_on_denied_task_write(login_browser, action):
         """path => {
             const original = window.fetch.bind(window);
             window.fetch = async (url, options) => {
-                if (url !== path) return original(url, options);
+                if (!url.startsWith(path)) return original(url, options);
                 await new Promise(resolve => { window.releaseEvents = resolve; });
                 return {ok: true, json: async () => {
                     setTimeout(() => { window.eventsHandled = true; }, 0);
