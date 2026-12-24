@@ -8,8 +8,8 @@ recessed bays on a green board. Nothing about the data, the API or permissions c
 
 | Holder color | Meaning | Also shown as |
 | --- | --- | --- |
-| Red | Task past its due date | "!" before the date; "Overdue" in the details and the week view |
-| Yellow | Task due today | "Today" |
+| Red | Task past its due date | "!" before the date; "Overdue" in the details, the week view and the deadline list |
+| Yellow | Task due today | "Today", or "Due today" in a reminder |
 | Blue | Event | Calendar icon |
 | Orange | Suggestion waiting for a decision | "Pending review" |
 | Green | Completed task | "Completed" and a tick |
@@ -20,12 +20,13 @@ recessed bays on a green board. Nothing about the data, the API or permissions c
 - **Rail.** The open view is a tab in the strip color that touches the board. Settings,
   Invitations, Help and Feedback are plain words at the bottom. The collapse button sits
   beside the name; when the rail is closed, it moves to a top bar with the workspace, page
-  and search.
+  and search. It moves in the document too, so Tab reaches it where the eye sees it.
 - **Rows** show status and priority only when they say something. "Open" and "Normal" are
   left out visually and stay in the text that screen readers get.
 - **Sliding out.** On Today, late tasks among the first three rows and the first three
   waiting suggestions stick out of their bay. At most three do, so it still means something.
-  On phones the bays are narrower to make room, so the page never scrolls sideways.
+  On phones the bays are narrower to make room. Long project names are cut short in the
+  menu, so neither widens the page; both are tested at 320 and 390 px.
 - **Details** are boxed fields, like the fields of a strip.
 
 ## Buttons
@@ -103,11 +104,14 @@ Contrast limits, target sizes, overflow, focus and axe checks are the same or st
 | `test_work_cards_browser.py` | Hover is read from the strip against exact colors; one filled button in the whole view, was one per card | The strip is now an element inside the row |
 | `test_workspace_layout_browser.py` | The reminders toggle is compared with another toggle, on and off, fill and text | The menu tab no longer looks like a toggle |
 | `test_mobile_accessibility_browser.py` | The header focus ring is white in light mode | The header is dark in both modes |
+| `test_reminder_heads_up_browser.py` | Also checks that only "Due today" has the yellow holder | A heads-up looked due today |
 | `test_help_page.py` | Archivo and its license; the old Inter address must be missing | Font replaced |
 
 New: `test_strip_board_browser.py` checks which strips slide out at 1440 and 390 px without
 sideways scrolling, the holder colors, that screen readers still get status and priority,
-and that six views, four open forms and Feedback have exactly one filled button.
+that six views, four open forms and Feedback have exactly one filled button, that
+100-character project names never widen the menu, that the name stays on one line in the narrow
+rail, that rail errors are red, that forced colors keep what is on, and that Tab follows the eye.
 
 ## Validation
 
@@ -116,9 +120,12 @@ and that six views, four open forms and Feedback have exactly one filled button.
 - Pull request #149 ran the whole browser suite in CI, which is the record of totals. Its
   first run found a real fault: buttons that change role faded their fill while the text
   changed at once, so it was briefly unreadable. Fills now change at once.
+- An independent audit of b452a7b found the wide phone menu, the broken name at 641 to 960 px
+  and seven smaller faults. They are fixed here, and the two layout tests fail on the old CSS.
 - Every page was looked at in light and dark at 1440, 1024 and 390 px with synthetic data,
   including empty, loading and error states. The other three palettes were looked at on
-  Today and Work items at 1440 px only.
+  Today and Work items at 1440 px only. After the audit, Today, Work items, Calendar, Settings
+  and the menu were looked at again at 320, 390, 641, 768, 960, 1024 and 1440 px.
 - The event styles were also checked with 0138's shorter event times, one line and two.
 
 ## Limits
@@ -127,7 +134,16 @@ and that six views, four open forms and Feedback have exactly one filled button.
   full name is in the details.
 - Yellow holders contrast only 1.8:1 with the white strip in light mode. The word "Today"
   and the icon inside carry the meaning.
-- Browsers without `:has()` show more than one filled button.
+- **Browsers without `:has()`** (before Chrome 105, Safari 15.4 and Firefox 121) get a plain
+  page, not this look. The menu stands above the page at every width instead of beside it, and
+  phones have no Menu button to fold it. Forms have no white sheet, late tasks do not slide
+  out, and more than one button is filled. The name in the bar, the signed-in line and the
+  collapse button have too little contrast to read. Every view still opens. This was seen on
+  Today, Work items and Notes with the `:has()` rules disabled, not in an old browser.
+- Month days are 38 px wide on a 320 px screen: above the 24 px minimum of WCAG 2.2, under
+  the 44 px that most other controls have.
+- In forced colors (Windows contrast themes) fills disappear, so what is on has a thick
+  outline and today a dashed one. This was checked in Chromium's emulation only.
 
 ## Next
 

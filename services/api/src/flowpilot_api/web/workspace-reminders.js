@@ -408,7 +408,9 @@ function createWorkspaceReminders({ request, expired, localDate, ownId = () => u
           actions.append(button);
         }
         const event = item.key.startsWith("event:");
-        row.append(stripHolder(event ? "calendar" : "work", event ? "event" : "due"), title, label, actions);
+        // Yellow means due today; a heads-up for a later day is not (0090).
+        const tone = event ? "event" : item.key.endsWith(":before") ? "" : "due";
+        row.append(stripHolder(event ? "calendar" : "work", tone), title, label, actions);
         return row;
       }));
       if (oldIndex >= 0 && action && next.length) {

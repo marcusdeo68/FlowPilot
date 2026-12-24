@@ -78,6 +78,9 @@ def test_heads_up_labels_and_keys_cross_midnight(login_browser):
         key = row.get_attribute("data-key")
         assert key is not None and key.startswith("task:")
         assert key.endswith(suffix) if suffix else not key.endswith(":before")
+        # The yellow holder says "due today", so a heads-up does not get it.
+        tone = row.locator(".strip-holder").get_attribute("data-tone")
+        assert tone == (None if suffix else "due"), title
     expect(popup.get_by_text("Too far task", exact=True)).to_have_count(0)
 
     # At midnight the page relabels and rekeys before the next response arrives.
@@ -91,6 +94,7 @@ def test_heads_up_labels_and_keys_cross_midnight(login_browser):
     expect(rows(popup).nth(0)).to_contain_text("Tomorrow task")
     expect(rows(popup).nth(0)).to_contain_text("Due today")
     assert not (rows(popup).nth(0).get_attribute("data-key") or "").endswith(":before")
+    expect(rows(popup).nth(0).locator(".strip-holder")).to_have_attribute("data-tone", "due")
     expect(rows(popup).nth(1)).to_contain_text("Two days task")
     expect(rows(popup).nth(1)).to_contain_text("Due tomorrow")
     assert len(held) == 1

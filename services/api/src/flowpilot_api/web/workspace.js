@@ -2107,11 +2107,12 @@ async function loadScheduleDeadlines(append = false) {
       due.dateTime = task.due_date;
       due.textContent = deadlineDateFormat.format(new Date(task.due_date + "T00:00:00Z"));
       const facts = document.createElement("span");
-      facts.append("Due ", due);
-      if (item.repeat) facts.append(" · Repeats " + repeatPhrase(item.repeat));
-      if (item.checklist_total) facts.append(" · " + checklist.progress(item));
       const day = localDate();
       const tone = task.due_date < day ? "late" : task.due_date === day ? "due" : "";
+      facts.append("Due ", due);
+      if (tone) facts.append(tone === "late" ? " · Overdue" : " · Today");
+      if (item.repeat) facts.append(" · Repeats " + repeatPhrase(item.repeat));
+      if (item.checklist_total) facts.append(" · " + checklist.progress(item));
       row.append(stripHolder("work", tone), title, facts);
       scheduleDeadlineItems.append(row);
     }
@@ -2523,6 +2524,7 @@ function placeRail() {
   }
   const accountParent = noWorkspaces ? shellHeader : railPanel;
   if (accountMenu.parentElement !== accountParent) accountParent.append(accountMenu);
+  placeRailToggle();
   contextBar.hidden = searchButton.hidden = noWorkspaces;
   if (noWorkspaces) {
     settings.open = false;
@@ -2532,8 +2534,20 @@ function placeRail() {
   }
 }
 
+// The key sits beside the name while the rail is open and in the bar above the page once it
+// is closed. It is in the same place in the document, so Tab follows what the eye sees.
+function placeRailToggle() {
+  const inRail = !noWorkspaces && !isPhone.matches && !workspace.classList.contains("rail-closed");
+  if ((railToggle.parentElement !== contextBar) === inRail) return;
+  const focused = document.activeElement === railToggle;
+  if (inRail) brand.after(railToggle);
+  else contextBar.prepend(railToggle);
+  if (focused) railToggle.focus({ preventScroll: true });
+}
+
 function setRail(visible) {
   workspace.classList.toggle("rail-closed", !visible);
+  placeRailToggle();
   railToggle.setAttribute("aria-expanded", String(visible));
   railToggle.title = visible ? "Collapse sidebar" : "Expand sidebar";
   railToggle.setAttribute("aria-label", railToggle.title);

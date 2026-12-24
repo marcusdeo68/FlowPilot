@@ -18,6 +18,7 @@
   --fp-header-raised: #1d4a3e;
   --fp-header-text: #e4f1eb;
   --fp-header-muted: #a9c8bb;
+  --fp-header-alert: #ffb4ad;
   --fp-header-focus: #fff;
   --fp-mark: #f58a45;
   --fp-accent: #12382e;
@@ -62,6 +63,7 @@
   --fp-header-raised: #1e4d68;
   --fp-header-text: #e3f0f6;
   --fp-header-muted: #a8c6d6;
+  --fp-header-alert: #ffb4ad;
   --fp-accent: #143a50;
   --fp-key-edge: #05141d;
   --fp-button-bg: #0e2430;
@@ -84,6 +86,7 @@
   --fp-header-raised: #463b6b;
   --fp-header-text: #efebf8;
   --fp-header-muted: #c0b6da;
+  --fp-header-alert: #ffb4ad;
   --fp-accent: #332a52;
   --fp-key-edge: #120c24;
   --fp-button-bg: #1f1836;
@@ -106,6 +109,7 @@
   --fp-header-raised: #554726;
   --fp-header-text: #f6efdd;
   --fp-header-muted: #d0c196;
+  --fp-header-alert: #ffb4ad;
   --fp-accent: #40351a;
   --fp-key-edge: #171204;
   --fp-button-bg: #2a2210;
@@ -129,6 +133,7 @@
     --fp-header-raised: #1b3d34;
     --fp-header-text: #e4f1eb;
     --fp-header-muted: #9dbdb0;
+    --fp-header-alert: #ffb4ad;
     --fp-header-focus: #fff;
     --fp-mark: #f58a45;
     --fp-accent: #dff0e8;
@@ -173,6 +178,7 @@
     --fp-header-raised: #1a3646;
     --fp-header-text: #e3f0f6;
     --fp-header-muted: #9cbccc;
+    --fp-header-alert: #ffb4ad;
     --fp-accent: #dcedf5;
     --fp-key-edge: #7c9fb1;
     --fp-button-bg: #eef6fa;
@@ -195,6 +201,7 @@
     --fp-header-raised: #322a4d;
     --fp-header-text: #efebf8;
     --fp-header-muted: #b3a8d1;
+    --fp-header-alert: #ffb4ad;
     --fp-accent: #e8e1f6;
     --fp-key-edge: #9a8fbb;
     --fp-button-bg: #f5f2fb;
@@ -217,6 +224,7 @@
     --fp-header-raised: #403621;
     --fp-header-text: #f6efdd;
     --fp-header-muted: #cbbb8f;
+    --fp-header-alert: #ffb4ad;
     --fp-accent: #f3e9d0;
     --fp-key-edge: #ab9b70;
     --fp-button-bg: #faf5e9;
@@ -365,7 +373,9 @@ button:enabled:active, #sign-in:active { box-shadow: none; }
 button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .actions > :not(button) { min-width: 0; }
-.actions > :is(:not([hidden]) + .btn-quiet, .btn-quiet:not([hidden]) + button) { margin-inline-start: 10px; }
+/* Underlined words need more room between them than keys do. A gap, unlike a margin, does
+   not indent a button that wraps to the next line or stands alone. */
+.actions:has(> .btn-quiet:not([hidden])) { column-gap: 20px; }
 .actions > input { flex: 1 1 12rem; }
 form .actions { margin-top: var(--ds-space-3); }
 .icon { width: 20px; height: 20px; flex: none; }
@@ -423,7 +433,7 @@ header { justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; padding
 header, .app-sidebar:has(#workspace-views:not([hidden])) > section {
   color: var(--fp-header-text); background: var(--fp-header-bg);
 }
-.brand { gap: 10px; font-size: 1.1875rem; font-weight: 700; font-stretch: var(--ds-wide); letter-spacing: -.01em; }
+.brand { white-space: nowrap; gap: 10px; font-size: 1.1875rem; font-weight: 700; font-stretch: var(--ds-wide); letter-spacing: -.01em; }
 .brand-mark { width: 28px; height: 28px; flex: none; }
 .brand-mark { color: var(--fp-header-text); }
 .brand-slid { color: var(--fp-mark); }
@@ -434,7 +444,7 @@ header, .app-sidebar:has(#workspace-views:not([hidden])) > section {
 }
 #workspace-menu { display: none; font-weight: 620; }
 #signed-in-account { padding-inline: 12px; color: var(--fp-header-muted); font-size: var(--small); font-stretch: 92%; }
-:is(header, .app-sidebar:has(#workspace-views:not([hidden])), #workspace:not(.rail-closed) #context-bar) :focus-visible {
+:is(header, .app-sidebar:has(#workspace-views:not([hidden]))) :focus-visible {
   outline-color: var(--fp-header-focus);
 }
 
@@ -466,7 +476,7 @@ main:has(> #workspace[hidden]) > .actions { margin-top: 20px; gap: 8px 20px; }
 #help h2 { margin-top: 32px; }
 
 /* Rail contents. The same controls sit on a sheet until there is a workspace to open. */
-#workspace-menu-panel { display: grid; gap: 8px; }
+#workspace-menu-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .workspace-picker { display: flex; gap: 4px; }
 #workspace-select { flex: 1; width: 100%; font-weight: 620; }
 #workspace-views, .workspace-utilities { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -493,6 +503,7 @@ details:not([open]) > :not(summary) { display: none !important; }
   #workspace-select { border: 0; color: var(--fp-header-text); background: var(--fp-header-raised); }
   :is(#refresh-workspaces, #project-links h3, #workspace-views .icon, #find-work .icon, kbd,
       #workspace-status, #create-status, .workspace-utilities) { color: var(--fp-header-muted); }
+  :is(#workspace-status, #create-status)[data-tone=error] { color: var(--fp-header-alert); }
   .account :is(button, a) { color: var(--fp-header-muted); }
   :is(#workspace-views button:not([aria-pressed=true]), #project-links button, #find-work, #new-workspace, #refresh-workspaces,
       .account button, .account a, .workspace-utilities > details > summary):hover,
@@ -540,9 +551,10 @@ details:not([open]) > :not(summary) { display: none !important; }
 #current-page, #current-space { font-stretch: 92%; }
 #current-page { flex: none; font-weight: 650; }
 #current-space { max-width: 45%; }
-#workspace:not(.rail-closed) #context-bar { position: fixed; z-index: 2; top: 14px; inset-inline-start: calc(var(--rail) - 56px); }
-#workspace:not(.rail-closed) #context-bar > :not(#toggle-rail) { display: none; }
-#workspace:not(.rail-closed) #toggle-rail { color: var(--fp-header-muted); }
+#workspace:not(.rail-closed) #context-bar { display: none; }
+#workspace:not(.rail-closed) #toggle-rail {
+  position: fixed; z-index: 2; top: 14px; inset-inline-start: calc(var(--rail) - 56px); color: var(--fp-header-muted);
+}
 #workspace:not(.rail-closed) #toggle-rail:hover { color: var(--fp-header-text); background: var(--fp-header-raised); }
 .rail-closed #context-bar { gap: 8px; padding: 10px var(--outer) 0 calc(var(--gutter) - 12px); }
 .rail-closed #context-bar > .icon { width: 14px; }
@@ -796,8 +808,6 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 }
 .work-toolbar, .work-controls, #scope-bar { justify-content: space-between; }
 .work-toolbar { gap: 12px 20px; margin-bottom: 18px; }
-.work-create { flex-direction: row-reverse; }
-.work-create.actions > .btn-quiet:not([hidden]) { margin-inline: 0 10px; }
 .work-controls { margin-bottom: 14px; }
 .work-controls-end { margin-inline-start: auto; }
 #work-panel { container-type: inline-size; }
@@ -891,7 +901,7 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 .today-support > section { margin-top: 28px; }
 .today-support h3 { margin: 0 0 8px 2px; }
 .today-support ul:not(:empty) { margin-bottom: 8px; }
-.today-support button:not([hidden]) + .btn-quiet { margin-inline-start: 16px; }
+.today-support .btn-quiet { margin-inline-end: 16px; }
 #today-event-items li span { flex-basis: 100%; }
 
 #note-editor, #notes-items { max-width: 62rem; }
@@ -1016,6 +1026,13 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
     background: var(--fp-header-bg); box-shadow: 0 -2px 0 var(--fp-shadow);
   }
 }
+/* Forced colors drop every fill and shadow, so what a fill said is said by an outline. */
+@media (forced-colors: active) {
+  .icon, .brand-mark { forced-color-adjust: auto; } /* Drawings keep their own color unless told. */
+  :is(#month-grid button, .btn-toggle, #workspace-views button)[aria-pressed=true] { border: 4px solid; }
+  #month-grid button[aria-current]:not(:focus-visible) { outline: 2px dashed; outline-offset: -8px; }
+  #work-tools[open] > summary { border-width: 4px; }
+}
 @media (max-width: 76rem) { :root { --gutter: 28px; --outer: 44px; } }
 @media (max-width: 65rem) { .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 56rem) {
@@ -1025,6 +1042,8 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
 }
 @media (min-width: 40.01rem) and (max-width: 60rem) {
   :root { --rail: 13rem; --gutter: 20px; --outer: 36px; --slide: 20px; }
+  .app-sidebar .brand { padding-inline: 6px 44px; gap: 8px; font-size: 1.0625rem; }
+  .app-sidebar #workspace-select { padding-inline: 8px 2px; }
   .app-sidebar:has(#workspace-views:not([hidden])) .workspace-utilities { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
@@ -1045,14 +1064,11 @@ main:has(#workspace-views:not([hidden])) :is(#workspace-page-title, #choose-head
   #workspace-menu-panel > .account #signed-in-account { order: -1; grid-column: 1 / -1; }
   .app-content > section { padding-block: 18px 32px; }
   .btn-toggle { padding-inline: 11px; }
-  .work-toolbar .actions, .work-controls, .work-controls-end, #work-quick { gap: 8px; }
+  .work-controls, .work-controls-end, #work-quick { gap: 8px; }
   .work-toolbar button:not(.btn-quiet) { padding-inline: 14px; }
   .work-toolbar button .icon { display: none; }
-  .work-create { flex-direction: row; }
-  .work-create.actions > .btn-quiet:not([hidden]) { margin-inline: 10px 0; }
   .work-controls { justify-content: flex-start; }
   #work-quick { flex-basis: 100%; }
-  #work-search .btn-quiet { margin-inline-start: 0; }
   .work-controls-end, .work-controls-end:has(#work-tools[open]) #work-view { margin-inline-start: 0; }
   #work-view { max-width: 8.5rem; }
   :is(input, select, textarea) { font-size: 1rem; }
